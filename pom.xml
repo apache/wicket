@@ -179,6 +179,8 @@
 		<mockito.version>5.24.0</mockito.version>
 		<objenesis.version>3.6</objenesis.version>
 		<openjson.version>1.0.13</openjson.version>
+		<owasp-java-html-sanitizer.version>20261103.2</owasp-java-html-sanitizer.version>
+		<selenium.version>4.54.0</selenium.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<spring.version>6.2.19</spring.version>
 		<wagon-ssh-external.version>3.5.3</wagon-ssh-external.version>
@@ -295,6 +297,17 @@
 				<groupId>com.google.inject</groupId>
 				<artifactId>guice</artifactId>
 				<version>${guice.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.seleniumhq.selenium</groupId>
+				<artifactId>selenium-java</artifactId>
+				<version>${selenium.version}</version>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+				<artifactId>owasp-java-html-sanitizer</artifactId>
+				<version>${owasp-java-html-sanitizer.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>commons-io</groupId>
