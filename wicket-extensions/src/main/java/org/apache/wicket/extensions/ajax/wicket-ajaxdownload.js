@@ -38,7 +38,7 @@
 			var checkComplete = function(watcher) {
 				var result;
 
-				if (document.cookie.indexOf(settings.name + '=') > -1) {
+				if (('; ' + document.cookie).indexOf('; ' + settings.name + '=') > -1) {
 					result = "success";
 				} else {
 					var html = watcher.html();
