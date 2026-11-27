@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.extensions.ajax.markup.html.form.upload.resumable;
+package org.apache.wicket.upload.resumable;
 
 import java.io.File;
 import java.io.IOException;
@@ -120,6 +120,8 @@ import org.slf4j.LoggerFactory;
  * {@code DELETE} is passed by a {@code POST} naming the method in {@code X-HTTP-Method-Override},
  * which the field sends when it is
  * {@link ResumableUploadToResourceField#setOverridingMethod(boolean) overriding the method}.
+ * <p>
+ * It belongs to the experimental module {@code wicket-resumable-upload}, whose API may still change.
  *
  * @see ResumableUploadToResourceField
  * @since 12.0.0

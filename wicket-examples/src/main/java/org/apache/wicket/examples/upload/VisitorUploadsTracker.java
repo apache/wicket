@@ -21,8 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.wicket.extensions.ajax.markup.html.form.upload.resumable.IUploadsTracker;
-import org.apache.wicket.extensions.ajax.markup.html.form.upload.resumable.TrackedUpload;
+import org.apache.wicket.upload.resumable.IUploadsTracker;
+import org.apache.wicket.upload.resumable.TrackedUpload;
 
 /**
  * Keeps track of the resumable uploads of each visitor, in memory, one for the whole application: an

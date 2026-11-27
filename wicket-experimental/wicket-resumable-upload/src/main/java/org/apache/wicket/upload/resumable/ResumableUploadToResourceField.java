@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.extensions.ajax.markup.html.form.upload.resumable;
+package org.apache.wicket.upload.resumable;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -84,6 +84,8 @@ import com.github.openjson.JSONObject;
  * apply too, and the lower one wins. Every file is an upload of its own, so the server holds each
  * request to the size of each file only, {@link #getFileMaxSize()}, which the grant of the field
  * signs: the size of the files chosen at once and their number are checked in the browser only.
+ * <p>
+ * It belongs to the experimental module {@code wicket-resumable-upload}, whose API may still change.
  *
  * @since 12.0.0
  */

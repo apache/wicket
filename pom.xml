@@ -509,6 +509,12 @@
 				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-resumable-upload</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
 
 			<dependency>
 				<groupId>org.aspectj</groupId>
