@@ -40,7 +40,7 @@ read -p "Press enter to continue or CTRL-C to abort"
 
 # release the Maven artifacts to Maven Central, after this the release can't be retracted
 
-MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
+MAVEN_OPTS="\${MAVEN_OPTS:+\$MAVEN_OPTS }$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
 
 # publish the release tag and remove the build branch from the ASF git repo
 
@@ -90,6 +90,9 @@ Press enter to continue or CTRL-C to abort"
 
 read
 
+# clean up staging maven repository
+MAVEN_OPTS="\${MAVEN_OPTS:+\$MAVEN_OPTS }$nexus_maven_opts" mvn $nexus_staging_plugin:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
+
 # clean up local repository, the build may have failed before a branch or tag existed
 git checkout $GIT_BRANCH
 git branch -D $branch || true
@@ -99,8 +102,6 @@ git tag -d $rc_tag || true
 # remove the build branch from the ASF git repo, $rc_tag stays so the next candidate gets a new number
 git push origin --delete refs/heads/$branch || true
 
-# clean up staging maven repository
-MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
 
 # clean up remaining release files
 find . -name "*.releaseBackup" -exec rm {} +
@@ -126,36 +127,38 @@ function atr_maven {
 # Prints a short-lived token for the ATR API. The personal access token goes to curl on stdin,
 # so it doesn't show up in the process list.
 function atr_jwt {
-    printf '{"asfuid": "%s", "pat": "%s"}' "$ATR_USERNAME" "$ATR_TOKEN" \
-        | curl --silent --show-error --fail --header "Content-Type: application/json" \
-            --data @- "$atr_url/api/jwt/create" \
-        | sed -n -e 's/.*"jwt" *: *"\([^"]*\)".*/\1/p' | grep .
+    local response
+    response=$(printf '{"asfuid": "%s", "pat": "%s"}' "$ATR_USERNAME" "$ATR_TOKEN" \
+        | curl --silent --show-error --fail-with-body --header "Content-Type: application/json" \
+            --data @- "$atr_url/api/jwt/create") || { >&2 echo "$response"; return 1; }
+    echo "$response" | sed -n -e 's/.*"jwt" *: *"\([^"]*\)".*/\1/p' | grep .
 }
 
-# The Maven plugin takes its credentials from the apache.atr server in the Maven settings, the
-# API calls of this script take them from the environment or ask for them.
+# Both need the same personal access token: the Maven plugin reads it from the apache.atr server
+# in the Maven settings, the API calls of this script from the environment or a prompt.
 function read_atr_credentials {
     if [ -z "$ATR_USERNAME" ] ; then
-        read -p "Your ASF id: " -e ATR_USERNAME
+        read -r -p "Your ASF id: " -e ATR_USERNAME
     fi
     if [ -z "$ATR_TOKEN" ] ; then
-        read -s -p "Your ATR personal access token: " ATR_TOKEN
+        read -r -s -p "Your ATR personal access token: " ATR_TOKEN
         echo
     fi
-    atr_jwt > /dev/null || fail "ATR doesn't accept the personal access token of $ATR_USERNAME.
-Create one at $atr_url, and pass it in ATR_TOKEN or enter it when asked."
+    atr_jwt > /dev/null || fail "ATR refused to sign in $ATR_USERNAME, see its answer above.
+Create a personal access token at $atr_url, and pass it in ATR_TOKEN or enter it
+when asked. ATR allows 10 sign-ins an hour."
 }
 
 # atr-maven-plugin 1.0.0-beta-1 doesn't record the commit the archives are built from, which
 # ATR needs to compare the source archives with git and to fill in the vote email.
 function atr_record_commit {
-    local jwt
+    local jwt response
     jwt=$(atr_jwt) || return 1
-    printf '{"project": "wicket", "version": "%s", "commit": "%s"}' "$version" "$1" \
-        | curl --silent --show-error --fail --output /dev/null \
+    response=$(printf '{"project": "wicket", "version": "%s", "commit": "%s"}' "$version" "$1" \
+        | curl --silent --show-error --fail-with-body \
             --header "Content-Type: application/json" \
             --header @<(printf 'Authorization: Bearer %s\n' "$jwt") \
-            --data @- "$atr_url/api/release/commit"
+            --data @- "$atr_url/api/release/commit") || { >&2 echo "$response"; return 1; }
 }
 
 configure_release
@@ -249,9 +252,10 @@ stage_release_candidate
 
 echo "Recording the release commit in ATR"
 release_commit=$(git rev-parse "$tag^{commit}")
-atr_record_commit "$release_commit" || >&2 echo "
+commit_warning=
+atr_record_commit "$release_commit" || commit_warning="
 WARNING: Unable to record the release commit in ATR. Enter $release_commit as the
-source commit on $atr_url/compose/wicket/$version before you start the vote.
+source commit on $atr_url/upload/wicket/$version before you start the vote.
 "
 
 source_files=()
@@ -269,8 +273,9 @@ atr_maven upload "$upload_sources" && atr_maven upload -Datr.directory=binaries 
 The candidate is staged in origin and Nexus, so don't run release-atr.sh again: that
 would stage a new candidate. Retry the upload instead:
 
-    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version '$upload_sources'
-    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version -Datr.directory=binaries '$upload_binaries'
-"
+    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version $(printf '%q' "$upload_sources")
+    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version -Datr.directory=binaries $(printf '%q' "$upload_binaries")
+$commit_warning"
 
 cat release.txt
+[ -z "$commit_warning" ] || >&2 echo "$commit_warning"

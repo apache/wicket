@@ -345,15 +345,19 @@ echo "Removing previous build branch $branch (if exists)"
 oldbranch=`git branch |grep -e "$branch"|wc -l` >> release.out
 [ "$oldbranch" -ne 0 ] && git branch -D $branch >> release.out
 
-echo "Removing previous build branch $branch from origin (if exists)"
-git push origin --delete refs/heads/$branch >> release.out 2>&1
+echo "Checking that no release candidate of $version is staged in origin"
+if git ls-remote --exit-code --heads origin refs/heads/$branch > /dev/null ; then
+    fail "A release candidate of $version is staged in origin as $branch.
+
+Roll it back with the revert-$version.sh on that branch before you build a new one."
+fi
 
 
 echo "Creating release branch"
 git checkout -b $branch >> release.out
 
 echo "Updating the copyright year in NOTICE"
-sed -i -e "s/^Copyright 2006-[0-9]\{4\} /Copyright 2006-$(date +%Y) /" NOTICE
+sed -i.bak -e "s/^Copyright 2006-[0-9]\{4\} /Copyright 2006-$(date +%Y) /" NOTICE && rm NOTICE.bak
 
 if ! git diff --quiet NOTICE ; then
     echo "Committing changes"
@@ -466,18 +470,28 @@ popd
 
 # Verifies that every archive in target/dist has a valid signature and checksum.
 function verify_signatures {
-local archive
+local archive archives=0
 for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz") ; do
     gpg --verify "$archive.asc" "$archive" || fail "The signature of $archive does not verify"
-    [ -s "$archive.sha512" ] || fail "The checksum of $archive is missing"
+    (
+        cd "$(dirname "$archive")" || exit 1
+        if command -v sha512sum > /dev/null ; then
+            sha512sum -c "$(basename "$archive").sha512"
+        else
+            shasum -a 512 -c "$(basename "$archive").sha512"
+        fi
+    ) || fail "The checksum of $archive does not verify"
+    archives=$(( archives + 1 ))
 done
+[ $archives -gt 0 ] || fail "There are no archives in target/dist to verify"
 }
 
 # Commits the generated files to the build branch, signs the release tag, and stages the
 # release candidate in origin as the build branch and a numbered release candidate tag.
 function stage_release_candidate {
 echo "Adding post-release scripts and vote/release email templates to build branch"
-git commit -m "Added post-release scripts and vote/release email templates"
+git commit -m "Added post-release scripts and vote/release email templates" \
+    || fail "Unable to commit the post-release scripts to $branch"
 
 echo "Signing the release tag"
 git tag --sign --force --message "Signed release tag for Apache Wicket $version" $tag "$tag^{commit}" >> $log \
