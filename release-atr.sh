@@ -40,7 +40,7 @@ read -p "Press enter to continue or CTRL-C to abort"
 
 # release the Maven artifacts to Maven Central, after this the release can't be retracted
 
-mvn org.sonatype.plugins:nexus-staging-maven-plugin:1.6.7:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
+MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
 
 # publish the release tag and remove the build branch from the ASF git repo
 
@@ -55,8 +55,9 @@ mvn versions:set versions:commit -DnewVersion=$next_version
 git add --all
 
 echo "
-Finish the release in ATR. ATR publishes it to downloads.apache.org, and sends
-the announcement once Maven Central has the artifacts:
+Finish the release in ATR: publish it to downloads.apache.org, then choose
+Announce, or Announce when ready while Maven Central doesn't have the artifacts
+yet. ATR doesn't announce on its own.
 
   $atr_url/finish/wicket/$version
 
@@ -89,17 +90,17 @@ Press enter to continue or CTRL-C to abort"
 
 read
 
-# clean up local repository
+# clean up local repository, the build may have failed before a branch or tag existed
 git checkout $GIT_BRANCH
-git branch -D $branch
-git tag -d $tag
-git tag -d $rc_tag
+git branch -D $branch || true
+git tag -d $tag || true
+git tag -d $rc_tag || true
 
 # remove the build branch from the ASF git repo, $rc_tag stays so the next candidate gets a new number
-git push origin --delete refs/heads/$branch
+git push origin --delete refs/heads/$branch || true
 
 # clean up staging maven repository
-mvn org.sonatype.plugins:nexus-staging-maven-plugin:LATEST:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
+MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
 
 # clean up remaining release files
 find . -name "*.releaseBackup" -exec rm {} +
@@ -109,7 +110,7 @@ echo "
 Cancel the vote in ATR if it is still open. The candidate returns to compose, and
 the next run of release-atr.sh uploads its files as a new revision of $version:
 
-  $atr_url/vote/wicket/$version
+  $atr_url/resolve/wicket/$version
 "
 EOF
 echo "$script" > revert-$version.sh
@@ -122,7 +123,44 @@ function atr_maven {
     mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:$1 -Datr.version=$version "${@:2}"
 }
 
+# Prints a short-lived token for the ATR API. The personal access token goes to curl on stdin,
+# so it doesn't show up in the process list.
+function atr_jwt {
+    printf '{"asfuid": "%s", "pat": "%s"}' "$ATR_USERNAME" "$ATR_TOKEN" \
+        | curl --silent --show-error --fail --header "Content-Type: application/json" \
+            --data @- "$atr_url/api/jwt/create" \
+        | sed -n -e 's/.*"jwt" *: *"\([^"]*\)".*/\1/p' | grep .
+}
+
+# The Maven plugin takes its credentials from the apache.atr server in the Maven settings, the
+# API calls of this script take them from the environment or ask for them.
+function read_atr_credentials {
+    if [ -z "$ATR_USERNAME" ] ; then
+        read -p "Your ASF id: " -e ATR_USERNAME
+    fi
+    if [ -z "$ATR_TOKEN" ] ; then
+        read -s -p "Your ATR personal access token: " ATR_TOKEN
+        echo
+    fi
+    atr_jwt > /dev/null || fail "ATR doesn't accept the personal access token of $ATR_USERNAME.
+Create one at $atr_url, and pass it in ATR_TOKEN or enter it when asked."
+}
+
+# atr-maven-plugin 1.0.0-beta-1 doesn't record the commit the archives are built from, which
+# ATR needs to compare the source archives with git and to fill in the vote email.
+function atr_record_commit {
+    local jwt
+    jwt=$(atr_jwt) || return 1
+    printf '{"project": "wicket", "version": "%s", "commit": "%s"}' "$version" "$1" \
+        | curl --silent --show-error --fail --output /dev/null \
+            --header "Content-Type: application/json" \
+            --header @<(printf 'Authorization: Bearer %s\n' "$jwt") \
+            --data @- "$atr_url/api/release/commit"
+}
+
 configure_release
+
+read_atr_credentials
 
 echo "Ensuring Apache Wicket $version exists in ATR"
 atr_maven check-composing -Datr.createVersion=true || fail "
@@ -143,15 +181,8 @@ build_release
 generate_promotion_script
 generate_rollback_script
 
-echo "Copy and sign the source archives built by the apache-release profile"
-mkdir -p target/dist
-for format in zip tar.gz ; do
-    cp target/checkout/target/apache-wicket-$version-source-release.$format target/dist/apache-wicket-$version.$format \
-        || fail "The source archive apache-wicket-$version-source-release.$format was not built"
-    gpg --armor --detach-sign --use-agent --sign target/dist/apache-wicket-$version.$format
-    (cd target/dist && sha512sum apache-wicket-$version.$format > apache-wicket-$version.$format.sha512)
-done
-cp CHANGELOG* target/dist
+create_source_archives
+cp CHANGELOG-$major_version.x target/dist || fail "Unable to copy CHANGELOG-$major_version.x"
 
 create_binaries
 
@@ -162,8 +193,8 @@ generate_announce_md
 verify_signatures
 
 echo "
-The release candidate has been uploaded to ATR. Check the results of ATR's checks
-and start the vote from:
+Check the results of ATR's checks on the release candidate, and start the vote
+from:
 
     $atr_url/compose/wicket/$version
 
@@ -179,13 +210,19 @@ To rollback a release due to a failed vote or some other complication use:
 
 This will drop the Nexus staging repository and remove the build branch from
 origin. The release candidate tag $rc_tag stays in origin, so the next attempt
-becomes rc$(( rc_number + 1 )). Cancel the vote in ATR yourself.
+becomes rc$(( rc_number + 1 )). Cancel the vote in ATR yourself:
+
+    $atr_url/resolve/wicket/$version
 
 
 Successful release
 ------------------
 
 Congratulations on the successful release vote!
+
+Resolve the vote in ATR first, which sends the result to the vote thread:
+
+    $atr_url/resolve/wicket/$version
 
 A Markdown file called wicket-$version-released.md has been generated. You can
 use it to update the site with the release announcement.
@@ -196,7 +233,8 @@ To promote the release after a successful vote, run:
 
 This will release the Nexus staging repository to Maven Central, push the
 release tag $tag to origin and remove the build branch. Finish the release
-in ATR afterwards, which publishes it and sends the announcement.
+in ATR afterwards: publish it, and choose Announce, or Announce when ready
+while Maven Central doesn't have the artifacts yet.
 
 You can read this message at a later time using:
 
@@ -209,16 +247,30 @@ git add release.txt
 
 stage_release_candidate
 
-dist=$(pwd)/target/dist
+echo "Recording the release commit in ATR"
+release_commit=$(git rev-parse "$tag^{commit}")
+atr_record_commit "$release_commit" || >&2 echo "
+WARNING: Unable to record the release commit in ATR. Enter $release_commit as the
+source commit on $atr_url/compose/wicket/$version before you start the vote.
+"
+
+source_files=()
+for file in "$PWD"/target/dist/* ; do
+    [ -f "$file" ] && source_files+=("$file")
+done
+binary_files=("$PWD"/target/dist/binaries/*)
+upload_sources="-Datr.files=$(IFS=, ; echo "${source_files[*]}")"
+upload_binaries="-Datr.files=$(IFS=, ; echo "${binary_files[*]}")"
 
 echo "Uploading the release candidate to ATR"
-pushd target/checkout
-atr_maven upload \
-    -Datr.files=$(ls -d $dist/* | grep -v /binaries$ | paste -sd,) \
-    || fail "Unable to upload the source archives to ATR"
-atr_maven upload -Datr.directory=binaries \
-    -Datr.files=$(ls -d $dist/binaries/* | paste -sd,) \
-    || fail "Unable to upload the binary archives to ATR"
-popd
+atr_maven upload "$upload_sources" && atr_maven upload -Datr.directory=binaries "$upload_binaries" \
+    || fail "Unable to upload the release candidate to ATR.
+
+The candidate is staged in origin and Nexus, so don't run release-atr.sh again: that
+would stage a new candidate. Retry the upload instead:
+
+    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version '$upload_sources'
+    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version -Datr.directory=binaries '$upload_binaries'
+"
 
 cat release.txt

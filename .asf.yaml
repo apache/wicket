@@ -92,17 +92,6 @@ project:
         - dev@wicket.apache.org
         - announce@wicket.apache.org
         - users@wicket.apache.org
-  cycles:
-    "10":
-      rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/.rat-excludes
-      start_vote_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/build-tools/atr/start-vote.txt
-      finish_vote_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/build-tools/atr/finish-vote.txt
-      announce_release_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/build-tools/atr/announce.txt
-    "11":
-      rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/wicket-11.x/.rat-excludes
-      start_vote_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-11.x/build-tools/atr/start-vote.txt
-      finish_vote_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-11.x/build-tools/atr/finish-vote.txt
-      announce_release_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-11.x/build-tools/atr/announce.txt
   distributions:
     - platform: maven
       owner_namespace: org.apache.wicket

@@ -42,6 +42,32 @@ function list_wicket_staging_repositories {
     echo "$output" | awk '$1 == "[INFO]" && $2 ~ /^orgapachewicket-[0-9]+$/ { print $2 }' | sort
 }
 
+# 1.7.0 with these opens is the version that can release and drop a staging repository on JDK 17
+# and later: its XStream reflects into the JDK, see GitHub issue #1757
+nexus_staging_plugin=org.sonatype.plugins:nexus-staging-maven-plugin:1.7.0
+nexus_maven_opts="--add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.lang.reflect=ALL-UNNAMED --add-opens java.base/java.text=ALL-UNNAMED"
+
+# Writes the SHA-512 checksum file of each archive given, in the current directory.
+function write_sha512 {
+    local archive
+    for archive in "$@" ; do
+        if command -v sha512sum > /dev/null ; then
+            sha512sum "$archive" > "$archive.sha512"
+        else
+            shasum -a 512 "$archive" > "$archive.sha512"
+        fi || fail "Unable to write the checksum of $archive"
+    done
+}
+
+# Signs each archive given with a detached, armored signature.
+function sign_archives {
+    local archive
+    for archive in "$@" ; do
+        gpg --armor --detach-sign --use-agent --sign "$archive" \
+            || fail "Unable to sign $archive"
+    done
+}
+
 function getJdkToolchain {
     xmllint ~/.m2/toolchains.xml --xpath "/toolchains/toolchain[provides/version/text() = '$JAVA_VERSION']/configuration/jdkHome/text()"
 }
@@ -375,7 +401,7 @@ ${staging_repos_after:-  (none)}
 When a Wicket staging repository is still open from an earlier attempt, Nexus can
 deploy into it instead of creating a new one. Drop the repository that holds the
 $version artifacts at https://repository.apache.org/#stagingRepositories and run
-release.sh again."
+$(basename "$0") again."
         ;;
     *)
         fail "The deploy created more than one Wicket staging repository at https://repository.apache.org:
@@ -394,6 +420,23 @@ mvn org.sonatype.plugins:nexus-staging-maven-plugin:LATEST:rc-close -DstagingRep
 
 }
 
+# git archive gives exactly the tree of the release tag. The apache-release assembly of the Apache
+# parent packs the working tree instead, including the Node.js that the build installs into
+# build-tools/minify, which doesn't belong in a source release.
+function create_source_archives {
+echo "Create and sign the source archives"
+mkdir -p target/dist
+git archive --format=tar.gz --prefix=apache-wicket-$version/ -o target/dist/apache-wicket-$version.tar.gz $tag \
+    || fail "Unable to create the source tar.gz"
+git archive --format=zip --prefix=apache-wicket-$version/ -o target/dist/apache-wicket-$version.zip $tag \
+    || fail "Unable to create the source zip"
+
+pushd target/dist
+sign_archives apache-wicket-$version.tar.gz apache-wicket-$version.zip
+write_sha512 apache-wicket-$version.tar.gz apache-wicket-$version.zip
+popd
+}
+
 function create_binaries {
 echo "Create and sign the binaries"
 mkdir -p target/dist/binaries
@@ -409,22 +452,25 @@ popd
 
 pushd target
 
-tar cfz dist/binaries/apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin
-zip -r dist/binaries/apache-wicket-$version-bin.zip apache-wicket-$version-bin
-gpg --armor --detach-sign --use-agent --sign dist/binaries/apache-wicket-$version-bin.tar.gz
-gpg --armor --detach-sign --use-agent --sign dist/binaries/apache-wicket-$version-bin.zip
+tar cfz dist/binaries/apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin \
+    || fail "Unable to create the binary tar.gz"
+zip -r dist/binaries/apache-wicket-$version-bin.zip apache-wicket-$version-bin \
+    || fail "Unable to create the binary zip"
 
 pushd dist/binaries
-sha512sum apache-wicket-$version-bin.tar.gz > apache-wicket-$version-bin.tar.gz.sha512
-sha512sum apache-wicket-$version-bin.zip > apache-wicket-$version-bin.zip.sha512
+sign_archives apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip
+write_sha512 apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip
 popd
 popd
 }
 
+# Verifies that every archive in target/dist has a valid signature and checksum.
 function verify_signatures {
-pushd target/dist
-find . -name "*.asc" -exec gpg --verify {} \;
-popd
+local archive
+for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz") ; do
+    gpg --verify "$archive.asc" "$archive" || fail "The signature of $archive does not verify"
+    [ -s "$archive.sha512" ] || fail "The checksum of $archive is missing"
+done
 }
 
 # Commits the generated files to the build branch, signs the release tag, and stages the
@@ -434,20 +480,15 @@ echo "Adding post-release scripts and vote/release email templates to build bran
 git commit -m "Added post-release scripts and vote/release email templates"
 
 echo "Signing the release tag"
-git checkout $tag
-git tag --sign --force --message "Signed release tag for Apache Wicket $version" $tag >> $log \
+git tag --sign --force --message "Signed release tag for Apache Wicket $version" $tag "$tag^{commit}" >> $log \
     || fail "Unable to sign the release tag $tag"
-git checkout $branch
 
 echo "Signing the release candidate tag $rc_tag"
 git tag --sign --force --message "Release candidate $rc_number for Apache Wicket $version" $rc_tag "$tag^{commit}" >> $log \
     || fail "Unable to sign the release candidate tag $rc_tag"
 
-echo "Pushing the build branch to origin"
-git push origin $branch:refs/heads/$branch \
-    || fail "Unable to push the build branch $branch to origin"
-
-echo "Pushing the release candidate tag to origin"
-git push origin refs/tags/$rc_tag \
-    || fail "Unable to push the release candidate tag $rc_tag to origin"
+# --no-follow-tags: the release tag is on the build branch, but is only pushed on promotion
+echo "Pushing the build branch and the release candidate tag to origin"
+git push --atomic --no-follow-tags origin $branch:refs/heads/$branch refs/tags/$rc_tag \
+    || fail "Unable to push the build branch $branch and the release candidate tag $rc_tag to origin"
 }

@@ -35,7 +35,7 @@ read -p "Press enter to continue or CTRL-C to abort"
 
 # release the Maven artifacts to Maven Central, after this the release can't be retracted
 
-mvn org.sonatype.plugins:nexus-staging-maven-plugin:1.6.7:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
+MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
 
 # publish the release tag and remove the build branch from the ASF git repo
 
@@ -88,20 +88,20 @@ Press enter to continue or CTRL-C to abort"
 
 read
 
-# clean up local repository
+# clean up local repository, the build may have failed before a branch or tag existed
 git checkout $GIT_BRANCH
-git branch -D $branch
-git tag -d $tag
-git tag -d $rc_tag
+git branch -D $branch || true
+git tag -d $tag || true
+git tag -d $rc_tag || true
 
 # remove the build branch from the ASF git repo, $rc_tag stays so the next candidate gets a new number
-git push origin --delete refs/heads/$branch
+git push origin --delete refs/heads/$branch || true
 
 # clean up staging dist area
-svn rm https://dist.apache.org/repos/dist/dev/wicket/$version -m "Release vote has failed"
+svn rm https://dist.apache.org/repos/dist/dev/wicket/$version -m "Release vote has failed" || true
 
 # clean up staging maven repository
-mvn org.sonatype.plugins:nexus-staging-maven-plugin:LATEST:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
+MAVEN_OPTS="$nexus_maven_opts" mvn $nexus_staging_plugin:rc-drop -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has failed"
 
 # clean up remaining release files
 find . -name "*.releaseBackup" -exec rm {} +
@@ -162,19 +162,7 @@ build_release
 generate_promotion_script
 generate_rollback_script
 
-echo "Create and sign the source tarballs"
-
-mkdir -p target/dist
-
-git archive --format=tar.gz --prefix=apache-wicket-$version/ -o target/dist/apache-wicket-$version.tar.gz $tag
-git archive --format=zip --prefix=apache-wicket-$version/ -o target/dist/apache-wicket-$version.zip $tag
-gpg --armor --detach-sign --use-agent --sign target/dist/apache-wicket-$version.tar.gz
-gpg --armor --detach-sign --use-agent --sign target/dist/apache-wicket-$version.zip
-
-pushd target/dist
-sha512sum apache-wicket-$version.tar.gz > apache-wicket-$version.tar.gz.sha512
-sha512sum apache-wicket-$version.zip > apache-wicket-$version.zip.sha512
-popd
+create_source_archives
 
 create_binaries
 
