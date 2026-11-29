@@ -120,22 +120,26 @@ echo "$script" > revert-$version.sh
 	git add revert-$version.sh
 }
 
-function atr_maven {
-    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:$1 -Datr.version=$version "${@:2}"
-}
-
-# Prints a short-lived token for the ATR API. The personal access token goes to curl on stdin,
-# so it doesn't show up in the process list.
-function atr_jwt {
+# Signs in to ATR with the personal access token, and keeps the API token for the calls that
+# follow. ATR allows 10 sign-ins an hour, and an API token is valid for 30 minutes. The personal
+# access token goes to curl on stdin, so it doesn't show up in the process list.
+function atr_sign_in {
     local response
     response=$(printf '{"asfuid": "%s", "pat": "%s"}' "$ATR_USERNAME" "$ATR_TOKEN" \
         | curl --silent --show-error --fail-with-body --header "Content-Type: application/json" \
             --data @- "$atr_url/api/jwt/create") || { >&2 echo "$response"; return 1; }
-    echo "$response" | sed -n -e 's/.*"jwt" *: *"\([^"]*\)".*/\1/p' | grep .
+    atr_jwt=$(echo "$response" | sed -n -e 's/.*"jwt" *: *"\([^"]*\)".*/\1/p' | grep .)
 }
 
-# Both need the same personal access token: the Maven plugin reads it from the apache.atr server
-# in the Maven settings, the API calls of this script from the environment or a prompt.
+# Calls the ATR API at the path given first, signed in, with the remaining arguments for curl.
+function atr_api {
+    local path=$1 response
+    shift
+    response=$(curl --silent --show-error --fail-with-body \
+        --header @<(printf 'Authorization: Bearer %s\n' "$atr_jwt") \
+        "$@" "$atr_url/api/$path") || { >&2 echo "$response"; return 1; }
+}
+
 function read_atr_credentials {
     if [ -z "$ATR_USERNAME" ] ; then
         read -r -p "Your ASF id: " -e ATR_USERNAME
@@ -144,40 +148,53 @@ function read_atr_credentials {
         read -r -s -p "Your ATR personal access token: " ATR_TOKEN
         echo
     fi
-    atr_jwt > /dev/null || fail "ATR refused to sign in $ATR_USERNAME, see its answer above.
+    atr_sign_in || fail "ATR refused to sign in $ATR_USERNAME, see its answer above.
 Create a personal access token at $atr_url, and pass it in ATR_TOKEN or enter it
 when asked. ATR allows 10 sign-ins an hour."
 }
 
-# atr-maven-plugin 1.0.0-beta-1 doesn't record the commit the archives are built from, which
-# ATR needs to compare the source archives with git and to fill in the vote email.
+# Creates the release in ATR, or checks that the existing one is still being composed.
+function atr_ensure_draft {
+    local response status
+    response=$(curl --silent --show-error --write-out '\n%{http_code}' \
+        "$atr_url/api/release/get/wicket/$version") || return 1
+    status=${response##*$'\n'}
+    case $status in
+        200)
+            echo "$response" | grep -q '"phase": *"release_candidate_draft"' \
+                || { >&2 echo "Apache Wicket $version is past compose in ATR: $atr_url/projects/wicket" ; return 1; }
+            ;;
+        404)
+            printf '{"project": "wicket", "version": "%s"}' "$version" \
+                | atr_api release/create --header "Content-Type: application/json" --data @-
+            ;;
+        *)
+            >&2 echo "${response%$'\n'*}"
+            return 1
+            ;;
+    esac
+}
+
+# Records the commit the archives are built from, which ATR needs to compare the source archives
+# with git and to fill in the vote email.
 function atr_record_commit {
-    local jwt response
-    jwt=$(atr_jwt) || return 1
-    response=$(printf '{"project": "wicket", "version": "%s", "commit": "%s"}' "$version" "$1" \
-        | curl --silent --show-error --fail-with-body \
-            --header "Content-Type: application/json" \
-            --header @<(printf 'Authorization: Bearer %s\n' "$jwt") \
-            --data @- "$atr_url/api/release/commit") || { >&2 echo "$response"; return 1; }
+    printf '{"project": "wicket", "version": "%s", "commit": "%s"}' "$version" "$1" \
+        | atr_api release/commit --header "Content-Type: application/json" --data @-
+}
+
+# Uploads the file given to the release in ATR, under the path given second.
+function atr_upload {
+    echo "  $2"
+    atr_api "release/store?project=wicket&version=$version&relpath=$2" \
+        --header "Content-Type: application/octet-stream" --data-binary @"$1"
 }
 
 configure_release
 
 read_atr_credentials
 
-echo "Ensuring Apache Wicket $version exists in ATR"
-atr_maven check-composing -Datr.createVersion=true || fail "
-Apache Wicket $version can't be composed in ATR, check $atr_url/compose/wicket/$version
-
-If the error above is about credentials, create a personal access token at $atr_url
-and add it to your Maven settings as a server:
-
-    <server>
-      <id>apache.atr</id>
-      <username>your ASF id</username>
-      <password>your personal access token</password>
-    </server>
-"
+echo "Ensuring Apache Wicket $version is being composed in ATR"
+atr_ensure_draft || fail "Unable to compose Apache Wicket $version in ATR, see $atr_url/compose/wicket/$version"
 
 build_release
 
@@ -250,6 +267,12 @@ git add release.txt
 
 stage_release_candidate
 
+# the build took longer than the API token is valid
+atr_sign_in || fail "ATR refused to sign in $ATR_USERNAME, see its answer above.
+The candidate is staged in origin and Nexus, so don't run release-atr.sh again: upload
+the files of target/dist on $atr_url/upload/wicket/$version instead, with
+$(git rev-parse "$tag^{commit}") as the source commit."
+
 echo "Recording the release commit in ATR"
 release_commit=$(git rev-parse "$tag^{commit}")
 commit_warning=
@@ -258,24 +281,17 @@ WARNING: Unable to record the release commit in ATR. Enter $release_commit as th
 source commit on $atr_url/upload/wicket/$version before you start the vote.
 "
 
-source_files=()
-for file in "$PWD"/target/dist/* ; do
-    [ -f "$file" ] && source_files+=("$file")
-done
-binary_files=("$PWD"/target/dist/binaries/*)
-upload_sources="-Datr.files=$(IFS=, ; echo "${source_files[*]}")"
-upload_binaries="-Datr.files=$(IFS=, ; echo "${binary_files[*]}")"
-
 echo "Uploading the release candidate to ATR"
-atr_maven upload "$upload_sources" && atr_maven upload -Datr.directory=binaries "$upload_binaries" \
-    || fail "Unable to upload the release candidate to ATR.
+for file in target/dist/* target/dist/binaries/* ; do
+    [ -f "$file" ] || continue
+    atr_upload "$file" "${file#target/dist/}" || fail "Unable to upload $file to ATR.
 
 The candidate is staged in origin and Nexus, so don't run release-atr.sh again: that
-would stage a new candidate. Retry the upload instead:
+would stage a new candidate. Upload the remaining files of target/dist on
 
-    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version $(printf '%q' "$upload_sources")
-    mvn --batch-mode --non-recursive org.apache.tooling:atr-maven-plugin:upload -Datr.version=$version -Datr.directory=binaries $(printf '%q' "$upload_binaries")
+    $atr_url/upload/wicket/$version
 $commit_warning"
+done
 
 cat release.txt
 [ -z "$commit_warning" ] || >&2 echo "$commit_warning"
