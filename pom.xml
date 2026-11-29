@@ -136,6 +136,8 @@
 
 		<project.build.outputTimestamp>2026-11-01T20:20:54Z</project.build.outputTimestamp>
 
+		<sourceReleaseAssemblyDescriptor>source-release-zip-tar</sourceReleaseAssemblyDescriptor>
+
 		<!--
 			Late-bound placeholder for the JaCoCo agent's -javaagent argument, consumed
 			by maven-surefire-plugin's <argLine> as @{jacoco.argLine}.
@@ -206,11 +208,13 @@
 
 		<!-- Maven plugins -->
 		<apache-rat-plugin.version>0.18</apache-rat-plugin.version>
+		<atr-maven-plugin.version>1.0.0-beta-1</atr-maven-plugin.version>
 		<bom-builder3.version>1.3.4</bom-builder3.version>
 		<build-helper-maven-plugin.version>3.8.0</build-helper-maven-plugin.version>
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
 		<japicmp-maven-plugin.version>0.27.0</japicmp-maven-plugin.version>
 		<maven-archetype-plugin.version>3.4.1</maven-archetype-plugin.version>
+		<maven-assembly-plugin.version>3.8.0</maven-assembly-plugin.version>
 		<maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
 		<maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
@@ -1053,6 +1057,14 @@
 				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-assembly-plugin</artifactId>
+					<version>${maven-assembly-plugin.version}</version>
+					<configuration>
+						<finalName>apache-wicket-${project.version}</finalName>
+					</configuration>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-compiler-plugin</artifactId>
 					<version>${maven-compiler-plugin.version}</version>
 					<inherited>true</inherited>
@@ -1348,6 +1360,14 @@
 							</goals>
 						</execution>
 					</executions>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.tooling</groupId>
+					<artifactId>atr-maven-plugin</artifactId>
+					<version>${atr-maven-plugin.version}</version>
+					<configuration>
+						<project>wicket</project>
+					</configuration>
 				</plugin>
 				<plugin>
 					<groupId>org.codehaus.mojo</groupId>
