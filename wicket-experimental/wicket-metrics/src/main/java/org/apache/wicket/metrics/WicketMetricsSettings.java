@@ -32,6 +32,8 @@ public class WicketMetricsSettings
 
 	private String prefix = "application/";
 
+	private JmxReporter reporter = null;
+
 	/**
 	 * If the metrics should be enabled
 	 * 
@@ -83,8 +85,12 @@ public class WicketMetricsSettings
 	 */
 	public void startJmxReporter()
 	{
-		MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
-		JmxReporter.forRegistry(metricRegistry).build().start();
+		if (reporter == null)
+		{
+			MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
+			reporter = JmxReporter.forRegistry(metricRegistry).build();
+			reporter.start();
+		}
 	}
 
 	/**
@@ -92,7 +98,10 @@ public class WicketMetricsSettings
 	 */
 	public void stopJmxReporter()
 	{
-		MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
-		JmxReporter.forRegistry(metricRegistry).build().stop();
+		if (reporter != null)
+		{
+			reporter.stop();
+			reporter = null;
+		}
 	}
 }
