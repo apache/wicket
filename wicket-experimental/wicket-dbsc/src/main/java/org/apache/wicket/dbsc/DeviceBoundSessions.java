@@ -34,6 +34,7 @@ import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.flow.RedirectToUrlException;
 import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandler;
@@ -86,7 +87,8 @@ import com.github.openjson.JSONObject;
  * cookie miss it.</li>
  * <li>A WebSocket connection is checked once, when it opens, with the bound cookie its handshake
  * carried. Its messages are accepted for as long as it stays open, also after that cookie has
- * expired, and so are the messages of a connection opened before the binding was enforced.</li>
+ * expired, and so are the messages of a connection opened while the session was not bound yet or
+ * before the binding was enforced, the same exposure as the grace period.</li>
  * <li>{@link Session#replaceSession()} drops the binding along with the rest of the session's
  * metadata. The browser's next refresh is told to end its DBSC session; call {@link #start()}
  * again to bind the new session.</li>
@@ -112,6 +114,8 @@ public class DeviceBoundSessions
 
 	private static final String ACCEPTED_ATTRIBUTE = DeviceBoundSessions.class.getName() +
 		".accepted";
+
+	private static final String ACCEPTED_UNBOUND = "";
 
 	static final MetaDataKey<DeviceBinding> BINDING = new MetaDataKey<>()
 	{
@@ -283,7 +287,8 @@ public class DeviceBoundSessions
 	protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
 	{
 		Session.get().invalidate();
-		throw new RedirectToUrlException("/" + cycle.getUrlRenderer().getBaseUrl());
+		UrlRenderer renderer = cycle.getUrlRenderer();
+		throw new RedirectToUrlException(renderer.renderUrl(renderer.getBaseUrl()));
 	}
 
 	/**
@@ -488,22 +493,23 @@ public class DeviceBoundSessions
 	 */
 	void checkCredential(RequestCycle cycle)
 	{
-		if (!Session.exists())
-		{
-			return;
-		}
-		DeviceBinding binding = Session.get().getMetaData(BINDING);
-		if (binding == null)
-		{
-			return;
-		}
 		WebRequest request = (WebRequest)cycle.getRequest();
 		HttpServletRequest servletRequest = request
 			.getContainerRequest() instanceof HttpServletRequest container ? container : null;
-		String sessionIdentifier = binding.getSessionIdentifier();
 		// a WebSocket connection keeps the request of its handshake for all its messages
-		if (servletRequest != null &&
-			sessionIdentifier.equals(servletRequest.getAttribute(ACCEPTED_ATTRIBUTE)))
+		Object accepted = servletRequest != null ? servletRequest.getAttribute(ACCEPTED_ATTRIBUTE)
+			: null;
+		DeviceBinding binding = Session.exists() ? Session.get().getMetaData(BINDING) : null;
+		if (binding == null)
+		{
+			if (accepted == null)
+			{
+				accept(servletRequest, ACCEPTED_UNBOUND);
+			}
+			return;
+		}
+		String sessionIdentifier = binding.getSessionIdentifier();
+		if (ACCEPTED_UNBOUND.equals(accepted) || sessionIdentifier.equals(accepted))
 		{
 			return;
 		}
@@ -511,10 +517,7 @@ public class DeviceBoundSessions
 		String value = boundCookieValue(request);
 		if (binding.acceptsCredential(value, now) || !binding.isArmed(now))
 		{
-			if (servletRequest != null)
-			{
-				servletRequest.setAttribute(ACCEPTED_ATTRIBUTE, sessionIdentifier);
-			}
+			accept(servletRequest, sessionIdentifier);
 			return;
 		}
 		onMissingCredential(cycle,
@@ -522,6 +525,14 @@ public class DeviceBoundSessions
 				"cross-site".equals(request.getHeader(FETCH_SITE_HEADER)),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
+	}
+
+	private static void accept(HttpServletRequest servletRequest, String sessionIdentifier)
+	{
+		if (servletRequest != null)
+		{
+			servletRequest.setAttribute(ACCEPTED_ATTRIBUTE, sessionIdentifier);
+		}
 	}
 
 	/**

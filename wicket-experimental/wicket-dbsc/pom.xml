@@ -43,7 +43,7 @@
 		</dependency>
 		<dependency>
 			<groupId>org.apache.wicket</groupId>
-			<artifactId>wicket-native-websocket-tester</artifactId>
+			<artifactId>wicket-native-websocket-core</artifactId>
 			<scope>test</scope>
 		</dependency>
 		<dependency>

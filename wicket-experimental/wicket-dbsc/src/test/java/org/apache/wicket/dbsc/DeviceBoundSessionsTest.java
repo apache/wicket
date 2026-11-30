@@ -24,9 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -41,7 +43,9 @@ import org.apache.wicket.Page;
 import org.apache.wicket.core.request.mapper.CryptoMapper;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.request.Url;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
@@ -94,7 +98,8 @@ class DeviceBoundSessionsTest
 	 *            runs after the instance was installed
 	 * @param atRoot
 	 *            whether the application is served at the root, rather than at
-	 *            {@code /context/servlet}
+	 *            {@code /context/servlet}, whose filter path ends with a slash, as
+	 *            {@code WicketFilter} passes it and {@code WicketTester} does not
 	 */
 	private void start(DeviceBoundSessions instance, Consumer<WebApplication> configuration,
 		boolean atRoot)
@@ -132,7 +137,7 @@ class DeviceBoundSessionsTest
 			public WebRequest newWebRequest(HttpServletRequest servletRequest, String filterPath)
 			{
 				return atRoot ? super.newWebRequest(new AtRoot(servletRequest), "")
-					: super.newWebRequest(servletRequest, filterPath);
+					: super.newWebRequest(servletRequest, filterPath + "/");
 			}
 		});
 	}
@@ -325,13 +330,61 @@ class DeviceBoundSessionsTest
 	void endedSessionLeavesTheBrowserOnThePageItAskedFor() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
-		tester.startPage(StartPage.class);
+		tester.startPage(SecondPage.class);
 
 		withoutBoundCookie();
-		tester.startPage(StartPage.class);
+		tester.startPage(SecondPage.class);
 
-		tester.assertRenderedPage(StartPage.class);
+		tester.assertRenderedPage(SecondPage.class);
 		assertFalse(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void endedSessionRedirectsWithinTheApplication() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(SecondPage.class);
+
+		withoutBoundCookie();
+		tester.setFollowRedirects(false);
+		tester.startPage(SecondPage.class);
+
+		assertEquals(requestUrl(tester.getLastRequest()), redirectTarget());
+		assertSessionEnded();
+	}
+
+	@Test
+	void endedSessionAtTheApplicationRootRedirectsToTheRoot() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.executeUrl("");
+
+		withoutBoundCookie();
+		tester.setFollowRedirects(false);
+		tester.executeUrl("");
+
+		assertEquals(URI.create(cookiePath() + "/"), redirectTarget());
+		assertSessionEnded();
+	}
+
+	@Test
+	void endedSessionOfAnAjaxRequestRedirectsToItsPage() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Url pageUrl = Url.parse(relative(requestUrl(tester.getLastRequest()).toString()));
+
+		withoutBoundCookie();
+		// a browser sends its page's URL, which Wicket renders relative to; WicketTester sends the
+		// behavior's and renders relative to the request's
+		tester.addRequestHeader(WebRequest.HEADER_AJAX_BASE_URL, pageUrl.toString());
+		tester.setUseRequestUrlAsBase(false);
+		tester.getRequestCycle().getUrlRenderer().setBaseUrl(pageUrl);
+		tester.setFollowRedirects(false);
+		tester.clickLink("ajax", true);
+
+		assertEquals(URI.create(cookiePath() + "/").resolve(pageUrl.toString()), redirectTarget());
+		assertSessionEnded();
 	}
 
 	@Test
@@ -830,6 +883,22 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void webSocketOpenedBeforeTheSessionWasBoundKeepsWorking() throws Exception
+	{
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, null);
+		socket.onOpen(null);
+
+		register(TestBrowser.es256().registrationProof(start()));
+		clock.advance(deviceBoundSessions.getGracePeriod());
+		socket.onMessage("hello");
+
+		assertTrue(socket.isOpen());
+		assertEquals(List.of("hello"), SocketPage.RECEIVED);
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
 	void webSocketOpenedWithoutTheBoundCookieEndsTheSession() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -961,12 +1030,39 @@ class DeviceBoundSessionsTest
 		return absolutePath.substring(cookiePath().length() + 1);
 	}
 
+	/**
+	 * Follows the redirect of the last response, which has to stay within the application, and
+	 * checks that the session it reaches is not bound.
+	 */
 	private void assertSessionEnded()
 	{
-		assertTrue(tester.getLastResponse().isRedirect());
+		URI target = redirectTarget();
 		tester.setFollowRedirects(true);
-		tester.startPage(StartPage.class);
+		tester.executeUrl(relative(target.toString()));
 		assertFalse(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	/**
+	 * @return where the browser goes after the last response, which redirects: relative to the
+	 *         request's URL, or for an Ajax request to its page's, as {@code wicket-ajax.js} does.
+	 *         WicketTester records an Ajax redirect as a plain one.
+	 */
+	private URI redirectTarget()
+	{
+		MockHttpServletRequest request = tester.getLastRequest();
+		MockHttpServletResponse response = tester.getLastResponse();
+		assertTrue(response.isRedirect());
+		URI base = "true".equals(request.getHeader(WebRequest.HEADER_AJAX))
+			? URI.create(cookiePath() + "/").resolve(
+				request.getHeader(WebRequest.HEADER_AJAX_BASE_URL))
+			: requestUrl(request);
+		return base.resolve(response.getRedirectLocation());
+	}
+
+	private static URI requestUrl(MockHttpServletRequest request)
+	{
+		String query = request.getQueryString();
+		return URI.create(request.getRequestURI() + (query == null ? "" : "?" + query));
 	}
 
 	/**
