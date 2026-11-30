@@ -221,28 +221,29 @@ class ResumableUploadResource implements IResource
 		try
 		{
 			upload = reference.create(owner, grant, length, metadata);
-			reference.track(upload, IUploadsTracker::onCreated);
 		}
 		catch (ResumableUploadResourceReference.Refusal refusal)
 		{
 			return answer.refuse(refusal.status, refusal.key);
 		}
-		answer.header("Location", locationOf(request, upload));
-		answer.header("Upload-Offset", "0");
-		if (upload.isComplete())
+		// the upload comes locked: what ends it before the tracker heard of it waits until then
+		try
 		{
-			upload.lock.lock();
-			try
+			reference.track(upload, IUploadsTracker::onCreated);
+			answer.header("Location", locationOf(request, upload));
+			answer.header("Upload-Offset", "0");
+			if (upload.isComplete())
 			{
 				return completed(grant, upload, answer.status(201));
 			}
-			finally
-			{
-				upload.lock.unlock();
-			}
+			expires(upload, answer);
+			return answer.status(201);
 		}
-		expires(upload, answer);
-		return answer.status(201);
+		finally
+		{
+			upload.lock.unlock();
+			reference.endIfEnding(upload);
+		}
 	}
 
 	/**

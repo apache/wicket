@@ -107,10 +107,17 @@ public class VisitorUploadsTracker implements IUploadsTracker
 		});
 	}
 
+	/**
+	 * Keeps an upload within the lock of the map of its owner, so that a removal emptying that map
+	 * at the same time does not drop it with the upload in it.
+	 */
 	private void keep(TrackedUpload upload)
 	{
-		uploadsByOwner.computeIfAbsent(upload.owner(), key -> new ConcurrentHashMap<>())
-			.put(upload.id(), upload);
+		uploadsByOwner.compute(upload.owner(), (key, uploads) -> {
+			Map<String, TrackedUpload> kept = uploads != null ? uploads : new ConcurrentHashMap<>();
+			kept.put(upload.id(), upload);
+			return kept;
+		});
 	}
 
 	/**

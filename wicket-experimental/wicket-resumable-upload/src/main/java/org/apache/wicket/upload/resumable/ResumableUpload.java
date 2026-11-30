@@ -195,12 +195,11 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * @return whether the server holds no bytes of the file: none arrived yet, or the file went to
-	 *         the file manager
+	 * @return whether no byte of the file arrived yet
 	 */
-	boolean holdsNoBytes()
+	boolean receivedNothing()
 	{
-		return offset == 0 || isStored();
+		return offset == 0;
 	}
 
 	/**

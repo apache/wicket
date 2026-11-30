@@ -41,12 +41,17 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 
+import org.apache.wicket.Application;
 import org.apache.wicket.MarkupContainer;
+import org.apache.wicket.ThreadContext;
 import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
@@ -417,8 +422,8 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		clock.add(Duration.ofMinutes(10));
 		assertEquals(204, patch(url, 30, bytes(20, 30)));
 		assertEquals("50", header("Upload-Offset"));
-		assertEquals("Tue, 24 Nov 2026 10:15:00 GMT", header("Upload-Expires"),
-			"kept briefly, for a browser that lost the answer");
+		assertEquals("Tue, 24 Nov 2026 10:40:00 GMT", header("Upload-Expires"),
+			"kept as long, for a browser that lost the answer");
 		String fileName = header(ResumableUploadResource.FILE_NAME_HEADER);
 		assertNotNull(fileName);
 		assertFalse(Files.exists(upload.getFile()), "the parts went to the file manager");
@@ -1459,6 +1464,186 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	}
 
 	@Test
+	void tellsTheTrackerNothingOnceItIsBeingDestroyed() throws Exception
+	{
+		ResumableUploadResourceReference reference = reference();
+		String url = create(10, "a.txt");
+		ResumableUpload upload = find(url);
+		Writer writer = new Writer(upload);
+		EventsTracker tracker = new EventsTracker()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void destroy()
+			{
+				events.add("destroying");
+				// the request writing the upload is done as the tracker is being destroyed
+				writer.doneNow();
+				reference.endIfEnding(upload);
+				events.add("destroyed");
+			}
+		};
+		reference.setUploadsTracker(tracker);
+		tester.getApplication()
+			.getApplicationListeners()
+			.onBeforeDestroyed(tester.getApplication());
+		assertNull(find(url), "deleted once the request is done");
+		assertEquals(List.of("destroying", "destroyed"), tracker.events);
+	}
+
+	@Test
+	void destroysTheTrackerOnceTheRequestsTellingItSomethingAreDone() throws Exception
+	{
+		ResumableUploadResourceReference reference = reference();
+		Application application = tester.getApplication();
+		String url = create(10, "a.txt");
+		ResumableUpload upload = find(url);
+		CountDownLatch telling = new CountDownLatch(1);
+		CountDownLatch told = new CountDownLatch(1);
+		EventsTracker tracker = new EventsTracker()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void onProgress(String context, TrackedUpload tracked)
+			{
+				telling.countDown();
+				awaitQuietly(told);
+				events.add("progress");
+			}
+		};
+		reference.setUploadsTracker(tracker);
+		Thread request = new Thread(() -> reference.track(upload, IUploadsTracker::onProgress));
+		request.start();
+		telling.await();
+		Thread stopping = new Thread(() -> inApplication(application,
+			() -> application.getApplicationListeners().onBeforeDestroyed(application)));
+		stopping.start();
+		waitUntil(() -> stopping.getState() == Thread.State.WAITING || !stopping.isAlive());
+		assertEquals(List.of("deleted a.txt"), tracker.events,
+			"not destroyed while a request tells it something");
+		told.countDown();
+		request.join();
+		stopping.join();
+		assertEquals(List.of("deleted a.txt", "progress", "destroyed"), tracker.events);
+	}
+
+	@Test
+	void tellsTheTrackerOfANewUploadBeforeItsSessionEndsIt()
+	{
+		Application application = tester.getApplication();
+		String session = tester.getSession().getId();
+		EventsTracker tracker = new EventsTracker()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void onCreated(String context, TrackedUpload upload)
+			{
+				// the session ends, in another request, as the tracker hears of the upload
+				Thread ending = new Thread(() -> inApplication(application,
+					() -> application.getSessionStore().getUnboundListener().forEach(listener -> {
+						try
+						{
+							listener.sessionUnbound(session);
+						}
+						catch (IllegalArgumentException e)
+						{
+							// the tester's own listener needs a request cycle, which this
+							// thread has not
+						}
+					})));
+				ending.start();
+				joinQuietly(ending);
+				events.add("created " + upload.clientFileName());
+			}
+		};
+		reference().setUploadsTracker(tracker);
+		String url = create(10, "a.txt");
+		assertNull(find(url), "deleted with its session");
+		assertEquals(List.of("created a.txt", "deleted a.txt"), tracker.events);
+	}
+
+	@Test
+	void keepsAStoredUploadForABrowserAskingHowItEnded()
+	{
+		String url = create(4, "a.txt");
+		assertEquals(204, patch(url, 0, bytes(4, 0)));
+		assertTrue(find(url).isStored());
+		clock.add(Duration.ofMinutes(29));
+		reference().deleteExpired(true);
+		assertNotNull(find(url), "long past the expiry of an upload that received nothing");
+		clock.add(Duration.ofMinutes(1));
+		reference().deleteExpired(true);
+		assertNull(find(url), "not past that of an unfinished upload");
+
+		assertNull(reference().getStoredExpiry());
+		reference().setStoredExpiry(Duration.ofMinutes(2));
+		assertEquals(Duration.ofMinutes(2), reference().getStoredExpiry());
+		String other = create(4, "b.txt");
+		assertEquals(204, patch(other, 0, bytes(4, 0)));
+		clock.add(Duration.ofMinutes(2));
+		reference().deleteExpired(true);
+		assertNull(find(other));
+		assertThrows(IllegalArgumentException.class,
+			() -> reference().setStoredExpiry(Duration.ZERO));
+	}
+
+	/**
+	 * Runs something in the current thread as a request of an application does.
+	 */
+	private static void inApplication(Application application, Runnable action)
+	{
+		ThreadContext.setApplication(application);
+		try
+		{
+			action.run();
+		}
+		finally
+		{
+			ThreadContext.detach();
+		}
+	}
+
+	private static void awaitQuietly(CountDownLatch latch)
+	{
+		try
+		{
+			latch.await();
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	private static void joinQuietly(Thread thread)
+	{
+		try
+		{
+			thread.join();
+		}
+		catch (InterruptedException e)
+		{
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	/**
+	 * Waits, for ten seconds at most, until a condition holds.
+	 */
+	private static void waitUntil(BooleanSupplier condition) throws InterruptedException
+	{
+		long end = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+		while (!condition.getAsBoolean())
+		{
+			assertTrue(System.nanoTime() < end, "timed out");
+			Thread.sleep(10);
+		}
+	}
+
+	@Test
 	void tellsTheAddressOfANewUploadRelativeToTheEndpoint()
 	{
 		assertEquals(201, send("POST", PATH, Map.of("Upload-Length", "10"), null));
@@ -1685,6 +1870,37 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		}
 	}
 
+	/** A tracker noting the uploads deleted and its destruction, and what else a test adds. */
+	private static class EventsTracker implements IUploadsTracker
+	{
+		private static final long serialVersionUID = 1L;
+
+		final List<String> events = Collections.synchronizedList(new ArrayList<>());
+
+		@Override
+		public void onDeleted(String context, TrackedUpload upload)
+		{
+			events.add("deleted " + upload.clientFileName());
+		}
+
+		@Override
+		public void destroy()
+		{
+			events.add("destroyed");
+		}
+
+		@Override
+		public List<TrackedUpload> getUploads(String context, String owner)
+		{
+			return List.of();
+		}
+
+		@Override
+		public void delete(String context, String owner, String uploadId)
+		{
+		}
+	}
+
 	/** Holds the lock of an upload in a thread of its own, as a request writing it does. */
 	private static final class Writer
 	{
@@ -1720,6 +1936,13 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		{
 			done.countDown();
 			thread.join();
+		}
+
+		/** Lets go of the upload, where no checked exception may be thrown. */
+		void doneNow()
+		{
+			done.countDown();
+			joinQuietly(thread);
 		}
 	}
 
