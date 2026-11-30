@@ -2130,6 +2130,33 @@ public abstract class Component
 		}
 	}
 
+	private String markupNotFoundMessage(String prefix)
+	{
+		StringBuilder message = new StringBuilder(prefix).append(toString());
+		Page page = findPage();
+		if (page != null)
+		{
+			message.append(", page: ")
+				.append(Classes.name(page.getPageClass()))
+				.append(", path: ")
+				.append(getPageRelativePath());
+		}
+		else
+		{
+			message.append(", path: ").append(getPath());
+		}
+		if (parent != null &&
+			getRequestCycle().find(IPartialPageRequestHandler.class).isPresent())
+		{
+			message.append(". It was added to an Ajax update, but the markup of its parent ")
+				.append(parent.getPageRelativePath())
+				.append(" has no tag with wicket:id=\"")
+				.append(getId())
+				.append("\"");
+		}
+		return message.toString();
+	}
+
 	/**
 	 * Builds the message for a component that has no markup. It names the page and the
 	 * page-relative path of the component, because the id alone is ambiguous in a large page.
