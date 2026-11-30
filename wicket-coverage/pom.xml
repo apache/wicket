@@ -140,8 +140,15 @@
 			<scope>compile</scope>
 		</dependency>
 		<dependency>
+			<!-- experimental, but with tests of its own -->
 			<groupId>org.apache.wicket.experimental.wicket12</groupId>
 			<artifactId>wicket-dbsc</artifactId>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<!-- experimental, but with tests of its own -->
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-resumable-upload</artifactId>
 			<scope>compile</scope>
 		</dependency>
 		<!--

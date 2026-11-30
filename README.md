@@ -103,7 +103,8 @@ You will find the source code here:
 	    |-- wicket-examples
 	    |-- wicket-experimental
 	    |   |-- wicket-dbsc
-	    |   `-- wicket-metrics
+	    |   |-- wicket-metrics
+	    |   `-- wicket-resumable-upload
 	    |-- wicket-extensions
 	    |-- wicket-extensions-tester
 	    |-- wicket-guice
@@ -160,6 +161,8 @@ Here is a list of projects in the distribution and what they do.
  - wicket-metrics: collects data of a running wicket application;
  - wicket-dbsc: binds sessions to the device they were signed in on (Device Bound Session
    Credentials, experimental);
+ - wicket-resumable-upload: uploads files to a resource in chunks, over the tus protocol, so that
+   each can be paused and resumed and goes on after a broken connection; experimental;
  - wicket-migration: OpenRewrite recipes that migrate an application to a newer
    Wicket version;
  - wicket-benchmarks: performance benchmarks, not published;

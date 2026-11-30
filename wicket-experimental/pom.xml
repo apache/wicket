@@ -31,6 +31,7 @@
 	<modules>
 		<module>wicket-dbsc</module>
 		<module>wicket-metrics</module>
+		<module>wicket-resumable-upload</module>
 	</modules>
 
 	<properties>
