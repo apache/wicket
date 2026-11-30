@@ -139,6 +139,12 @@
 			<artifactId>wicket-velocity</artifactId>
 			<scope>compile</scope>
 		</dependency>
+		<dependency>
+			<!-- experimental, but with tests of its own -->
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-resumable-upload</artifactId>
+			<scope>compile</scope>
+		</dependency>
 		<!--
 			test scope: execution data only, no classes or sources. These modules have
 			no main sources at all; they hold the tests for the modules above.

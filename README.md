@@ -102,7 +102,8 @@ You will find the source code here:
 	    |-- wicket-eclipse-settings
 	    |-- wicket-examples
 	    |-- wicket-experimental
-	    |   `-- wicket-metrics
+	    |   |-- wicket-metrics
+	    |   `-- wicket-resumable-upload
 	    |-- wicket-extensions
 	    |-- wicket-extensions-tester
 	    |-- wicket-guice
@@ -157,6 +158,8 @@ Here is a list of projects in the distribution and what they do.
    Most notably the formatting rules;
  - wicket-user-guide: the user guide of wicket;
  - wicket-metrics: collects data of a running wicket application;
+ - wicket-resumable-upload: uploads files to a resource in chunks, over the tus protocol, so that
+   each can be paused and resumed and goes on after a broken connection; experimental;
  - wicket-migration: OpenRewrite recipes that migrate an application to a newer
    Wicket version;
  - wicket-benchmarks: performance benchmarks, not published;
