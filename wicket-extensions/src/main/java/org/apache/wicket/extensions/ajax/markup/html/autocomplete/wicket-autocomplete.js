@@ -388,7 +388,7 @@
 
 			attrs.c = undefined;
 
-			attrs.pre = attrs.pre || [];
+			attrs.pre = [].concat(attrs.pre || []);
 			attrs.pre.push(function (attributes) {
 				var input = Wicket.$(ajaxAttributes.c);
 				if (!input) {
@@ -408,10 +408,10 @@
 				return result;
 			});
 
-			attrs.sh = attrs.sh || [];
+			attrs.sh = [].concat(attrs.sh || []);
 			attrs.sh.push(successHandler);
 
-			attrs.ep = attrs.ep || [];
+			attrs.ep = [].concat(attrs.ep || []);
 			attrs.ep.push({'name' : cfg.parameterName, 'value' : currentInput});
 
 			Wicket.Ajax.ajax(attrs);
