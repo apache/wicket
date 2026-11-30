@@ -49,6 +49,7 @@ module.exports = function(grunt) {
 			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/markup/html/form/palette/palette.js",
 			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/autocomplete/wicket-autocomplete.js",
 			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/modal/res/modal.js",
+			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/modal/modal-dialog.js",
 			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/markup/html/repeater/data/table/filter/wicket-filterform.js",
 			"../../wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/veil/wicket-veil.js"
 		],
@@ -63,9 +64,13 @@ module.exports = function(grunt) {
 			"../../wicket-core/src/test/js/channels.js",
 			"../../wicket-core/src/test/js/event.js",
 			"../../wicket-core/src/test/js/timer.js",
-			"../../wicket-core/src/test/js/upload-to-resource.js"
+			"../../wicket-core/src/test/js/trusted-types.js",
+			"../../wicket-core/src/test/js/trusted-types-off.js",
+			"../../wicket-core/src/test/js/upload-to-resource.js",
+			"../../wicket-core/src/test/js/browser-info.js"
 		],
 		extensionsTestsJs = [
+			"../../wicket-extensions/src/test/js/modal-dialog-test.js",
 			"../../wicket-extensions/src/test/js/palette-test.js",
 			"../../wicket-extensions/src/test/js/trapfocus-test.js",
 			"../../wicket-extensions/src/test/js/veil-test.js"
@@ -133,9 +138,12 @@ module.exports = function(grunt) {
 				options: {
 					urls: [
 						'http://localhost:38887/test/js/all.html?4.0.0',
+						'http://localhost:38888/wicket-extensions/src/test/js/modal-dialog.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?4.0.0',
-						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0'
+						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0',
+						'http://localhost:38888/wicket-core/src/test/js/trusted-types.html?4.0.0',
+						'http://localhost:38888/wicket-core/src/test/js/trusted-types-off.html?4.0.0'
 					],
 					puppeteer: {
 						headless: true,
@@ -152,9 +160,12 @@ module.exports = function(grunt) {
 				options: {
 					urls: [
 						'http://localhost:38887/test/js/all.html?vanilla',
+						'http://localhost:38888/wicket-extensions/src/test/js/modal-dialog.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?vanilla',
-						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla'
+						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla',
+						'http://localhost:38888/wicket-core/src/test/js/trusted-types.html?vanilla',
+						'http://localhost:38888/wicket-core/src/test/js/trusted-types-off.html?vanilla'
 					],
 					puppeteer: {
 						headless: true,

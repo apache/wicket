@@ -41,6 +41,20 @@
 	};
 
 	/**
+	 * Calls the listener, if there is one, with the argument. An error thrown by the listener is
+	 * logged, so that it cannot keep the other listeners from being called.
+	 */
+	const notifyListener = function (listener, argument) {
+		if (typeof(listener) === 'function') {
+			try {
+				listener(argument);
+			} catch (exception) {
+				Wicket.Log.error("An error occurred while notifying a listener:", exception);
+			}
+		}
+	};
+
+	/**
 	 * A safe getter for Wicket's Ajax base URL.
 	 * If the value is not defined or is empty string then
 	 * return '.' (current folder) as base URL.
@@ -230,6 +244,121 @@
 	};
 
 	/**
+	 * Tells whether the server rendered <meta name="wicket-trusted-types">, which it does when
+	 * the application allows the Trusted Types policy 'wicket' in its Content-Security-Policy
+	 * (CSPHeaderConfiguration#requireTrustedTypes()).
+	 */
+	const isTrustedTypesEnabled = (function () {
+		let enabled;
+
+		return function () {
+			if (enabled === undefined) {
+				enabled = document.querySelector('meta[name="wicket-trusted-types"]') !== null;
+			}
+			return enabled;
+		};
+	})();
+
+	/**
+	 * Trusted Types
+	 *
+	 * A page with the Content-Security-Policy "require-trusted-types-for 'script'" accepts no
+	 * strings at DOM sinks such as innerHTML. When the application enabled Trusted Types, the
+	 * policy 'wicket' is created on first use and the markup and the scripts of an Ajax response
+	 * are passed through it unchanged. Otherwise, or where the browser has no Trusted Types, no
+	 * policy is created and html(), script() and scriptURL() return their argument as it is.
+	 *
+	 * The policy turns any string into a trusted value. These functions must only be given
+	 * markup and scripts that come from the server, never text from another source.
+	 */
+	Wicket.TrustedTypes = (function () {
+		const identity = function (value) {
+			return value;
+		};
+		let policy;
+
+		const getPolicy = function () {
+			if (!policy) {
+				policy = { createHTML: identity, createScript: identity, createScriptURL: identity };
+				if (isTrustedTypesEnabled() && window.trustedTypes && window.trustedTypes.createPolicy) {
+					try {
+						policy = window.trustedTypes.createPolicy('wicket', policy);
+					} catch (exception) {
+						Wicket.Log.error("Wicket.TrustedTypes: Cannot create the policy 'wicket'", exception);
+					}
+				}
+			}
+			return policy;
+		};
+
+		return {
+			html: function (text) {
+				// innerHTML takes null as an empty string, createHTML() as "null"
+				return getPolicy().createHTML(text === null && isTrustedTypesEnabled() ? '' : text);
+			},
+
+			script: function (text) {
+				return getPolicy().createScript(text);
+			},
+
+			scriptURL: function (url) {
+				return getPolicy().createScriptURL(url);
+			}
+		};
+	})();
+
+	/**
+	 * Does what jQuery.parseXML does, which gives the text to the DOMParser as a string.
+	 */
+	const parseXml = function (text) {
+		if (!text || typeof(text) !== 'string') {
+			return null;
+		}
+		const xml = Wicket.Xml.parse(text);
+		const parserError = xml.getElementsByTagName('parsererror')[0];
+		if (parserError) {
+			jQuery.error('Invalid XML: ' + jQuery.map(parserError.childNodes, function (el) {
+				return el.textContent;
+			}).join('\n'));
+		}
+		return xml;
+	};
+
+	/**
+	 * Replaces the <script> elements of parsed markup, which never run, with new ones that run
+	 * once they are inserted, see reviveScripts() of wicket-ajax.js.
+	 *
+	 * @param root {DocumentFragment} - the (still detached) parsed markup to fix up
+	 */
+	const reviveScripts = function (root) {
+		const scripts = root.querySelectorAll('script');
+		for (let i = 0; i < scripts.length; i++) {
+			const oldScript = scripts[i];
+			const newScript = document.createElement('script');
+			for (let a = 0; a < oldScript.attributes.length; a++) {
+				const attr = oldScript.attributes[a];
+				newScript.setAttribute(attr.name, attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value);
+			}
+			newScript.text = Wicket.TrustedTypes.script(oldScript.textContent);
+			oldScript.parentNode.replaceChild(newScript, oldScript);
+		}
+	};
+
+	/**
+	 * Parses markup as wicket-ajax.js does. jQuery would evaluate the scripts of the markup from
+	 * strings, which a page that requires Trusted Types rejects.
+	 *
+	 * @param text {String} - the markup
+	 * @return {DocumentFragment} the nodes to insert with the DOM API
+	 */
+	const parseMarkup = function (text) {
+		const template = document.createElement('template');
+		template.innerHTML = Wicket.TrustedTypes.html(text);
+		reviveScripts(template.content);
+		return template.content;
+	};
+
+	/**
 	 * Channel management
 	 *
 	 * Wicket Ajax requests are organized in channels. A channel maintain the order of
@@ -260,7 +389,17 @@
 			this.busy = false;
 		},
 
-		schedule: function (callback) {
+		/**
+		 * Runs the callback at once if the channel is free, otherwise lets it wait, replaces the
+		 * callbacks waiting with it or ignores it, as the type of the channel says.
+		 *
+		 * @param callback {Function} - the function to run
+		 * @param onQueued {Function} - optional, called with the name of the channel when the
+		 *      callback has to wait
+		 * @param onDropped {Function} - optional, called with the reason ('drop' or 'active')
+		 *      when the callback will never run
+		 */
+		schedule: function (callback, onQueued, onDropped) {
 			if (this.busy === false) {
 				this.busy = true;
 				try {
@@ -271,33 +410,40 @@
 				}
 			} else {
 				const busyChannel = "Channel '"+ this.name+"' is busy";
+				const entry = { callback: callback, onDropped: onDropped };
 				if (this.type === 's') { // stack/queue
 					Wicket.Log.info("%s - scheduling the callback to be executed when the previous request finish.", busyChannel);
-					this.callbacks.push(callback);
+					this.callbacks.push(entry);
+					notifyListener(onQueued, this.name);
 				}
 				else if (this.type === 'd') { // drop
 					Wicket.Log.info("%s - dropping all previous scheduled callbacks and scheduling a new one to be executed when the current request finish.", busyChannel);
-					this.callbacks = [];
-					this.callbacks.push(callback);
+					const replaced = this.callbacks;
+					this.callbacks = [ entry ];
+					notifyListener(onQueued, this.name);
+					for (let i = 0; i < replaced.length; i++) {
+						notifyListener(replaced[i].onDropped, 'drop');
+					}
 				} else if (this.type === 'a') { // active
 					Wicket.Log.info("%s - ignoring the Ajax call because there is a running request.", busyChannel);
+					notifyListener(onDropped, 'active');
 				}
 				return null;
 			}
 		},
 
 		done: function () {
-			let callback = null;
+			let entry = null;
 
 			if (this.callbacks.length > 0) {
-				callback = this.callbacks.shift();
+				entry = this.callbacks.shift();
 			}
 
-			if (callback !== null && typeof(callback) !== "undefined") {
+			if (entry !== null && typeof(entry) !== "undefined") {
 				Wicket.Log.info("Calling postponed function...");
 				// we can't call the callback from this call-stack
 				// therefore we set it on timer event
-				window.setTimeout(callback, 1);
+				window.setTimeout(entry.callback, 1);
 			} else {
 				this.busy = false;
 			}
@@ -314,8 +460,8 @@
 			this.channels = {};
 		},
 
-		// Schedules the callback to channel with given name.
-		schedule: function (channel, callback) {
+		// Schedules the callback to channel with given name, see Wicket.Channel#schedule().
+		schedule: function (channel, callback, onQueued, onDropped) {
 			const parsed = new Wicket.Channel(channel);
 			let c = this.channels[parsed.name];
 			if (isUndef(c)) {
@@ -324,7 +470,7 @@
 			} else {
 				c.type = parsed.type;
 			}
-			return c.schedule(callback);
+			return c.schedule(callback, onQueued, onDropped);
 		},
 
 		// Tells the ChannelManager that the current callback in channel with given name
@@ -558,6 +704,10 @@
 
 			const res = Wicket.channelManager.schedule(attrs.ch, Wicket.bind(function () {
 				this.doAjax(attrs);
+			}, this), Wicket.bind(function (channel) {
+				this.queued(attrs, channel);
+			}, this), Wicket.bind(function (reason) {
+				this.dropped(attrs, reason);
 			}, this));
 			return res !== null ? res: true;
 		},
@@ -713,6 +863,7 @@
 				},
 				data: data,
 				dataType: attrs.dt,
+				converters: isTrustedTypesEnabled() ? { "text xml": parseXml } : {},
 				async: attrs.async,
 				timeout: attrs.rt,
 				cache: false,
@@ -936,6 +1087,18 @@
 			Wicket.channelManager.done(attrs.ch);
 		},
 
+		// Called when the call has to wait in its channel for the calls before it
+		queued: function (attrs, channel) {
+			this._executeHandlers(attrs.qh, attrs, channel);
+			Wicket.Event.publish(Wicket.Event.Topic.AJAX_CALL_QUEUED, attrs, channel);
+		},
+
+		// Called when the call will never run; the reason is 'drop', 'active' or 'throttle'
+		dropped: function (attrs, reason) {
+			this._executeHandlers(attrs.drh, attrs, reason);
+			Wicket.Event.publish(Wicket.Event.Topic.AJAX_CALL_DROPPED, attrs, reason);
+		},
+
 		// Adds a closure that replaces a component
 		processComponent: function (context, node) {
 			context.steps.push(function (notify) {
@@ -1002,8 +1165,9 @@
 	Wicket.ThrottlerEntry = Wicket.Class.create();
 
 	Wicket.ThrottlerEntry.prototype = {
-		initialize: function (func) {
+		initialize: function (func, onDropped) {
 			this.func = func;
+			this.onDropped = onDropped;
 			this.timestamp = new Date().getTime();
 			this.timeoutVar = undefined;
 		},
@@ -1016,8 +1180,13 @@
 			return this.func;
 		},
 
-		setFunc: function (func) {
+		setFunc: function (func, onDropped) {
 			this.func = func;
+			this.onDropped = onDropped;
+		},
+
+		getOnDropped: function () {
+			return this.onDropped;
 		},
 
 		getTimeoutVar: function () {
@@ -1044,21 +1213,32 @@
 			this.postponeTimerOnUpdate = postponeTimerOnUpdate;
 		},
 
-		throttle: function (id, millis, func) {
+		/**
+		 * Runs the function once the given time has passed. A function throttled later with the
+		 * same id replaces it, and runs instead.
+		 *
+		 * @param id {String} - the id of the throttled functions
+		 * @param millis {Number} - the time to wait, in milliseconds
+		 * @param func {Function} - the function to run
+		 * @param onDropped {Function} - optional, called when a later function replaces this one
+		 */
+		throttle: function (id, millis, func, onDropped) {
 			const entries = Wicket.Throttler.entries;
 			let entry = entries[id];
 			const me = this;
 			if (typeof(entry) === 'undefined') {
-				entry = new Wicket.ThrottlerEntry(func);
+				entry = new Wicket.ThrottlerEntry(func, onDropped);
 				entry.setTimeoutVar(window.setTimeout(function() { me.execute(id); }, millis));
 				entries[id] = entry;
 			} else {
-				entry.setFunc(func);
+				const replaced = entry.getOnDropped();
+				entry.setFunc(func, onDropped);
 				if (this.postponeTimerOnUpdate)
 				{
 					window.clearTimeout(entry.getTimeoutVar());
 					entry.setTimeoutVar(window.setTimeout(function() { me.execute(id); }, millis));
 				}
+				notifyListener(replaced);
 			}
 		},
 
@@ -1119,7 +1299,7 @@
 			parse: function (text) {
 				const parser = new DOMParser();
 
-				const xmlDocument = parser.parseFromString(text, "text/xml");
+				const xmlDocument = parser.parseFromString(Wicket.TrustedTypes.html(text), "text/xml");
 
 				return xmlDocument;
 			}
@@ -1467,8 +1647,14 @@
 					// jQuery 1.9+ expects '<' as the very first character in text
 					const cleanedText = text.trim();
 
-					const $newElement = jQuery(cleanedText);
-					jQuery(element).replaceWith($newElement);
+					if (isTrustedTypesEnabled()) {
+						element.replaceWith(parseMarkup(cleanedText));
+						// cleans up the data and the event handlers jQuery keeps for the old nodes
+						jQuery(element).remove();
+					} else {
+						const $newElement = jQuery(cleanedText);
+						jQuery(element).replaceWith($newElement);
+					}
 				}
 
 				const newElement = Wicket.$(element.id);
@@ -1484,8 +1670,12 @@
 				// jQuery 1.9+ expects '<' as the very first character in text
 				const cleanedText = text.trim();
 
-				const $newElement = jQuery(cleanedText);
-				jQuery(element).append($newElement);
+				if (isTrustedTypesEnabled()) {
+					element.append(parseMarkup(cleanedText));
+				} else {
+					const $newElement = jQuery(cleanedText);
+					jQuery(element).append($newElement);
+				}
 
 				const newElement = Wicket.$(element.id);
 				if (newElement) {
@@ -1698,7 +1888,9 @@
 							throttler.throttle(throttlingSettings.id, throttlingSettings.d,
 								Wicket.bind(function () {
 									call.ajax(attributes);
-								}, this));
+								}, this), function () {
+									call.dropped(attributes, 'throttle');
+								});
 						}
 						else {
 							call.ajax(attributes);
@@ -1910,7 +2102,7 @@
 						const attrs = node.attributes;
 						for (let a = 0; a < attrs.length; a++) {
 							const attr = attrs[a];
-							scriptDomNode[attr.name] = attr.value;
+							scriptDomNode[attr.name] = attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value;
 						}
 						
 						// determine whether it is external javascript (has src attribute set)
@@ -1962,7 +2154,11 @@
 							try {
 								Wicket.Ajax._currentSuspension = suspension;
 
-								scriptDomNode.innerHTML = text;
+								if (isTrustedTypesEnabled()) {
+									scriptDomNode.text = Wicket.TrustedTypes.script(text);
+								} else {
+									scriptDomNode.innerHTML = text;
+								}
 
 								const id = node.getAttribute("id");
 								Wicket.Head.addElement(scriptDomNode, typeof(id) !== "string" || id.length === 0);
@@ -2573,6 +2769,8 @@
 				AJAX_CALL_AFTER        : '/ajax/call/after',
 				AJAX_CALL_FAILURE      : '/ajax/call/failure',
 				AJAX_CALL_DONE         : '/ajax/call/done',
+				AJAX_CALL_QUEUED       : '/ajax/call/queued',
+				AJAX_CALL_DROPPED      : '/ajax/call/dropped',
 				AJAX_HANDLERS_BOUND    : '/ajax/handlers/bound'
 			}
 		}
@@ -2585,12 +2783,5 @@
 	 */
 	Wicket.Event.add(window, 'focusin', Wicket.Focus.focusin);
 	Wicket.Event.add(window, 'focusout', Wicket.Focus.focusout);
-
-	/**
-	 * Clear any scheduled Ajax timers when leaving the current page
-	 */
-	Wicket.Event.add(window, "unload", function() {
-		Wicket.Timer.clearAll();
-	});
 
 })(jQuery);
