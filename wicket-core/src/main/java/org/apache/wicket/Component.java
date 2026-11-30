@@ -2130,6 +2130,14 @@ public abstract class Component
 		}
 	}
 
+	/**
+	 * Builds the message for a component that has no markup. It names the page and the
+	 * page-relative path of the component, because the id alone is ambiguous in a large page.
+	 *
+	 * @param prefix
+	 *            the start of the message
+	 * @return the message
+	 */
 	private String markupNotFoundMessage(String prefix)
 	{
 		StringBuilder message = new StringBuilder(prefix).append(toString());
@@ -2153,31 +2161,6 @@ public abstract class Component
 				.append(" has no tag with wicket:id=\"")
 				.append(getId())
 				.append("\"");
-		}
-		return message.toString();
-	}
-
-	/**
-	 * Builds the message for a component that has no markup. It names the page and the
-	 * page-relative path of the component, because the id alone is ambiguous in a large page.
-	 *
-	 * @param prefix
-	 *            the start of the message
-	 * @return the message
-	 */
-	private String markupNotFoundMessage(String prefix)
-	{
-		StringBuilder message = new StringBuilder(prefix).append(toString());
-		Page page = findPage();
-		if (page != null)
-		{
-			message.append(", page: ").append(page.getClass().getName()).append(", path: ")
-				.append(getPageRelativePath());
-		}
-		if (getRequestCycle().find(IPartialPageRequestHandler.class).isPresent())
-		{
-			message.append(". The component is rendered as part of an Ajax update. Its parent's markup may not"
-				+ " contain it, for example because it was invisible when the page was first rendered.");
 		}
 		return message.toString();
 	}
