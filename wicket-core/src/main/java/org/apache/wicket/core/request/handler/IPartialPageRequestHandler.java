@@ -102,8 +102,15 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	/**
 	 * Adds a named data entry to the response, for client-side code that subscribed to it.
 	 * <p>
-	 * The value is delivered to the client as text, exactly as given: Wicket neither interprets,
-	 * escapes nor evaluates it. On the client it is published on the topic
+	 * The value is delivered to the client as text: Wicket neither interprets, escapes nor
+	 * evaluates it. It travels in the XML of the Ajax response, though, so the browser's XML
+	 * parser normalizes its line breaks, and <code>\r\n</code> or a lone <code>\r</code>
+	 * arrive as <code>\n</code>. Characters that XML 1.0 does not allow, such as control
+	 * characters other than tab, line feed and carriage return, cannot be delivered at all, and
+	 * are rejected. Arbitrary text, such as user input, should therefore be sent in an encoding
+	 * such as JSON, whose encoders escape these characters.
+	 * <p>
+	 * On the client the value is published on the topic
 	 * <code>Wicket.Event.Topic.AJAX_CALL_DATA</code> (<code>'/ajax/call/data'</code>) with the
 	 * arguments <code>(attrs, name, value)</code>, where <code>attrs</code> are the attributes of
 	 * the Ajax call. A partial update pushed over a web socket belongs to no Ajax call, so its
@@ -122,6 +129,8 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 *            the name of the entry, used by subscribers to recognise it
 	 * @param value
 	 *            the value to deliver
+	 * @throws IllegalArgumentException
+	 *             if the name or the value contains a character that XML cannot carry
 	 * @throws IllegalStateException
 	 *             if the response is already being written
 	 * @since 12.0.0
