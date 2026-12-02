@@ -83,7 +83,7 @@ public class WicketMetricsSettings
 	/**
 	 * Starts the jmx reporter
 	 */
-	public void startJmxReporter()
+	public synchronized void startJmxReporter()
 	{
 		if (reporter == null)
 		{
