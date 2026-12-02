@@ -51,7 +51,7 @@ class XmlPartialPageUpdateTest extends WicketTestCase
 		
 		update.writeTo(response, "UTF-8");
 		
-		String expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ajax-response><component id=\"container1\" ><![CDATA[<span wicket:id=\"container\" id=\"container1\"> two brackets: ]] greater than: > CDATA end: ]]]]><![CDATA[> </span>]]></component><header-contribution><![CDATA[<head xmlns:wicket=\"http://wicket.apache.org\"><script type=\"text/javascript\">\n" + 
+		String expected = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ajax-response><component id=\"container_1\" ><![CDATA[<span wicket:id=\"container\" id=\"container_1\"> two brackets: ]] greater than: > CDATA end: ]]]]><![CDATA[> </span>]]></component><header-contribution><![CDATA[<head xmlns:wicket=\"http://wicket.apache.org\"><script type=\"text/javascript\">\n" + 
 				"/*<![CDATA[*/\n" + 
 				"// two brackets: ]] greater than: > CDATA end: ]]]]><![CDATA[>\n" + 
 				"/*]]]]><![CDATA[>*/\n" + 
@@ -148,6 +148,35 @@ class XmlPartialPageUpdateTest extends WicketTestCase
 		update.addData("name", "");
 
 		assertFalse(update.isEmpty());
+	}
+
+	@Test
+	void dataWithCharactersXmlCannotCarryIsRejected()
+	{
+		XmlPartialPageUpdate update = new XmlPartialPageUpdate(new PageForPartialUpdate());
+
+		IllegalArgumentException valueError = assertThrows(IllegalArgumentException.class,
+			() -> update.addData("pasted", "a\u000Bb"));
+		assertEquals("The value of the data entry 'pasted' contains the character U+000B "
+			+ "at index 1, which XML cannot carry. Send arbitrary text in an encoding such as JSON.",
+			valueError.getMessage());
+		assertThrows(IllegalArgumentException.class, () -> update.addData("a\u0000", "value"));
+		assertThrows(IllegalArgumentException.class, () -> update.addData("lone", "\uD83D"));
+		assertTrue(update.isEmpty());
+	}
+
+	@Test
+	void dataWithSupplementaryCharactersAndLineBreaksIsAccepted()
+	{
+		XmlPartialPageUpdate update = new XmlPartialPageUpdate(new PageForPartialUpdate());
+
+		update.addData("text", "\uD83D\uDE00\t\r\n");
+
+		MockWebResponse response = new MockWebResponse();
+		update.writeTo(response, "UTF-8");
+		assertTrue(response.getTextResponse()
+			.toString()
+			.contains("<data name=\"text\"><![CDATA[\uD83D\uDE00\t\r\n]]></data>"));
 	}
 
 	@Test

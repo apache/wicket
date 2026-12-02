@@ -102,7 +102,9 @@ You will find the source code here:
 	    |-- wicket-eclipse-settings
 	    |-- wicket-examples
 	    |-- wicket-experimental
-	    |   `-- wicket-metrics
+	    |   |-- wicket-dbsc
+	    |   |-- wicket-metrics
+	    |   `-- wicket-resumable-upload
 	    |-- wicket-extensions
 	    |-- wicket-extensions-tester
 	    |-- wicket-guice
@@ -157,6 +159,10 @@ Here is a list of projects in the distribution and what they do.
    Most notably the formatting rules;
  - wicket-user-guide: the user guide of wicket;
  - wicket-metrics: collects data of a running wicket application;
+ - wicket-dbsc: binds sessions to the device they were signed in on (Device Bound Session
+   Credentials, experimental);
+ - wicket-resumable-upload: uploads files to a resource in chunks, over the tus protocol, so that
+   each can be paused and resumed and goes on after a broken connection; experimental;
  - wicket-migration: OpenRewrite recipes that migrate an application to a newer
    Wicket version;
  - wicket-benchmarks: performance benchmarks, not published;
@@ -259,9 +265,9 @@ Migrating from 11.x
 -------------------
 
 The OpenRewrite recipe org.apache.wicket.MigrateToWicket12 in wicket-migration
-handles the mechanical part of the migration. The migration guide is published
-with the 12.0.0 release. To move from 10.x, follow migration-to-11.md in the root
-folder first.
+handles the mechanical part of the migration. migration-to-12.md in the root
+folder describes the rest, and grows until the 12.0.0 release. To move from
+10.x, follow the Wicket 11 guide below first.
 
 The migration guide of each release line is kept on that line's branch. To
 upgrade across several major versions, follow them one after another:

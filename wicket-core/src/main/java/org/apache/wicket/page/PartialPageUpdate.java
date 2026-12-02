@@ -52,6 +52,7 @@ import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.lang.Generics;
 import org.apache.wicket.util.string.AppendingStringBuffer;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -567,7 +568,10 @@ public abstract class PartialPageUpdate
 	 * @param name
 	 *      the name of the entry
 	 * @param value
-	 *      the value of the entry, delivered as is
+	 *      the value of the entry, delivered as is apart from line breaks, which arrive as
+	 *      <code>\n</code>
+	 * @throws IllegalArgumentException
+	 *      if the name or the value contains a character that XML cannot carry
 	 * @see org.apache.wicket.core.request.handler.IPartialPageRequestHandler#addData(String,
 	 *      CharSequence)
 	 * @since 12.0.0
@@ -576,6 +580,8 @@ public abstract class PartialPageUpdate
 	{
 		Args.notEmpty(name, "name");
 		Args.notNull(value, "value");
+		checkXmlChars(name, "The name of a data entry");
+		checkXmlChars(value, "The value of the data entry '" + name + "'");
 
 		if (javascriptsFrozen)
 		{
@@ -583,6 +589,22 @@ public abstract class PartialPageUpdate
 		}
 
 		dataEntries.add(new DataEntry(name, value.toString()));
+	}
+
+	private static void checkXmlChars(final CharSequence text, final String description)
+	{
+		for (int i = 0; i < text.length();)
+		{
+			int codePoint = Character.codePointAt(text, i);
+			if (!Strings.isValidXmlChar(codePoint))
+			{
+				throw new IllegalArgumentException(String.format(
+					"%s contains the character U+%04X at index %d, which XML cannot carry. "
+						+ "Send arbitrary text in an encoding such as JSON.",
+					description, codePoint, i));
+			}
+			i += Character.charCount(codePoint);
+		}
 	}
 
 	/**
