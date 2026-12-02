@@ -115,9 +115,10 @@ public class WicketMetricsSettings
 		{
 			reporter.stop();
 			reporter = null;
-			if (Application.exists())
+			Application application = Application.get(WicketMetrics.getFilterName());
+			if (application != null)
 			{
-				Application.get().getApplicationListeners().remove(jmxReporterCleaner);
+				application.getApplicationListeners().remove(jmxReporterCleaner);
 			}
 		}
 	}
