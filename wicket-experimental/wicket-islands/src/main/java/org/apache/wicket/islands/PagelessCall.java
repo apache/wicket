@@ -29,7 +29,7 @@ import org.apache.wicket.request.http.WebRequest;
  * has no page and no Ajax request target: it runs outside the page lock, in parallel with other
  * requests of the session.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public final class PagelessCall
 {

@@ -26,7 +26,7 @@ import org.apache.wicket.ajax.AjaxRequestTarget;
 /**
  * The context of one island call, handed to its handler.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public final class IslandCall
 {

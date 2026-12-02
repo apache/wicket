@@ -23,7 +23,7 @@ import org.apache.wicket.util.io.IClusterable;
  *
  * @param <Q>
  *            the request type
- * @since 12.0.0
+ * @since 11.1.0
  */
 @FunctionalInterface
 public interface IslandCallConsumer<Q> extends IClusterable

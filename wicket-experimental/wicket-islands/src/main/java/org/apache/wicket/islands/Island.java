@@ -69,7 +69,7 @@ import org.apache.wicket.util.lang.Args;
  *
  * @param <P>
  *            the type of the props
- * @since 12.0.0
+ * @since 11.1.0
  */
 public class Island<P> extends WebComponent implements IGenericComponent<P, Island<P>>
 {

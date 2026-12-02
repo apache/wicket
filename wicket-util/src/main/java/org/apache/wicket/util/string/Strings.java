@@ -1582,7 +1582,7 @@ public final class Strings
 	 * @param codePoint
 	 *            the code point of the character
 	 * @return {@code true} if the character may appear in an XML document
-	 * @since 12.0.0
+	 * @since 11.1.0
 	 */
 	public static boolean isValidXmlChar(final int codePoint)
 	{

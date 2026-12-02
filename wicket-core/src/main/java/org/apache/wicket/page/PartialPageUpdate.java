@@ -497,9 +497,16 @@ public abstract class PartialPageUpdate
 	 *      the name of the entry
 	 * @param value
 	 *      the value of the entry
-	 * @since 12.0.0
+	 * @throws UnsupportedOperationException
+	 *      if the format of this update has no data entries, which is what this default
+	 *      implementation throws
+	 * @since 11.1.0
 	 */
-	protected abstract void writeData(Response response, String name, CharSequence value);
+	protected void writeData(Response response, String name, CharSequence value)
+	{
+		throw new UnsupportedOperationException(
+			getClass().getName() + " does not write data entries: override writeData");
+	}
 
 	@Override
 	public boolean equals(Object o)
@@ -574,7 +581,7 @@ public abstract class PartialPageUpdate
 	 *      if the name or the value contains a character that XML cannot carry
 	 * @see org.apache.wicket.core.request.handler.IPartialPageRequestHandler#addData(String,
 	 *      CharSequence)
-	 * @since 12.0.0
+	 * @since 11.1.0
 	 */
 	public final void addData(final String name, final CharSequence value)
 	{
@@ -896,7 +903,7 @@ public abstract class PartialPageUpdate
 	 *      the name of the entry
 	 * @param value
 	 *      the value of the entry
-	 * @since 12.0.0
+	 * @since 11.1.0
 	 */
 	protected record DataEntry(String name, String value)
 	{

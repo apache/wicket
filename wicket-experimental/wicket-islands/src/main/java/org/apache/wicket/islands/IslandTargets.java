@@ -23,7 +23,7 @@ import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
 /**
  * What an Ajax request that is not an island call can send to the islands of the page.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public final class IslandTargets
 {

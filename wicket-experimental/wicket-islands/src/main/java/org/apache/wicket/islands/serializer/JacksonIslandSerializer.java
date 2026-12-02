@@ -46,7 +46,7 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * mapper passed to {@link #JacksonIslandSerializer(ObjectMapper)} must not enable default typing;
  * start from {@link #defaultMapperBuilder()} to keep the rules above.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public class JacksonIslandSerializer implements IIslandSerializer
 {

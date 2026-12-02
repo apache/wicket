@@ -25,7 +25,7 @@ package org.apache.wicket.islands.serializer;
  * must never honour type information from the input itself (polymorphic type handling), because
  * that lets a client choose which classes are instantiated on the server.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public interface IIslandSerializer
 {

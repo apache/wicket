@@ -21,7 +21,7 @@ import org.apache.wicket.markup.head.IHeaderResponse;
 /**
  * Contributes the client-side module of an island type to the page header.
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public interface IIslandModuleLoader
 {

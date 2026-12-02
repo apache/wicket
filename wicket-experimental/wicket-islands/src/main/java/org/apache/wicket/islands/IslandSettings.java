@@ -47,7 +47,7 @@ import org.apache.wicket.util.lang.Args;
  * IslandSettings.install(this).setDevServerUrl("http://localhost:5173");
  * </pre>
  *
- * @since 12.0.0
+ * @since 11.1.0
  */
 public class IslandSettings
 {
