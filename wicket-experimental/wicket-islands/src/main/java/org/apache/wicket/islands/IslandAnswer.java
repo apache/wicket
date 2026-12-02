@@ -23,6 +23,7 @@ import org.apache.wicket.islands.serializer.IslandSerializationException;
 
 /**
  * Builds the answer to an island call: the value of the data entry the client runtime reads.
+ * Answers escape the characters XML cannot carry, which the serializer may write as they are.
  */
 final class IslandAnswer
 {
@@ -69,7 +70,7 @@ final class IslandAnswer
 	 */
 	static String invalidations(IIslandSerializer serializer, List<String> invalidations)
 	{
-		return "{\"invalidate\":" + serializer.toJson(invalidations) + "}";
+		return IslandJson.escapeForXml("{\"invalidate\":" + serializer.toJson(invalidations) + "}");
 	}
 
 	/**
@@ -79,13 +80,15 @@ final class IslandAnswer
 	 */
 	static String formState(IIslandSerializer serializer, String key, String state)
 	{
-		return "{\"form\":{\"key\":" + serializer.toJson(key) + ",\"state\":" + state + "}}";
+		return IslandJson.escapeForXml(
+			"{\"form\":{\"key\":" + serializer.toJson(key) + ",\"state\":" + state + "}}");
 	}
 
 	private static String answer(IIslandSerializer serializer, String callId, String outcome,
 		List<String> invalidations)
 	{
 		String call = callId == null ? "" : "\"call\":" + serializer.toJson(callId) + ",";
-		return "{" + call + outcome + ",\"invalidate\":" + serializer.toJson(invalidations) + "}";
+		return IslandJson.escapeForXml(
+			"{" + call + outcome + ",\"invalidate\":" + serializer.toJson(invalidations) + "}");
 	}
 }

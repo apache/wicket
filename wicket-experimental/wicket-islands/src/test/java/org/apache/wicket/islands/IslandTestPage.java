@@ -29,9 +29,10 @@ public class IslandTestPage extends WebPage
 	private static final long serialVersionUID = 1L;
 
 	/**
-	 * Props containing every character that needs escaping inside a script element.
+	 * Props containing every character that needs escaping inside a script element or in the XML
+	 * of an Ajax response.
 	 */
-	public static final String TRICKY_NAME = "</script><!-- &     >";
+	public static final String TRICKY_NAME = "</script><!-- &     > \uD83D\uFFFE\uFFFF";
 
 	public record TestProps(String name, int count)
 	{
@@ -88,6 +89,10 @@ public class IslandTestPage extends WebPage
 		});
 		island.onCall("unwritable", Void.class, Unwritable.class,
 			(request, call) -> new Unwritable(1));
+		island.onCall("echo", String.class, String.class, (request, call) -> {
+			call.getTarget().add(island);
+			return request;
+		});
 		island.usePageless("echo");
 		island.usePageless("sum", "echo");
 		island.usePageless("customer", "whoami", () -> customer);

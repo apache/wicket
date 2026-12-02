@@ -38,4 +38,21 @@ class IslandJsonTest
 		String json = "{\"a\":[1,true,null,\"x\\\"y\"]}";
 		assertEquals(json, IslandJson.escapeForScript(json));
 	}
+
+	@Test
+	void escapesWhatXmlCannotCarry()
+	{
+		String json = "{\"a\":\"\uD83D \uDE00 \uFFFE\uFFFF \u000B \uD83D\uDE00\"}";
+		String escaped = "{\"a\":\"\\ud83d \\ude00 \\ufffe\\uffff \\u000b \uD83D\uDE00\"}";
+
+		assertEquals(escaped, IslandJson.escapeForXml(json));
+		assertEquals(escaped, IslandJson.escapeForScript(json));
+	}
+
+	@Test
+	void escapesOnlyWhatXmlCannotCarryForXml()
+	{
+		String json = "{\"a\":\"</script> & \u2028\"}";
+		assertEquals(json, IslandJson.escapeForXml(json));
+	}
 }
