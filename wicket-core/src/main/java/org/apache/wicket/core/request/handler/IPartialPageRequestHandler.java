@@ -106,9 +106,11 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 * evaluates it. It travels in the XML of the Ajax response, though, so the browser's XML
 	 * parser normalizes its line breaks, and <code>\r\n</code> or a lone <code>\r</code>
 	 * arrive as <code>\n</code>. Characters that XML 1.0 does not allow, such as control
-	 * characters other than tab, line feed and carriage return, cannot be delivered at all, and
-	 * are rejected. Arbitrary text, such as user input, should therefore be sent in an encoding
-	 * such as JSON, whose encoders escape these characters.
+	 * characters other than tab, line feed and carriage return, the noncharacters U+FFFE and
+	 * U+FFFF, and unpaired surrogates, cannot be delivered at all, and are rejected. Arbitrary
+	 * text, such as user input, should therefore be sent in an encoding such as JSON, with an
+	 * encoder that escapes all of these characters: JSON encoders escape the control characters,
+	 * but not all of them escape U+FFFE, U+FFFF and unpaired surrogates.
 	 * <p>
 	 * On the client the value is published on the topic
 	 * <code>Wicket.Event.Topic.AJAX_CALL_DATA</code> (<code>'/ajax/call/data'</code>) with the
