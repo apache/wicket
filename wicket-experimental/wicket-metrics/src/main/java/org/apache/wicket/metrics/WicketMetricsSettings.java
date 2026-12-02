@@ -16,6 +16,9 @@
  */
 package org.apache.wicket.metrics;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.IApplicationListener;
+
 import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.jmx.JmxReporter;
 
@@ -33,6 +36,14 @@ public class WicketMetricsSettings
 	private String prefix = "application/";
 
 	private JmxReporter reporter = null;
+	private final IApplicationListener jmxReporterCleaner = new IApplicationListener()
+	{
+		@Override
+		public void onBeforeDestroyed(Application application)
+		{
+			stopJmxReporter();
+		}
+	};
 
 	/**
 	 * If the metrics should be enabled
@@ -90,6 +101,10 @@ public class WicketMetricsSettings
 			MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
 			reporter = JmxReporter.forRegistry(metricRegistry).build();
 			reporter.start();
+			if (Application.exists())
+			{
+				Application.get().getApplicationListeners().add(jmxReporterCleaner);
+			}
 		}
 	}
 
@@ -102,6 +117,10 @@ public class WicketMetricsSettings
 		{
 			reporter.stop();
 			reporter = null;
+			if (Application.exists())
+			{
+				Application.get().getApplicationListeners().remove(jmxReporterCleaner);
+			}
 		}
 	}
 }
