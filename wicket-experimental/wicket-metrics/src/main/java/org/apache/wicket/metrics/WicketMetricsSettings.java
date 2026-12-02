@@ -96,7 +96,7 @@ public class WicketMetricsSettings
 	/**
 	 * Stops the jmx reporter
 	 */
-	public void stopJmxReporter()
+	public synchronized void stopJmxReporter()
 	{
 		if (reporter != null)
 		{
