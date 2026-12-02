@@ -101,10 +101,8 @@ public class WicketMetricsSettings
 			MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
 			reporter = JmxReporter.forRegistry(metricRegistry).build();
 			reporter.start();
-			if (Application.exists())
-			{
-				Application.get().getApplicationListeners().add(jmxReporterCleaner);
-			}
+			Application.get(WicketMetrics.getFilterName()).getApplicationListeners()
+				.add(jmxReporterCleaner);
 		}
 	}
 
