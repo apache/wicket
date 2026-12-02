@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.islands;
 
+import org.apache.wicket.util.string.Strings;
+
 /**
  * JSON helpers.
  */
@@ -28,7 +30,9 @@ final class IslandJson
 	/**
 	 * Escapes JSON for the content of a <code>&lt;script&gt;</code> element. The characters
 	 * replaced can only occur inside JSON strings, where their Unicode escapes mean the same.
-	 * This makes <code>&lt;/script&gt;</code> and <code>&lt;!--</code> impossible in the output.
+	 * This makes <code>&lt;/script&gt;</code> and <code>&lt;!--</code> impossible in the output,
+	 * and escapes the characters XML cannot carry, as {@link #escapeForXml(CharSequence)} does,
+	 * since the element is part of the XML of an Ajax response when the island is re-rendered.
 	 *
 	 * @param json
 	 *            the JSON text
@@ -36,20 +40,60 @@ final class IslandJson
 	 */
 	static String escapeForScript(CharSequence json)
 	{
+		return escape(json, true);
+	}
+
+	/**
+	 * Escapes the characters XML 1.0 does not allow, such as the noncharacters U+FFFE and U+FFFF
+	 * and unpaired surrogates, which JSON encoders may write as they are. They can only occur
+	 * inside JSON strings, where their Unicode escapes mean the same, so the JSON can travel in
+	 * the XML of an Ajax response, where they would make the whole response unparsable.
+	 *
+	 * @param json
+	 *            the JSON text
+	 * @return the escaped JSON text
+	 */
+	static String escapeForXml(CharSequence json)
+	{
+		return escape(json, false);
+	}
+
+	private static String escape(CharSequence json, boolean forScript)
+	{
 		StringBuilder escaped = new StringBuilder(json.length() + 16);
-		for (int i = 0; i < json.length(); i++)
+		for (int i = 0; i < json.length();)
 		{
-			char c = json.charAt(i);
-			switch (c)
+			int codePoint = Character.codePointAt(json, i);
+			if (!Strings.isValidXmlChar(codePoint))
 			{
-				case '<' -> escaped.append("\\u003c");
-				case '>' -> escaped.append("\\u003e");
-				case '&' -> escaped.append("\\u0026");
-				case ' ' -> escaped.append("\\u2028");
-				case ' ' -> escaped.append("\\u2029");
-				default -> escaped.append(c);
+				escaped.append(String.format("\\u%04x", (int)json.charAt(i)));
+				i++;
+				continue;
 			}
+			String replacement = forScript ? scriptReplacement(codePoint) : null;
+			if (replacement != null)
+			{
+				escaped.append(replacement);
+			}
+			else
+			{
+				escaped.appendCodePoint(codePoint);
+			}
+			i += Character.charCount(codePoint);
 		}
 		return escaped.toString();
+	}
+
+	private static String scriptReplacement(int codePoint)
+	{
+		return switch (codePoint)
+		{
+			case '<' -> "\\u003c";
+			case '>' -> "\\u003e";
+			case '&' -> "\\u0026";
+			case 0x2028 -> "\\u2028";
+			case 0x2029 -> "\\u2029";
+			default -> null;
+		};
 	}
 }

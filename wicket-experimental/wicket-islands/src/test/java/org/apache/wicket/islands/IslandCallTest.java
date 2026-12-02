@@ -20,11 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.StringReader;
 import java.util.List;
 import java.util.Map;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.xml.sax.InputSource;
 
 /**
  * Page-bound calls of an {@link Island}.
@@ -47,6 +51,19 @@ class IslandCallTest extends IslandTestCase
 		assertEquals(Boolean.TRUE, answer.get("ok"));
 		assertEquals(5, ((Map<String, Object>)answer.get("value")).get("total"));
 		assertEquals(List.of("totals"), answer.get("invalidate"));
+	}
+
+	@Test
+	void answerAndPropsWithCharactersXmlCannotCarryKeepTheResponseParsable() throws Exception
+	{
+		Map<String, Object> answer = call("echo", "1", "\"\\ud83d \\ufffe\\uffff\"");
+
+		assertEquals(Boolean.TRUE, answer.get("ok"));
+		assertEquals("\uD83D \uFFFE\uFFFF", answer.get("value"));
+		tester.assertComponentOnAjaxResponse("island");
+		DocumentBuilderFactory.newInstance()
+			.newDocumentBuilder()
+			.parse(new InputSource(new StringReader(tester.getLastResponseAsString())));
 	}
 
 	@Test
