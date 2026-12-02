@@ -42,7 +42,7 @@ import org.apache.wicket.util.resource.IResourceStream;
  * page of a session would be loaded and run a second time once an Ajax response renders it
  * without. Wicket's caching strategy is not applied, since the names are versioned already.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class IslandAssetResource extends AbstractResource implements IStaticCacheableResource
 {

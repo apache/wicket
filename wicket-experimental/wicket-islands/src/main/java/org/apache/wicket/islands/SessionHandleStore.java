@@ -35,7 +35,7 @@ import org.apache.wicket.util.lang.Args;
  * therefore need sticky sessions or session replication, as page-bound calls do. A handle that has
  * been pushed out by newer ones no longer resolves, and the call is answered as expired.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class SessionHandleStore implements IIslandHandleStore
 {

@@ -26,7 +26,7 @@ package org.apache.wicket.islands;
  * @param <R>
  *            the result type
  * @see PagelessEndpoints
- * @since 12.0.0
+ * @since 10.13.0
  */
 @FunctionalInterface
 public interface IPagelessEndpoint<Q, R>

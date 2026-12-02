@@ -39,7 +39,7 @@ import tools.jackson.databind.json.JsonMapper;
  * built into.
  *
  * @see <a href="https://vite.dev/guide/backend-integration">Vite backend integration</a>
- * @since 12.0.0
+ * @since 10.13.0
  */
 public final class ViteManifest
 {

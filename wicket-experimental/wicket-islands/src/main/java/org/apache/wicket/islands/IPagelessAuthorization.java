@@ -20,7 +20,7 @@ package org.apache.wicket.islands;
  * Decides whether a page-less call may run. Every page-less endpoint is registered with one; there
  * is no default that silently allows everything.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 @FunctionalInterface
 public interface IPagelessAuthorization

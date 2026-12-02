@@ -64,7 +64,7 @@ import org.apache.wicket.validation.ValidationError;
  *            the type of the value
  * @param <P>
  *            the type of the props
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class FormIsland<T, P> extends FormComponent<T>
 {

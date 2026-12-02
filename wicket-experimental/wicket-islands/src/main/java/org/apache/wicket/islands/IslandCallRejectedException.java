@@ -26,7 +26,7 @@ import java.util.Objects;
  * still sent.
  *
  * @see IslandCall#reject(String...)
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class IslandCallRejectedException extends RuntimeException
 {

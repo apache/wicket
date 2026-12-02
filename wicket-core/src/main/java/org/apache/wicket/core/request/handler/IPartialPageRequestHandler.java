@@ -133,9 +133,16 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 *             if the name or the value contains a character that XML cannot carry
 	 * @throws IllegalStateException
 	 *             if the response is already being written
-	 * @since 12.0.0
+	 * @throws UnsupportedOperationException
+	 *             if this handler cannot deliver data, which is what this default implementation
+	 *             throws; the handlers of Wicket deliver it
+	 * @since 10.13.0
 	 */
-	void addData(String name, CharSequence value);
+	default void addData(String name, CharSequence value)
+	{
+		throw new UnsupportedOperationException(
+			getClass().getName() + " does not deliver data entries: override addData");
+	}
 
 	/**
 	 * Sets the focus in the browser to the given component. The markup id must be set. If the

@@ -33,7 +33,7 @@ import java.io.Serializable;
  * without the page lock, so an implementation must be thread-safe.
  *
  * @see SessionHandleStore
- * @since 12.0.0
+ * @since 10.13.0
  */
 public interface IIslandHandleStore
 {

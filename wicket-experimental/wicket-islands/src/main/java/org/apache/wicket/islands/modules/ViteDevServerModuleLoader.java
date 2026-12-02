@@ -31,7 +31,7 @@ import org.apache.wicket.util.string.Strings;
  * nonce of a Content Security Policy from the <code>csp-nonce</code> meta tag every island renders.
  * The dev server's origin must be allowed for connections, for Vite's hot module replacement.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class ViteDevServerModuleLoader implements IIslandModuleLoader
 {

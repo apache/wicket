@@ -31,7 +31,7 @@ import org.apache.wicket.util.lang.Args;
  * 	new ScoresEndpoint(highScores), IPagelessAuthorization.PERMIT_ALL);
  * </pre>
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public final class PagelessEndpoints
 {

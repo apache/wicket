@@ -43,7 +43,7 @@ import org.slf4j.LoggerFactory;
  * entry module and style sheets are rendered from the manifest, and served by an
  * {@link IslandAssetResource} mounted under the given reference.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class ViteManifestModuleLoader implements IIslandModuleLoader
 {

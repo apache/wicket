@@ -21,7 +21,7 @@ import org.apache.wicket.WicketRuntimeException;
 /**
  * Thrown when a value cannot be converted to or from JSON.
  *
- * @since 12.0.0
+ * @since 10.13.0
  */
 public class IslandSerializationException extends WicketRuntimeException
 {
