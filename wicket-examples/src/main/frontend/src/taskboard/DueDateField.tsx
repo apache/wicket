@@ -16,7 +16,7 @@
  */
 
 import { DatePickerInput } from '@mantine/dates';
-import { useFormState, useFormValue } from 'wicket-islands-react';
+import { useFormState, useFormValue } from '@apache-wicket/islands-react';
 import BoardTheme from './BoardTheme';
 import '@mantine/dates/styles.css';
 import './FormFields.css';

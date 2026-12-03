@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <script lang="ts">
-	import { islandQuery } from 'wicket-islands-svelte';
+	import { islandQuery } from '@apache-wicket/islands-svelte';
 
 	const scores = islandQuery<string[]>('probe');
 </script>

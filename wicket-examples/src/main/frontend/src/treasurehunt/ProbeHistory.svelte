@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <script lang="ts">
-	import { islandStore } from 'wicket-islands-svelte';
+	import { islandStore } from '@apache-wicket/islands-svelte';
 	import { HOVER_STORE, type Cell, type ProbeOutcome } from './shared';
 	import './ProbeHistory.css';
 

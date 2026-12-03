@@ -17,7 +17,7 @@
 
 import { MantineProvider } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { cspNonce } from 'wicket-islands-react';
+import { cspNonce } from '@apache-wicket/islands-react';
 import '@mantine/core/styles/default-css-variables.css';
 import '@mantine/core/styles/global.css';
 import '@mantine/core/styles/Alert.css';

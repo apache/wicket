@@ -18,7 +18,7 @@
 import { Group, Select, TextInput } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useState } from 'react';
-import { useIslandQuery, useStore } from 'wicket-islands-react';
+import { useIslandQuery, useStore } from '@apache-wicket/islands-react';
 import BoardTheme from './BoardTheme';
 import { FILTER_STORE, type BoardFilter } from './shared';
 

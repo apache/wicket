@@ -1,18 +1,47 @@
 {
-  "name": "wicket-islands-svelte",
-  "version": "0.0.0",
+  "name": "@apache-wicket/islands-svelte",
+  "version": "12.0.0-SNAPSHOT",
   "description": "Svelte adapter for Wicket Islands",
+  "keywords": [
+    "apache-wicket",
+    "wicket",
+    "islands",
+    "svelte"
+  ],
+  "homepage": "https://wicket.apache.org",
+  "bugs": "https://github.com/apache/wicket/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apache/wicket.git",
+    "directory": "wicket-experimental/wicket-islands/npm/packages/svelte"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.svelte.ts",
+    ".": {
+      "types": "./dist/index.svelte.d.ts",
+      "svelte": "./dist/index.svelte.js",
+      "default": "./dist/index.svelte.js"
+    },
     "./vite": {
-      "types": "./src/vite.d.ts",
-      "default": "./src/vite.js"
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     }
   },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "svelte-package --input src --output dist --tsconfig tsconfig.build.json",
+    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+  },
   "peerDependencies": {
-    "svelte": "^5.0.0",
-    "wicket-islands": "0.0.0"
+    "@apache-wicket/islands": "12.0.0-SNAPSHOT",
+    "svelte": "^5.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

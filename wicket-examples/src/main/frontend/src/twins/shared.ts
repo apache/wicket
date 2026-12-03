@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { IslandCallError } from 'wicket-islands';
+import { IslandCallError } from '@apache-wicket/islands';
 
 /**
  * What the React and the Svelte poll share: the props, the client store and the logic that

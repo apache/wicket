@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <script lang="ts">
-	import { formState, formValue } from 'wicket-islands-svelte';
+	import { formState, formValue } from '@apache-wicket/islands-svelte';
 
 	const name = formValue<string>();
 	const state = formState();

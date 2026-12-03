@@ -19,8 +19,8 @@ import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import wicketIslands from 'vite-plugin-wicket-islands';
-import { reactIslands } from 'wicket-islands-react/vite';
+import wicketIslands from '@apache-wicket/vite-plugin-islands';
+import { reactIslands } from '@apache-wicket/islands-react/vite';
 
 const islandPackages = fileURLToPath(
 	new URL('../../../../wicket-experimental/wicket-islands/npm/packages', import.meta.url));
@@ -34,7 +34,7 @@ export default defineConfig({
 				'treasure-board': 'src/treasurehunt/TreasureBoard.tsx',
 				'probe-history': {
 					module: 'src/treasurehunt/ProbeHistory.svelte',
-					adapter: 'wicket-islands-svelte'
+					adapter: '@apache-wicket/islands-svelte'
 				},
 				'player-entry': 'src/treasurehunt/PlayerEntryForm.tsx',
 				'highscore-list': 'src/treasurehunt/HighScoreList.tsx',
@@ -46,7 +46,7 @@ export default defineConfig({
 				'poll-react': 'src/twins/Poll.tsx',
 				'poll-svelte': {
 					module: 'src/twins/Poll.svelte',
-					adapter: 'wicket-islands-svelte'
+					adapter: '@apache-wicket/islands-svelte'
 				}
 			},
 			...reactIslands
@@ -54,7 +54,7 @@ export default defineConfig({
 	],
 	resolve: {
 		// the island packages are linked from the Wicket source tree; their imports resolve here
-		dedupe: ['react', 'react-dom', 'svelte', 'wicket-islands', '@tanstack/react-query']
+		dedupe: ['react', 'react-dom', 'svelte', '@apache-wicket/islands', '@tanstack/react-query']
 	},
 	server: {
 		port: 5173,

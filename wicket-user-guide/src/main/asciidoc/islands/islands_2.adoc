@@ -74,16 +74,17 @@ page header altogether.
 
 The client side consists of these npm packages:
 
-* `wicket-islands`, the framework-neutral runtime;
-* `wicket-islands-react`, the React adapter;
-* `wicket-islands-svelte`, the Svelte adapter, described in
+* `@apache-wicket/islands`, the framework-neutral runtime;
+* `@apache-wicket/islands-react`, the React adapter;
+* `@apache-wicket/islands-svelte`, the Svelte adapter, described in
   <<_svelte_islands,Svelte islands>>;
-* `vite-plugin-wicket-islands`, the Vite plugin that turns each island type into an entry of the
-  build.
+* `@apache-wicket/vite-plugin-islands`, the Vite plugin that turns each island type into an entry
+  of the build.
 
-Until they are published, an application refers to them in a Wicket source tree, in
-`wicket-experimental/wicket-islands/npm/packages`. A frontend project inside the Maven project,
-say in `src/main/frontend`, then has a `package.json` like this:
+They are published on npm under the `@apache-wicket` scope, released with Wicket and with its
+version. Use the version of the `wicket-islands` module the server runs for all of them. A
+frontend project inside the Maven project, say in `src/main/frontend`, then has a `package.json`
+like this:
 
 [source,javascript]
 ----
@@ -98,13 +99,13 @@ say in `src/main/frontend`, then has a `package.json` like this:
     "@tanstack/react-query": "^5.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "wicket-islands": "file:<wicket>/wicket-experimental/wicket-islands/npm/packages/runtime",
-    "wicket-islands-react": "file:<wicket>/wicket-experimental/wicket-islands/npm/packages/react"
+    "@apache-wicket/islands": "12.0.0",
+    "@apache-wicket/islands-react": "12.0.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.0",
     "vite": "^7.1.0",
-    "vite-plugin-wicket-islands": "file:<wicket>/wicket-experimental/wicket-islands/npm/packages/vite-plugin"
+    "@apache-wicket/vite-plugin-islands": "12.0.0"
   }
 }
 ----
@@ -116,8 +117,8 @@ Maven build picks it up as a resource:
 ----
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-import wicketIslands from 'vite-plugin-wicket-islands';
-import { reactIslands } from 'wicket-islands-react/vite';
+import wicketIslands from '@apache-wicket/vite-plugin-islands';
+import { reactIslands } from '@apache-wicket/islands-react/vite';
 
 export default defineConfig({
 	plugins: [
@@ -129,17 +130,10 @@ export default defineConfig({
 			...reactIslands
 		})
 	],
-	resolve: {
-		// the linked packages resolve their own imports from this project
-		dedupe: ['react', 'react-dom', 'wicket-islands', '@tanstack/react-query']
-	},
 	server: {
 		port: 5173,
 		strictPort: true,
-		origin: 'http://localhost:5173',
-		fs: {
-			allow: ['.', '<wicket>/wicket-experimental/wicket-islands/npm/packages']
-		}
+		origin: 'http://localhost:5173'
 	},
 	build: {
 		outDir: '../../../target/generated-resources/wicket-islands/META-INF/wicket-islands',
@@ -150,13 +144,20 @@ export default defineConfig({
 
 The keys of `islands` are the island types, the same strings the Java code passes to the
 _Island_ constructor. `reactIslands` lets an island module export a plain React component, which
-keeps it eligible for React Fast Refresh during development. `resolve.dedupe` and `server.fs`
-are only needed because the island packages are linked from outside the project.
+keeps it eligible for React Fast Refresh during development.
+
+To try changes that are not released yet, a project can link the packages from a Wicket source
+tree instead, with `file:` dependencies on the folders in
+`wicket-experimental/wicket-islands/npm/packages`, after `npm install` and `npm run build` in
+`wicket-experimental/wicket-islands/npm`. The linked packages resolve their own imports from
+outside the project, so its Vite configuration then needs `resolve.dedupe` for the frameworks
+and `@apache-wicket/islands`, and `server.fs.allow` for that folder, as the examples of Wicket
+have.
 
 `reactIslands` sets the adapter for all islands of the build. An island of another framework
-names its own adapter instead of a plain module path,
-`'my-island': { module: 'src/MyIsland.svelte', adapter: 'wicket-islands-svelte' }`. With that
-framework's Vite plugin next to React's, the islands of both are built together.
+names its own adapter instead of a plain module path, `'my-island': { module:
+'src/MyIsland.svelte', adapter: '@apache-wicket/islands-svelte' }`. With that framework's Vite
+plugin next to React's, the islands of both are built together.
 
 The plugin switches on Vite's manifest and sets `base` to `./` for builds, unless the
 configuration sets one, so the URLs of imported assets and lazily loaded chunks resolve against
@@ -310,10 +311,10 @@ The server and the runtime speak a versioned protocol (_Island.PROTOCOL_). Each 
 the version it was rendered for, and the runtime mounts it only when its own version is the same.
 The builds on a page share the runtime of the one that loaded first, so the protocol also covers
 what the runtime hands to the island modules of every build, and changes with any change to it,
-additions included. A library built against a `wicket-islands` version with another protocol does
-not disturb the other islands of the page: its islands stay empty, and the browser console says
-which island was refused and why. The library has to be rebuilt against the version the application
-runs.
+additions included. A library built against an `@apache-wicket/islands` version with another
+protocol does not disturb the other islands of the page: its islands stay empty, and the browser
+console says which island was refused and why. The library has to be rebuilt against the version
+the application runs.
 
 === Content Security Policy
 

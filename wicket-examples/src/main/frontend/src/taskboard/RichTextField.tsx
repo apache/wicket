@@ -20,7 +20,7 @@ import { DOMParser as ProseMirrorParser, type Node, type Schema } from '@tiptap/
 import { useEditor, type Editor } from '@tiptap/react';
 import { useEffect } from 'react';
 import StarterKit from '@tiptap/starter-kit';
-import { useFormState, useFormValue } from 'wicket-islands-react';
+import { useFormState, useFormValue } from '@apache-wicket/islands-react';
 import BoardTheme from './BoardTheme';
 import 'prosemirror-view/style/prosemirror.css';
 import '@mantine/tiptap/styles.css';
