@@ -1,6 +1,6 @@
 {
   "name": "@apache-wicket/vite-plugin-islands",
-  "version": "12.0.0-SNAPSHOT",
+  "version": "10.13.0-SNAPSHOT",
   "description": "Vite plugin that builds Wicket Islands and serves them to Wicket in development",
   "keywords": [
     "apache-wicket",

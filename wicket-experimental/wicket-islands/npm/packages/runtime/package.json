@@ -1,6 +1,6 @@
 {
   "name": "@apache-wicket/islands",
-  "version": "12.0.0-SNAPSHOT",
+  "version": "10.13.0-SNAPSHOT",
   "description": "Client-side runtime of Wicket Islands: mounts JavaScript framework components as peers of Wicket components",
   "keywords": [
     "apache-wicket",

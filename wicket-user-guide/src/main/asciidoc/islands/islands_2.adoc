@@ -99,13 +99,13 @@ like this:
     "@tanstack/react-query": "^5.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "@apache-wicket/islands": "12.0.0",
-    "@apache-wicket/islands-react": "12.0.0"
+    "@apache-wicket/islands": "11.1.0",
+    "@apache-wicket/islands-react": "11.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.0",
     "vite": "^7.1.0",
-    "@apache-wicket/vite-plugin-islands": "12.0.0"
+    "@apache-wicket/vite-plugin-islands": "11.1.0"
   }
 }
 ----
