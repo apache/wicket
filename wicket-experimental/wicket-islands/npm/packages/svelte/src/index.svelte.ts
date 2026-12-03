@@ -27,6 +27,11 @@ const BINDING = Symbol('wicket-islands-svelte');
 
 type Props = Record<string, unknown>;
 
+interface Binding {
+	context: IslandContext<unknown>;
+	updates: Set<() => void>;
+}
+
 /**
  * Makes a Svelte component the client-side peer of a Wicket island. The component receives the
  * island's props as its own props, and keeps its state when the server sends new ones.
@@ -39,10 +44,14 @@ export function defineIsland<P extends Props>(component: Component<P>): IslandMo
 	return {
 		mount(root, context) {
 			const props = $state(copy(context.props));
+			const binding: Binding = {
+				context: context as IslandContext<unknown>,
+				updates: new Set()
+			};
 			const instance = mount(component, {
 				target: root,
 				props: props as P,
-				context: new Map([[BINDING, context]])
+				context: new Map([[BINDING, binding]])
 			});
 			return {
 				update(next) {
@@ -52,6 +61,7 @@ export function defineIsland<P extends Props>(component: Component<P>): IslandMo
 						}
 					}
 					Object.assign(props, next);
+					binding.updates.forEach(listener => listener());
 				},
 				unmount() {
 					void unmount(instance);
@@ -133,11 +143,13 @@ export interface IslandQueryState<R> {
 
 /**
  * Fetches data with a call of the island while the store has subscribers, and fetches it again
- * whenever the server marks `name` as stale (`invalidate(name)`). The data of the previous call is
- * kept while the next one runs. Nothing is cached across islands.
+ * whenever the server marks `name` as stale (`invalidate(name)`), or re-renders the island with
+ * another handle for a page-less call. The data of the previous call is kept while the next one
+ * runs. Nothing is cached across islands.
  */
 export function islandQuery<R>(name: string, payload?: unknown): Readable<IslandQueryState<R>> {
-	const context = islandContext('islandQuery');
+	const { context, updates } = binding('islandQuery');
+	const scope = () => JSON.stringify(context.queryKey(name, payload));
 	return readable<IslandQueryState<R>>({ loading: true }, set => {
 		let latest = 0;
 		let state: IslandQueryState<R> = { loading: true };
@@ -155,15 +167,24 @@ export function islandQuery<R>(name: string, payload?: unknown): Readable<Island
 				(error: IslandCallError) => call === latest
 					&& change({ data: state.data, error, loading: false }));
 		};
+		let fetchedScope = scope();
 		fetch();
 		const stop = context.onInvalidate(names => {
 			if (names.includes(name)) {
 				fetch();
 			}
 		});
+		const rescope = () => {
+			if (scope() !== fetchedScope) {
+				fetchedScope = scope();
+				fetch();
+			}
+		};
+		updates.add(rescope);
 		return () => {
 			latest++;
 			stop();
+			updates.delete(rescope);
 		};
 	});
 }
@@ -207,10 +228,14 @@ function formBinding(name: string): FormBinding<unknown> {
 }
 
 function islandContext(name: string): IslandContext<unknown> {
-	const context = getContext<IslandContext<unknown> | undefined>(BINDING);
-	if (!context) {
+	return binding(name).context;
+}
+
+function binding(name: string): Binding {
+	const found = getContext<Binding | undefined>(BINDING);
+	if (!found) {
 		throw new Error(
 			`${name}() can only be used while a component passed to defineIsland() initializes.`);
 	}
-	return context;
+	return found;
 }
