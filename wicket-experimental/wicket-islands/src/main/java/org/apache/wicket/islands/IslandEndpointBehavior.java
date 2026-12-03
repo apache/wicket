@@ -101,7 +101,7 @@ final class IslandEndpointBehavior extends AbstractDefaultAjaxBehavior
 		IRequestHandler handler = RequestCycle.get().getActiveRequestHandler();
 		return handler instanceof ListenerRequestHandler listener &&
 			listener.getBehaviorIndex() != null &&
-			getComponent().getBehaviorById(listener.getBehaviorIndex()) == this;
+			listener.getBehaviorIndex() == getComponent().getBehaviorId(this);
 	}
 
 	@Override

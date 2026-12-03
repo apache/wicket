@@ -261,12 +261,13 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	/**
 	 * Lets island calls reach a page Wicket recreated after the original expired. The recreated
 	 * island has a new key, so the call is answered as expired instead of being handled. Other
-	 * behaviors on the island are refused on such a page, as on any component.
+	 * behaviors on the island are only called on such a page when they would be on any component,
+	 * see {@link org.apache.wicket.Component#canCallListenerAfterExpiry()}.
 	 */
 	@Override
 	public boolean canCallListenerAfterExpiry()
 	{
-		return island.getBehavior().isRequested();
+		return island.getBehavior().isRequested() || super.canCallListenerAfterExpiry();
 	}
 
 	@Override
