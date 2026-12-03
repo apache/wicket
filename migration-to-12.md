@@ -115,3 +115,9 @@ Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:
 `IPageAndComponentProvider` has a new method without a default implementation, `hasComponent()` ([#1653](https://github.com/apache/wicket/issues/1653)). Wicket's `PageAndComponentProvider` implements it, so a provider that extends that class needs no change. A class of your own that implements the interface directly no longer compiles until it implements the method.
 
 Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.
+
+## New abstract methods for the data part of an Ajax response
+
+An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
+
+An application that uses `AjaxRequestTarget`, the web socket request handler or `XmlPartialPageUpdate` sees no change. A class that implements `IPartialPageRequestHandler` without extending `AbstractPartialPageRequestHandler`, or that extends `PartialPageUpdate` without extending `XmlPartialPageUpdate`, no longer compiles until it implements the new method.
