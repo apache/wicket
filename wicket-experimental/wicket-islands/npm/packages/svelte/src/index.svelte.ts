@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { getContext, mount, unmount, type Component } from 'svelte';
+import { getContext, mount, onDestroy, unmount, type Component } from 'svelte';
 import { readable, type Readable, type Writable } from 'svelte/store';
 import type { FormBinding, FormState, IslandCallError, IslandContext,
 	IslandModule } from '@apache-wicket/islands';
@@ -187,6 +187,27 @@ export function islandQuery<R>(name: string, payload?: unknown): Readable<Island
 			updates.delete(rescope);
 		};
 	});
+}
+
+/**
+ * Calls the listener whenever the server marks one of the given names as stale
+ * (`invalidate(name)`), with the names among them that it marked, until the component is
+ * destroyed. For data the component loads itself rather than with {@link islandQuery}, such as a
+ * table with its own paging and sorting.
+ *
+ * ```svelte
+ * onIslandInvalidation(['rows'], () => table.reload());
+ * ```
+ */
+export function onIslandInvalidation(names: readonly string[],
+	listener: (names: readonly string[]) => void): void {
+	const stop = islandContext('onIslandInvalidation').onInvalidate(invalidated => {
+		const matching = invalidated.filter(name => names.includes(name));
+		if (matching.length > 0) {
+			listener(matching);
+		}
+	});
+	onDestroy(stop);
 }
 
 /**
