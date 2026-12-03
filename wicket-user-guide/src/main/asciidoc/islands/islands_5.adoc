@@ -73,6 +73,22 @@ the focus. Options passed to _useIslandQuery_ override these defaults per query.
 _useIslandMutation(name, options)_ wraps a call as a TanStack Query mutation, for its callbacks
 and status.
 
+Not every component fits a query. A data table with its own paging and sorting, or a map, loads
+its data itself and is told to load it again. Such a component hears which names the server marks
+as stale with _onInvalidate_, which _useIsland_ and the Svelte adapter's _getIsland_ give it.
+_onInvalidate_ returns the function that stops the notifications, so an effect can return it:
+
+[source,javascript]
+----
+const { call, onInvalidate } = useIsland<TableProps>();
+
+useEffect(() => onInvalidate(names => {
+	if (names.includes('rows')) {
+		table.current?.reload();
+	}
+}), [onInvalidate]);
+----
+
 TanStack Query is part of the React adapter, not of the runtime. The runtime gives each island the
 cache key of a call, with the scope described above, and passes on the names the server marks as
 stale (`onInvalidate` of the island's context). An adapter for another framework builds its own

@@ -128,13 +128,13 @@ props, and React re-rendered it with the new average. When the handler rejects t
 promise is rejected with an _IslandCallError_ whose `messages` are the ones passed to _reject_.
 
 _useIsland_ gives any component inside the island access to it: the current `props`, the `key`,
-a `signal` that is aborted when the island is unmounted, and `call`. The other hooks of the React
-adapter appear in the following sections:
+a `signal` that is aborted when the island is unmounted, `call`, and `onInvalidate`. The last one
+and the other hooks of the React adapter appear in the following sections:
 
 [options="header"]
 |===
 |Hook |Purpose
-|_useIsland()_ |The island's props, key, abort signal and _call_ function.
+|_useIsland()_ |The island's props, key, abort signal, and _call_ and _onInvalidate_ functions.
 |_useStore(name)_ |A value shared by the islands of the page, on the client only.
 |_useIslandQuery(name, payload, options)_ |Data fetched with a call and cached in the page's
 TanStack Query client.

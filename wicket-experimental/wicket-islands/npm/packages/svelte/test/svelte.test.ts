@@ -27,6 +27,7 @@ import Counter from './Counter.svelte';
 import Hover from './Hover.svelte';
 import Name from './Name.svelte';
 import Scores from './Scores.svelte';
+import Stale from './Stale.svelte';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -181,6 +182,21 @@ describe('Svelte islands', () => {
 			expect(handles).toEqual(['h-1', 'h-2']);
 			expect(text('#scores')?.trim()).toBe('h-2');
 		});
+
+	it('tells a component the names the server marks as stale', () => {
+		document.body.innerHTML = host('stale1', 'stale', 'k1', { label: 'stale' }) +
+			host('counter1', 'counter', 'k2', { label: 'one' });
+		runtime.register('stale', defineIsland(Stale));
+		runtime.register('counter', defineIsland(Counter));
+		flushSync();
+
+		click('#call');
+		respond(requests[0], data({ call: '1', ok: true, value: null,
+			invalidate: ['scores', 'players'] }));
+		flushSync();
+
+		expect(text('#stale')).toBe('scores, players');
+	});
 
 	it('reports a failed query with the kind of its error', async () => {
 		document.body.innerHTML = host('scores1', 'scores', 'k1', { label: 'scores' });

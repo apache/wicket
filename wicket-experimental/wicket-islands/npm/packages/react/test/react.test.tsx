@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { act, useState } from 'react';
+import { act, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IslandRuntime, type IslandContext, type IslandInstance } from '@apache-wicket/islands';
 import { defineIsland, useFormState, useFormValue, useIsland, useIslandQuery,
@@ -52,6 +52,13 @@ function Scores({ title }: Props) {
 function SharedScores() {
 	const scores = useIslandQuery<string[]>('scores');
 	return <ol>{scores.data?.map(score => <li key={score}>{score}</li>)}</ol>;
+}
+
+function Stale() {
+	const { onInvalidate } = useIsland<Props>();
+	const [stale, setStale] = useState<readonly string[]>([]);
+	useEffect(() => onInvalidate(setStale), [onInvalidate]);
+	return <span id="stale">{stale.join(', ')}</span>;
 }
 
 function Name() {
@@ -269,6 +276,26 @@ describe('defineIsland', () => {
 
 		await act(() => vi.waitFor(() => expect(scoresRoot.textContent).toBe('h-2')));
 		scoresRoot.remove();
+	});
+
+	it('tells a component the names the server marks as stale until it is unmounted', () => {
+		const listening = invalidations.size;
+		const staleRoot = document.createElement('div');
+		document.body.appendChild(staleRoot);
+		let stale!: IslandInstance<Props>;
+		act(() => {
+			stale = defineIsland(Stale).mount(staleRoot, contextFor({ title: 'stale' }));
+		});
+		expect(invalidations.size).toBe(listening + 1);
+
+		act(() => invalidations.forEach(listener => listener(['scores', 'players'])));
+
+		expect(staleRoot.querySelector('#stale')?.textContent).toBe('scores, players');
+
+		act(() => stale.unmount());
+
+		expect(invalidations.size).toBe(listening);
+		staleRoot.remove();
 	});
 
 	it('unmounts the React root', () => {

@@ -119,7 +119,7 @@ _getIsland_, they return Svelte stores, read with the `$` prefix:
 [options="header"]
 |===
 |Function |Purpose
-|_getIsland()_ |The island's key, abort signal and _call_ function.
+|_getIsland()_ |The island's key, abort signal, and _call_ and _onInvalidate_ functions.
 |_islandStore(name)_ |A client store shared by the islands of the page, as a writable store.
 |_islandQuery(name, payload)_ |Data fetched with a call, fetched again when the server
 invalidates the name.

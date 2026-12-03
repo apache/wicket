@@ -120,6 +120,18 @@ export interface UseIsland<P> {
 	 * has been applied, so the props are current when it does.
 	 */
 	call<R = unknown>(name: string, payload?: unknown): Promise<R>;
+
+	/**
+	 * Notifies the listener of the names the server marks as stale (`invalidate(name)`), in the
+	 * response to any request of the page. It is for a component that keeps what it fetched
+	 * itself, and is the same function for every island of the page. Returns the function that
+	 * stops the notifications, for an effect to return:
+	 *
+	 * ```tsx
+	 * useEffect(() => onInvalidate(names => names.includes('rows') && reload()), [onInvalidate]);
+	 * ```
+	 */
+	onInvalidate(listener: (names: readonly string[]) => void): () => void;
 }
 
 /**
@@ -245,6 +257,7 @@ export function useIsland<P>(): UseIsland<P> {
 		props,
 		key: context.key,
 		signal: context.signal,
-		call: context.call
+		call: context.call,
+		onInvalidate: context.onInvalidate
 	};
 }
