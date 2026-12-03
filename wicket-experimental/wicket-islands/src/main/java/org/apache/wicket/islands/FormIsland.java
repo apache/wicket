@@ -338,8 +338,11 @@ public class FormIsland<T, P> extends FormComponent<T>
 		List<String> errors = new ArrayList<>();
 		for (FeedbackMessage message : getFeedbackMessages().toList())
 		{
-			message.markRendered();
-			errors.add(String.valueOf(message.getMessage()));
+			if (message.isError())
+			{
+				message.markRendered();
+				errors.add(String.valueOf(message.getMessage()));
+			}
 		}
 		Map<String, Object> state = new LinkedHashMap<>();
 		state.put("required", isRequired());
