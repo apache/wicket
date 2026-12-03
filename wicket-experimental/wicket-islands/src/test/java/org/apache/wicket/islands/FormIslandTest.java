@@ -188,6 +188,21 @@ class FormIslandTest extends IslandTestCase
 	}
 
 	@Test
+	void ajaxBehaviorIsInvokedOnARecreatedPageWhenTheApplicationAllowsIt()
+	{
+		tester.getApplication().getPageSettings().setCallListenerAfterExpiry(true);
+		Url url = Url.parse(behavior().getCallbackUrl());
+		tester.getSession().getPageManager().clear();
+
+		tester.getRequest().setMethod("POST");
+		tester.getRequest().getPostParameters().setParameterValue(page.island.getInputName(),
+			"{\"x\":7,\"y\":8}");
+		tester.executeAjaxUrl(url);
+
+		assertEquals(1, FormIslandTestPage.updatesOnAnyInstance);
+	}
+
+	@Test
 	void nullValueIsNotSanitizedAndFailsRequired()
 	{
 		FormTester form = tester.newFormTester("form");
