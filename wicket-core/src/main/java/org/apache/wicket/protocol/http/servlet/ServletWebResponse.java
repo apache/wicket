@@ -27,6 +27,7 @@ import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * WebResponse that wraps a {@link ServletWebResponse}.
@@ -279,13 +280,14 @@ public class ServletWebResponse extends WebResponse
 					webRequest.getContainerRequest().getCharacterEncoding());
 
 				/*
-				 * usually the Ajax-Location header is enough and we do not need to the redirect url
-				 * into the response, but sometimes the response is processed via an iframe (eg
-				 * using multipart ajax handling) and the headers are not available because XHR is
-				 * not used and that is the only way javascript has access to response headers.
+				 * the Wicket client follows the Ajax-Location header. The body carries the same
+				 * redirect for a client that processes the <ajax-response> without looking at the
+				 * response headers. The url is written into a CDATA section, so a CDATA end
+				 * delimiter in it is split across two sections, as XmlPartialPageUpdate does.
 				 */
 				httpServletResponse.getWriter().write(
-					"<ajax-response><redirect><![CDATA[" + url + "]]></redirect></ajax-response>");
+					"<ajax-response><redirect><![CDATA[" + Strings.replaceAll(url, "]]>", "]]]]><![CDATA[>") +
+						"]]></redirect></ajax-response>");
 			}
 			else
 			{
