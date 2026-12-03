@@ -86,6 +86,25 @@ class IslandCallTest extends IslandTestCase
 	}
 
 	@Test
+	void forbiddenCallHasTheGivenMessagesAndStillUpdatesComponents()
+	{
+		Map<String, Object> error = error(call("transfer", "1", null));
+
+		assertEquals("forbidden", error.get("kind"));
+		assertEquals(List.of("Only the owner can transfer it."), error.get("messages"));
+		tester.assertComponentOnAjaxResponse("label");
+	}
+
+	@Test
+	void forbiddenCallWithoutMessagesHasTheMessageOfARefusedCall()
+	{
+		Map<String, Object> error = error(call("archive", "1", null));
+
+		assertEquals("forbidden", error.get("kind"));
+		assertEquals(List.of("The call is not allowed."), error.get("messages"));
+	}
+
+	@Test
 	void callWithoutResult()
 	{
 		call("add", "1", "{\"amount\":3}");

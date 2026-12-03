@@ -94,7 +94,8 @@ class IslandRenderTest extends IslandTestCase
 		Map<String, Object> props = (Map<String, Object>)state.get("props");
 		assertEquals(IslandTestPage.TRICKY_NAME, props.get("name"));
 		assertEquals(0, props.get("count"));
-		assertEquals(List.of("add", "reset", "boom", "unwritable", "echo"), state.get("calls"));
+		assertEquals(List.of("add", "reset", "transfer", "archive", "boom", "unwritable", "echo"),
+			state.get("calls"));
 		Map<String, Object> ajax = (Map<String, Object>)state.get("ajax");
 		assertNotNull(ajax.get("u"));
 		assertEquals("POST", ajax.get("m"));

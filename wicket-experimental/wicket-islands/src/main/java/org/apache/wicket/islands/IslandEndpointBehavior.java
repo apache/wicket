@@ -135,7 +135,7 @@ final class IslandEndpointBehavior extends AbstractDefaultAjaxBehavior
 		}
 		catch (IslandCallRejectedException e)
 		{
-			answer = IslandAnswer.failure(serializer, callId, "invalid", e.getMessages(),
+			answer = IslandAnswer.failure(serializer, callId, e.getKind(), e.getMessages(),
 				invalidations);
 		}
 		catch (IslandSerializationException e)
@@ -149,7 +149,7 @@ final class IslandEndpointBehavior extends AbstractDefaultAjaxBehavior
 		catch (AuthorizationException e)
 		{
 			answer = IslandAnswer.failure(serializer, callId, "forbidden",
-				List.of("The call is not allowed."), invalidations);
+				List.of(IslandAnswer.FORBIDDEN_MESSAGE), invalidations);
 		}
 		catch (ReplaceHandlerException e)
 		{

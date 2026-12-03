@@ -78,6 +78,27 @@ public final class IslandCall
 	}
 
 	/**
+	 * Creates the exception that refuses this call, which fails with the kind
+	 * <code>forbidden</code>. Throw it:
+	 *
+	 * <pre>
+	 * throw call.forbid("Only the owner of the board can delete it.");
+	 * </pre>
+	 *
+	 * The messages are shown to the user as they are, so they should say why the call is refused
+	 * without revealing anything the user may not know.
+	 *
+	 * @param messages
+	 *            the messages for the client; without any, the client gets the message of a call
+	 *            that authorization refused
+	 * @return the exception to throw
+	 */
+	public IslandCallRejectedException forbid(String... messages)
+	{
+		return IslandCallRejectedException.forbidden(messages);
+	}
+
+	/**
 	 * Marks client-side query keys as stale, so every island on the page that shows data under one
 	 * of them fetches it again.
 	 *

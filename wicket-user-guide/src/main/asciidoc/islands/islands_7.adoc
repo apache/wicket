@@ -84,8 +84,8 @@ pages or components. _register_ requires an _IPagelessAuthorization_, which deci
 whether it may run; there is no default. An endpoint serving public data says so with
 _IPagelessAuthorization.PERMIT_ALL_, so the decision is visible where the endpoint is registered.
 
-The _PagelessCall_ an endpoint receives offers the session and the request, _reject_ and
-_invalidate_ as on a page-bound call, and _getHandle_ (see below). Errors map to the same kinds
+The _PagelessCall_ an endpoint receives offers the session and the request, _reject_, _forbid_
+and _invalidate_ as on a page-bound call, and _getHandle_ (see below). Errors map to the same kinds
 as for page-bound calls.
 
 === Using an endpoint from an island

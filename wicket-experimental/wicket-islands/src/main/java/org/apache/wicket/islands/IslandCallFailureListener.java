@@ -64,7 +64,7 @@ final class IslandCallFailureListener implements IRequestCycleListener
 			ex instanceof AuthorizationException)
 		{
 			kind = "forbidden";
-			message = "The call is not allowed.";
+			message = IslandAnswer.FORBIDDEN_MESSAGE;
 		}
 		else
 		{
