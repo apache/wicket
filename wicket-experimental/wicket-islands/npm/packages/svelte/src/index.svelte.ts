@@ -190,10 +190,10 @@ export function islandQuery<R>(name: string, payload?: unknown): Readable<Island
 }
 
 /**
- * Calls the listener whenever the server marks one of the given names as stale
- * (`invalidate(name)`), with the names among them that it marked, until the component is
- * destroyed. For data the component loads itself rather than with {@link islandQuery}, such as a
- * table with its own paging and sorting.
+ * Calls the listener whenever the response to any request of the page marks one of the given
+ * names as stale (`invalidate(name)`), with the names among them that it marked, until the
+ * component is destroyed. For data the component loads itself rather than with
+ * {@link islandQuery}, such as a table with its own paging and sorting, or a map.
  *
  * ```svelte
  * onIslandInvalidation(['rows'], () => table.reload());
