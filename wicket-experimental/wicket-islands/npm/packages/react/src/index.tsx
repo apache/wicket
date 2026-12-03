@@ -168,10 +168,10 @@ export function useIslandQuery<R>(name: string, payload?: unknown,
 }
 
 /**
- * Calls the listener whenever the server marks one of the given names as stale
- * (`invalidate(name)`), with the names among them that it marked, until the component unmounts.
- * For data the component loads itself rather than with {@link useIslandQuery}, such as a table
- * with its own paging and sorting.
+ * Calls the listener whenever the response to any request of the page marks one of the given
+ * names as stale (`invalidate(name)`), with the names among them that it marked, until the
+ * component unmounts. For data the component loads itself rather than with
+ * {@link useIslandQuery}, such as a table with its own paging and sorting, or a map.
  *
  * ```tsx
  * useIslandInvalidation(['rows'], () => table.reload());

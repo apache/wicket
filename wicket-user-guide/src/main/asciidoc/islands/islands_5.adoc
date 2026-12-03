@@ -66,10 +66,11 @@ In the Treasure Hunt example, the high-score list queries `scores`, and the page
 saves a score calls _IslandTargets.invalidate(target, "scores")_, so the list reloads after every
 saved score.
 
-A component that loads its data itself, rather than with _useIslandQuery_, such as a table with
-its own paging, sorting and `reload()`, hears of the invalidations with _useIslandInvalidation_.
-It calls the listener with the names among the given ones that the server marked as stale, and
-stops when the component unmounts:
+Not every component fits a query. A data table with its own paging, sorting and `reload()`, or a
+map, loads its data itself. Such a component hears of the invalidations with
+_useIslandInvalidation_. It calls the listener with the names among the given ones that the
+response to any request of the page marked as stale, an island call or a classic Ajax request
+alike, and stops when the component unmounts:
 
 [source,javascript]
 ----
