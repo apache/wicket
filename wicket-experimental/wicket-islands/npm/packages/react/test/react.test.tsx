@@ -251,6 +251,26 @@ describe('defineIsland', () => {
 		rootB.remove();
 	});
 
+	it('queries under the new key when the island is re-rendered with the same props', async () => {
+		let handle = 'h-1';
+		const call = vi.fn(() => Promise.resolve([handle])) as IslandContext<Props>['call'];
+		const props = { title: 'a' };
+		const scoresRoot = document.createElement('div');
+		document.body.appendChild(scoresRoot);
+		let scores!: IslandInstance<Props>;
+		await act(async () => {
+			scores = defineIsland(SharedScores).mount(scoresRoot, { ...contextFor(props),
+				queryKey: (name: string) => [name, `handle:${handle}`], call });
+		});
+		await act(() => vi.waitFor(() => expect(scoresRoot.textContent).toBe('h-1')));
+
+		handle = 'h-2';
+		act(() => scores.update(props));
+
+		await act(() => vi.waitFor(() => expect(scoresRoot.textContent).toBe('h-2')));
+		scoresRoot.remove();
+	});
+
 	it('unmounts the React root', () => {
 		act(() => instance.unmount());
 
