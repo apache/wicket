@@ -84,6 +84,13 @@ public class IslandTestPage extends WebPage
 			return new Sum(count);
 		});
 		island.onCall("reset", Void.class, (request, call) -> count = 0);
+		island.onCall("transfer", Void.class, (request, call) -> {
+			call.getTarget().add(label);
+			throw call.forbid("Only the owner can transfer it.");
+		});
+		island.onCall("archive", Void.class, (request, call) -> {
+			throw call.forbid();
+		});
 		island.onCall("boom", Void.class, (request, call) -> {
 			throw new IllegalStateException("secret detail");
 		});

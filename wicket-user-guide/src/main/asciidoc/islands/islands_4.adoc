@@ -47,6 +47,9 @@ browser, other islands among them.
 |_getComponent()_ |The island that was called.
 |_reject(String...)_ |Creates the exception that rejects the call with messages for the peer.
 Throw it: `throw call.reject("The game is over.");`
+|_forbid(String...)_ |Creates the exception that refuses the call, with messages for the peer
+that say why. The messages are shown as they are, so they should not reveal anything the user
+may not know.
 |_invalidate(String...)_ |Marks client-side query keys as stale (see the next section).
 |===
 
@@ -98,8 +101,9 @@ says what went wrong and whose `messages` hold the details:
 |Kind |Cause
 |`invalid` |The handler threw _call.reject(...)_; or the call is unknown, or its payload is missing
 or does not convert into the request type.
-|`forbidden` |The call is not allowed: the island is invisible or disabled, or authorization
-failed.
+|`forbidden` |The call is not allowed: the handler threw _call.forbid(...)_, the island is
+invisible or disabled, or authorization failed. Only _forbid_ sets the messages; otherwise they
+say that the call is not allowed.
 |`expired` |The page has expired or changed, or the island the call reached is not the one the
 peer belongs to.
 |`error` |Any other failure. The exception is logged; its details reach the client only in

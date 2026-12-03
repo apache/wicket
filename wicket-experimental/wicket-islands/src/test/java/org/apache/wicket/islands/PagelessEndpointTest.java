@@ -78,6 +78,15 @@ class PagelessEndpointTest extends IslandTestCase
 	}
 
 	@Test
+	void refusedCallIsForbiddenWithTheGivenMessages()
+	{
+		Map<String, Object> error = error(answer(post("owned", "", null)));
+
+		assertEquals("forbidden", error.get("kind"));
+		assertEquals(List.of("Not yours."), error.get("messages"));
+	}
+
+	@Test
 	void failingEndpointIsAnError()
 	{
 		assertEquals("error", error(answer(post("boom", "", null))).get("kind"));

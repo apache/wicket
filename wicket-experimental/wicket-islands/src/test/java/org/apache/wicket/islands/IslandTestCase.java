@@ -81,6 +81,9 @@ abstract class IslandTestCase extends WicketTestCase
 				return new Sum(add.amount() * 2);
 			}, IPagelessAuthorization.PERMIT_ALL)
 			.register("secret", Void.class, (none, call) -> "secret", call -> false)
+			.register("owned", Void.class, (none, call) -> {
+				throw call.forbid("Not yours.");
+			}, IPagelessAuthorization.PERMIT_ALL)
 			.register("boom", Void.class, (none, call) -> {
 				throw new IllegalStateException("broken");
 			}, IPagelessAuthorization.PERMIT_ALL)
