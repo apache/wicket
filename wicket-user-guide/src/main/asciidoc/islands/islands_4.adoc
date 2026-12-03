@@ -150,9 +150,10 @@ _DataView_ does by default, creates new islands with new keys, so their peers ar
 lose their client-side state. An item reuse strategy such as _ReuseIfModelsEqualStrategy_ keeps
 them.
 
-Moving a peer into the new host takes it out of the document for a moment. That drops the focus
-inside it, pauses audio and video, reloads iframes and may reset the scroll position of elements
-inside it.
+Moving a peer into the new host takes it out of the document for a moment. The runtime gives it
+back the focus, the text selection of a focused field and the scroll positions of the elements
+inside it, unless the Ajax response moved the focus elsewhere. Audio and video are paused, and
+iframes are reloaded.
 
 Client-side state is not part of Wicket's page versions. After the back button, the peer starts
 from the props of the page version shown, and its calls reach that version, as the calls of any
