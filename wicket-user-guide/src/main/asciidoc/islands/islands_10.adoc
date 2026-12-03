@@ -16,22 +16,22 @@
 ////
 
 The Java half of an island does not know which framework renders its peer. Besides React,
-Wicket Islands has an adapter for Svelte 5, `wicket-islands-svelte`, and the same _Island_ class
-can be rendered by either: only the island type, and so the module the Vite build maps it to,
-decides.
+Wicket Islands has an adapter for Svelte 5, `@apache-wicket/islands-svelte`, and the same
+_Island_ class can be rendered by either: only the island type, and so the module the Vite build
+maps it to, decides.
 
 === Setting up Svelte
 
-The adapter is one more package next to the runtime, linked like the others, together with
+The adapter is one more package next to the runtime, installed like the others, together with
 `svelte` and Vite's Svelte plugin, `@sveltejs/vite-plugin-svelte`. A build with only Svelte
-islands takes its settings from `wicket-islands-svelte/vite`:
+islands takes its settings from `@apache-wicket/islands-svelte/vite`:
 
 [source,javascript]
 ----
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig } from 'vite';
-import wicketIslands from 'vite-plugin-wicket-islands';
-import { svelteIslands } from 'wicket-islands-svelte/vite';
+import wicketIslands from '@apache-wicket/vite-plugin-islands';
+import { svelteIslands } from '@apache-wicket/islands-svelte/vite';
 
 export default defineConfig({
 	plugins: [
@@ -59,7 +59,7 @@ plugins: [
 			'treasure-board': 'src/TreasureBoard.tsx',
 			'probe-history': {
 				module: 'src/ProbeHistory.svelte',
-				adapter: 'wicket-islands-svelte'
+				adapter: '@apache-wicket/islands-svelte'
 			}
 		},
 		...reactIslands
@@ -85,7 +85,7 @@ keeps its own state, as a React island does. The star rating of
 [source,html]
 ----
 <script lang="ts">
-	import { getIsland, IslandCallError } from 'wicket-islands-svelte';
+	import { getIsland, IslandCallError } from '@apache-wicket/islands-svelte';
 
 	let { stars, votes }: { stars: number; votes: number } = $props();
 

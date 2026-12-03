@@ -17,7 +17,7 @@
 
 import { BarChart } from '@mantine/charts';
 import { Text } from '@mantine/core';
-import { useIslandQuery } from 'wicket-islands-react';
+import { useIslandQuery } from '@apache-wicket/islands-react';
 import BoardTheme from './BoardTheme';
 import '@mantine/charts/styles.css';
 

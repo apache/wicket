@@ -22,7 +22,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Alert, Avatar, Badge, Button, Card, Group, Text, Title } from '@mantine/core';
 import { startTransition, useOptimistic, useState } from 'react';
-import { IslandCallError, useIsland, useStore } from 'wicket-islands-react';
+import { IslandCallError, useIsland, useStore } from '@apache-wicket/islands-react';
 import BoardTheme from './BoardTheme';
 import {
 	applyMove, FILTER_STORE, matches, moveFor, type BoardFilter, type BoardProps, type CardProps,

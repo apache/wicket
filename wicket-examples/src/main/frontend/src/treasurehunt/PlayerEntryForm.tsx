@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useFormState, useFormValue } from 'wicket-islands-react';
+import { useFormState, useFormValue } from '@apache-wicket/islands-react';
 import './PlayerEntryForm.css';
 
 /**

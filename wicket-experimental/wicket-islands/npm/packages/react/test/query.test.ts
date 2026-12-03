@@ -16,7 +16,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { IslandCallError, type IslandContext } from 'wicket-islands';
+import { IslandCallError, type IslandContext } from '@apache-wicket/islands';
 import { createQueryClient, queryClientOf } from '../src/query';
 
 type Listener = (names: readonly string[]) => void;
@@ -83,7 +83,7 @@ describe('the query client of a page', () => {
 		const retry = createQueryClient(subscription().onInvalidate).getDefaultOptions().queries!
 			.retry as (failures: number, error: unknown) => boolean;
 		vi.resetModules();
-		const other = await import('wicket-islands');
+		const other = await import('@apache-wicket/islands');
 		expect(other.IslandCallError).not.toBe(IslandCallError);
 
 		expect(retry(0, new other.IslandCallError('network', []))).toBe(true);

@@ -16,7 +16,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { useIsland, useStore } from 'wicket-islands-react';
+import { useIsland, useStore } from '@apache-wicket/islands-react';
 import { describe, HIGHLIGHT_STORE, leaderOf, MAX_LABEL_LENGTH, percent,
 	type PollProps } from './shared';
 import './Poll.css';

@@ -86,7 +86,7 @@ as its default export:
 [source,javascript]
 ----
 import { useState } from 'react';
-import { IslandCallError, useIsland } from 'wicket-islands-react';
+import { IslandCallError, useIsland } from '@apache-wicket/islands-react';
 
 interface RatingProps {
 	stars: number;

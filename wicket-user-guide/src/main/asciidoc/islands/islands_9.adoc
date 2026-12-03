@@ -45,7 +45,6 @@ a notice that the JavaScript is missing. For development, run `npm run dev` in
   framework-neutral, so adapters for other frameworks, such as Vue and Angular, can follow.
 * The Svelte adapter's _islandQuery_ is a small query store: unlike the React adapter's TanStack
   Query, it has no cache shared between islands and does not retry failed calls.
-* The npm packages are not published yet.
 * Islands from separate builds, such as the application's and a library's, each bring their own
   copy of the framework; they cannot share one.
 * The frontend declares its own TypeScript types for props and payloads; they are not generated

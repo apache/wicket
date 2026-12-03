@@ -15,16 +15,16 @@
  * limitations under the License.
  */
 
-import { PROTOCOL } from './protocol';
-import { IslandRuntime } from './runtime';
-import type { IslandModule } from './types';
+import { PROTOCOL } from './protocol.ts';
+import { IslandRuntime } from './runtime.ts';
+import type { IslandModule } from './types.ts';
 
-export { PROTOCOL } from './protocol';
-export { IslandRuntime } from './runtime';
-export type { FormBinding, FormState } from './form';
-export type { ClientStore } from './store';
-export { IslandCallError } from './types';
-export type { IslandCallErrorKind, IslandContext, IslandInstance, IslandModule } from './types';
+export { PROTOCOL } from './protocol.ts';
+export { IslandRuntime } from './runtime.ts';
+export type { FormBinding, FormState } from './form.ts';
+export type { ClientStore } from './store.ts';
+export { IslandCallError } from './types.ts';
+export type { IslandCallErrorKind, IslandContext, IslandInstance, IslandModule } from './types.ts';
 
 const GLOBAL_KEY = '__wicketIslandsRuntimes';
 

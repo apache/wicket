@@ -20,5 +20,5 @@
  * Svelte components, which keeps them eligible for the hot reload of vite-plugin-svelte.
  */
 export const svelteIslands = {
-	adapter: 'wicket-islands-svelte'
+	adapter: '@apache-wicket/islands-svelte'
 };

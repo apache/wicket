@@ -9,10 +9,12 @@
     "packages/vite-plugin"
   ],
   "scripts": {
+    "build": "npm run build --workspaces",
     "typecheck": "tsc --noEmit -p .",
     "test": "npm run typecheck && vitest run"
   },
   "devDependencies": {
+    "@sveltejs/package": "^2.5.8",
     "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@tanstack/react-query": "^5.0.0",
     "@types/node": "^24.0.0",

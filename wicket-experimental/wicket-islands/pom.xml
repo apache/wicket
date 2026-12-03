@@ -50,7 +50,7 @@
 
 	<profiles>
 		<profile>
-			<!-- Type-checks and tests the JavaScript packages in npm/ -->
+			<!-- Builds, type-checks, tests and packs the JavaScript packages in npm/ -->
 			<id>js-test</id>
 			<activation>
 				<activeByDefault>false</activeByDefault>
@@ -82,6 +82,17 @@
 								</configuration>
 							</execution>
 							<execution>
+								<!-- The examples link the packages, and use what they publish -->
+								<id>npm run build</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>generate-resources</phase>
+								<configuration>
+									<arguments>run build</arguments>
+								</configuration>
+							</execution>
+							<execution>
 								<id>npm test</id>
 								<goals>
 									<goal>npm</goal>
@@ -89,6 +100,16 @@
 								<phase>test</phase>
 								<configuration>
 									<arguments>test</arguments>
+								</configuration>
+							</execution>
+							<execution>
+								<id>npm pack</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>package</phase>
+								<configuration>
+									<arguments>pack --workspaces --dry-run --loglevel=warn</arguments>
 								</configuration>
 							</execution>
 						</executions>

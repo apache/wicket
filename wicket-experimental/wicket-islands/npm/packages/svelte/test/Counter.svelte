@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <script lang="ts">
-	import { getIsland } from 'wicket-islands-svelte';
+	import { getIsland } from '@apache-wicket/islands-svelte';
 
 	let { label }: { label: string } = $props();
 	let count = $state(0);

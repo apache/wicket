@@ -15,12 +15,24 @@
  * limitations under the License.
  */
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { fileURLToPath } from 'node:url';
 import { configDefaults, defineConfig } from 'vitest/config';
+
+const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
+// The tests run against the sources, not against the dist folders the packages publish
+const alias = [
+	{ find: /^@apache-wicket\/islands$/, replacement: source('packages/runtime/src/index.ts') },
+	{ find: /^@apache-wicket\/islands-react$/, replacement: source('packages/react/src/index.tsx') },
+	{ find: /^@apache-wicket\/islands-svelte$/,
+		replacement: source('packages/svelte/src/index.svelte.ts') }
+];
 
 export default defineConfig({
 	test: {
 		projects: [
 			{
+				resolve: { alias },
 				test: {
 					name: 'islands',
 					environment: 'jsdom',
@@ -31,6 +43,7 @@ export default defineConfig({
 			{
 				plugins: [svelte()],
 				resolve: {
+					alias,
 					// Svelte's server build cannot mount components
 					conditions: ['browser']
 				},

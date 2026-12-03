@@ -16,7 +16,7 @@
  */
 
 import { QueryClient } from '@tanstack/react-query';
-import { IslandCallError, type IslandContext } from 'wicket-islands';
+import { IslandCallError, type IslandContext } from '@apache-wicket/islands';
 
 type Subscription = IslandContext<unknown>['onInvalidate'];
 

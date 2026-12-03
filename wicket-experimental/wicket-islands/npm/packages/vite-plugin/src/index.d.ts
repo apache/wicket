@@ -28,7 +28,7 @@ export interface WicketIsland {
 	module: string;
 
 	/**
-	 * The framework adapter of the module, e.g. `wicket-islands-svelte`; the plugin's
+	 * The framework adapter of the module, e.g. `@apache-wicket/islands-svelte`; the plugin's
 	 * {@link WicketIslandsOptions.adapter} when absent.
 	 */
 	adapter?: string;
@@ -45,7 +45,7 @@ export interface WicketIslandsOptions {
 
 	/**
 	 * The framework adapter whose `defineIsland` turns a module's default export into an island,
-	 * e.g. `wicket-islands-react`, for the islands that name none of their own. Exporting the
+	 * e.g. `@apache-wicket/islands-react`, for the islands that name none of their own. Exporting the
 	 * plain component keeps the module eligible for the framework's hot reload.
 	 */
 	adapter?: string;
@@ -59,6 +59,6 @@ export interface WicketIslandsOptions {
 /**
  * Builds the islands of a Wicket application and serves them to it in development. A framework
  * adapter provides the `adapter` and `devPreamble` options as a preset, e.g. `reactIslands` of
- * wicket-islands-react/vite.
+ * @apache-wicket/islands-react/vite.
  */
 export default function wicketIslands(options: WicketIslandsOptions): Plugin;
