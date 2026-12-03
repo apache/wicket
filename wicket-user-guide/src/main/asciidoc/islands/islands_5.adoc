@@ -66,6 +66,16 @@ In the Treasure Hunt example, the high-score list queries `scores`, and the page
 saves a score calls _IslandTargets.invalidate(target, "scores")_, so the list reloads after every
 saved score.
 
+A component that loads its data itself, rather than with _useIslandQuery_, such as a table with
+its own paging, sorting and `reload()`, hears of the invalidations with _useIslandInvalidation_.
+It calls the listener with the names among the given ones that the server marked as stale, and
+stops when the component unmounts:
+
+[source,javascript]
+----
+useIslandInvalidation(['rows'], () => table.reload());
+----
+
 The query client retries a query up to twice after a `network` failure, and never after the
 others, which a retry would not change. It does not refetch page-bound queries when the window regains
 the focus. Options passed to _useIslandQuery_ override these defaults per query.

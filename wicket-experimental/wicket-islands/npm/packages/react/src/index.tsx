@@ -17,7 +17,8 @@
 
 import { QueryClientProvider, useMutation, useQuery, type QueryClient, type UseMutationOptions,
 	type UseMutationResult, type UseQueryOptions, type UseQueryResult } from '@tanstack/react-query';
-import { createContext, useContext, useSyncExternalStore, type ComponentType } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore,
+	type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormBinding, FormState, IslandCallError, IslandContext,
 	IslandModule } from '@apache-wicket/islands';
@@ -164,6 +165,36 @@ export function useIslandQuery<R>(name: string, payload?: unknown,
 		queryKey: context.queryKey(name, payload),
 		queryFn: () => context.call<R>(name, payload)
 	});
+}
+
+/**
+ * Calls the listener whenever the server marks one of the given names as stale
+ * (`invalidate(name)`), with the names among them that it marked, until the component unmounts.
+ * For data the component loads itself rather than with {@link useIslandQuery}, such as a table
+ * with its own paging and sorting.
+ *
+ * ```tsx
+ * useIslandInvalidation(['rows'], () => table.reload());
+ * ```
+ */
+export function useIslandInvalidation(names: readonly string[],
+	listener: (names: readonly string[]) => void): void {
+	const binding = useContext(BindingContext);
+	if (!binding) {
+		throw new Error(
+			'useIslandInvalidation() can only be used inside a component passed to defineIsland().');
+	}
+	const latest = useRef({ names, listener });
+	useEffect(() => {
+		latest.current = { names, listener };
+	});
+	const { onInvalidate } = binding.context;
+	useEffect(() => onInvalidate(invalidated => {
+		const matching = invalidated.filter(name => latest.current.names.includes(name));
+		if (matching.length > 0) {
+			latest.current.listener(matching);
+		}
+	}), [onInvalidate]);
 }
 
 /**

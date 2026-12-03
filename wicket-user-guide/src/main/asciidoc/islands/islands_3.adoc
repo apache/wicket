@@ -139,6 +139,8 @@ adapter appear in the following sections:
 |_useIslandQuery(name, payload, options)_ |Data fetched with a call and cached in the page's
 TanStack Query client.
 |_useIslandMutation(name, options)_ |A call that changes data, as a TanStack Query mutation.
+|_useIslandInvalidation(names, listener)_ |A listener for the names among `names` that the server
+marks as stale.
 |_useFormValue()_ |The value of a form island, and the function to change it.
 |_useFormState()_ |Whether a form island is required and enabled, its label and its feedback
 messages.
