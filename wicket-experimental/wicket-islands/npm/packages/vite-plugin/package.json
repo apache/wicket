@@ -30,7 +30,7 @@
   ],
   "scripts": {
     "build": "node ../../scripts/copy.mjs dist src/index.js src/index.d.ts",
-    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "peerDependencies": {
     "vite": ">=6.0.0"
