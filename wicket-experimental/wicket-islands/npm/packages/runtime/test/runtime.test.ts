@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cspNonce, IslandCallError, IslandRuntime, PROTOCOL, registerIsland, type IslandContext,
 	type IslandModule } from '../src/index';
 import { component, data, failRequest, formHost, host, redirect, redirects, requests, respond, setUpWicket,
-	stop } from './wicket-fixture';
+	stop, wicket } from './wicket-fixture';
 
 interface Props {
 	label: string;
@@ -264,6 +264,15 @@ describe('IslandRuntime', () => {
 		expect(recorder.unmounts).toBe(1);
 	});
 
+	it('unmounts an island a pushed response removed', () => {
+		runtime.register('board', recorder.module());
+
+		wicket().Ajax.process('<?xml version="1.0" encoding="UTF-8"?><ajax-response>' +
+			component('panel', '<div id="panel"></div>') + '</ajax-response>');
+
+		expect(recorder.unmounts).toBe(1);
+	});
+
 	it('aborts the signal of a removed island before its call settles', async () => {
 		runtime.register('board', recorder.module());
 		const { context } = recorder.mounts[0];
@@ -431,6 +440,13 @@ describe('IslandRuntime', () => {
 			expect(recorder.context.queryKey('scores', { size: 'SMALL' })).toEqual(
 				['scores', 'endpoint:./wicket-islands-call/scores', { size: 'SMALL' }]);
 			expect(recorder.context.queryKey('members')).toEqual(['members', 'handle:h-1']);
+		});
+
+		it('sends a call named after a member of Object.prototype as a page-bound call', () => {
+			ignore(recorder.context.call('toString'));
+
+			expect(requests).toHaveLength(1);
+			expect(recorder.context.queryKey('toString')).toEqual(['toString', 'island:k1']);
 		});
 
 		it('aborts a pending page-less call when the island is unmounted', async () => {
