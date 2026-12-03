@@ -59,12 +59,12 @@ describe('wicketIslands', () => {
 	});
 
 	it('wraps the default export with the adapter\'s defineIsland', () => {
-		const { instance } = plugin('build', undefined, 'wicket-islands-react');
+		const { instance } = plugin('build', undefined, '@apache-wicket/islands-react');
 
 		expect(hook(instance, 'load')('\0wicket-island:treasure-board')).toBe([
 			'import island from "/app/src/islands/TreasureBoard.tsx";',
-			'import { registerIsland } from \'wicket-islands\';',
-			'import { defineIsland } from "wicket-islands-react";',
+			'import { registerIsland } from \'@apache-wicket/islands\';',
+			'import { defineIsland } from "@apache-wicket/islands-react";',
 			'registerIsland("treasure-board", defineIsland(island));'
 		].join('\n'));
 	});
@@ -73,20 +73,20 @@ describe('wicketIslands', () => {
 		const instance = wicketIslands({
 			islands: {
 				board: 'src/Board.tsx',
-				hint: { module: 'src/Hint.svelte', adapter: 'wicket-islands-svelte' }
+				hint: { module: 'src/Hint.svelte', adapter: '@apache-wicket/islands-svelte' }
 			},
-			adapter: 'wicket-islands-react'
+			adapter: '@apache-wicket/islands-react'
 		});
 		const config = hook(instance, 'config')({}, { command: 'build' });
 		hook(instance, 'configResolved')({ root: '/app' });
 
 		expect(config).toHaveProperty('optimizeDeps.entries', ['src/Board.tsx', 'src/Hint.svelte']);
 		expect(hook(instance, 'load')('\0wicket-island:board')).toContain(
-			'import { defineIsland } from "wicket-islands-react";');
+			'import { defineIsland } from "@apache-wicket/islands-react";');
 		expect(hook(instance, 'load')('\0wicket-island:hint')).toBe([
 			'import island from "/app/src/Hint.svelte";',
-			'import { registerIsland } from \'wicket-islands\';',
-			'import { defineIsland } from "wicket-islands-svelte";',
+			'import { registerIsland } from \'@apache-wicket/islands\';',
+			'import { defineIsland } from "@apache-wicket/islands-svelte";',
 			'registerIsland("hint", defineIsland(island));'
 		].join('\n'));
 	});
@@ -98,7 +98,7 @@ describe('wicketIslands', () => {
 		expect(id).toBe('\0wicket-island:treasure-board');
 		expect(hook(instance, 'load')(id)).toBe([
 			'import island from "/app/src/islands/TreasureBoard.tsx";',
-			'import { registerIsland } from \'wicket-islands\';',
+			'import { registerIsland } from \'@apache-wicket/islands\';',
 			'registerIsland("treasure-board", island);'
 		].join('\n'));
 	});

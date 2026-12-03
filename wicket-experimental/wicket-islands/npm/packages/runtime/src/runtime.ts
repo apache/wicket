@@ -16,12 +16,12 @@
  */
 
 import { IslandCallError, type IslandCallErrorKind, type IslandContext, type IslandInstance,
-	type IslandModule } from './types';
-import { HostFormBinding, type FormState } from './form';
-import { PROTOCOL } from './protocol';
-import { ClientStores } from './store';
+	type IslandModule } from './types.ts';
+import { HostFormBinding, type FormState } from './form.ts';
+import { PROTOCOL } from './protocol.ts';
+import { ClientStores } from './store.ts';
 import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_DOM_NODE_ADDED, wicket,
-	type WicketAjaxAttributes, type WicketApi } from './wicket';
+	type WicketAjaxAttributes, type WicketApi } from './wicket.ts';
 
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';

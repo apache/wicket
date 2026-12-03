@@ -34,6 +34,6 @@ window.__vite_plugin_react_preamble_installed__ = true;
  * ```
  */
 export const reactIslands = {
-	adapter: 'wicket-islands-react',
+	adapter: '@apache-wicket/islands-react',
 	devPreamble: reactRefreshPreamble
 };

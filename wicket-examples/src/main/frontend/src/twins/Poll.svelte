@@ -19,7 +19,7 @@
   The poll in Svelte. Poll.tsx is the same component in React; both render the same markup.
 -->
 <script lang="ts">
-	import { getIsland, islandStore } from 'wicket-islands-svelte';
+	import { getIsland, islandStore } from '@apache-wicket/islands-svelte';
 	import { describe, HIGHLIGHT_STORE, leaderOf, MAX_LABEL_LENGTH, percent,
 		type PollProps } from './shared';
 	import './Poll.css';

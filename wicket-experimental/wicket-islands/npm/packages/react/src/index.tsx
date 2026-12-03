@@ -20,11 +20,11 @@ import { QueryClientProvider, useMutation, useQuery, type QueryClient, type UseM
 import { createContext, useContext, useSyncExternalStore, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { FormBinding, FormState, IslandCallError, IslandContext,
-	IslandModule } from 'wicket-islands';
-import { queryClientOf } from './query';
+	IslandModule } from '@apache-wicket/islands';
+import { queryClientOf } from './query.ts';
 
-export { IslandCallError, cspNonce } from 'wicket-islands';
-export type { FormState, IslandCallErrorKind } from 'wicket-islands';
+export { IslandCallError, cspNonce } from '@apache-wicket/islands';
+export type { FormState, IslandCallErrorKind } from '@apache-wicket/islands';
 
 interface PropsStore<P> {
 	get(): P;

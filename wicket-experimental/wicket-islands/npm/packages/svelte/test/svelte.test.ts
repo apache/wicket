@@ -18,9 +18,9 @@
 import { act, createElement } from 'react';
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { IslandRuntime } from 'wicket-islands';
-import { defineIsland as defineReactIsland, useStore } from 'wicket-islands-react';
-import { defineIsland } from 'wicket-islands-svelte';
+import { IslandRuntime } from '@apache-wicket/islands';
+import { defineIsland as defineReactIsland, useStore } from '@apache-wicket/islands-react';
+import { defineIsland } from '@apache-wicket/islands-svelte';
 import { component, data, formHost, host, requests, respond,
 	setUpWicket } from '../../runtime/test/wicket-fixture';
 import Counter from './Counter.svelte';

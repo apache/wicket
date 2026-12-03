@@ -17,7 +17,7 @@
 
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IslandRuntime, type IslandContext, type IslandInstance } from 'wicket-islands';
+import { IslandRuntime, type IslandContext, type IslandInstance } from '@apache-wicket/islands';
 import { defineIsland, useFormState, useFormValue, useIsland, useIslandQuery,
 	useStore } from '../src/index';
 

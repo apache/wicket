@@ -1,20 +1,48 @@
 {
-  "name": "wicket-islands-react",
-  "version": "0.0.0",
+  "name": "@apache-wicket/islands-react",
+  "version": "12.0.0-SNAPSHOT",
   "description": "React adapter for Wicket Islands",
+  "keywords": [
+    "apache-wicket",
+    "wicket",
+    "islands",
+    "react"
+  ],
+  "homepage": "https://wicket.apache.org",
+  "bugs": "https://github.com/apache/wicket/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apache/wicket.git",
+    "directory": "wicket-experimental/wicket-islands/npm/packages/react"
+  },
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.tsx",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./vite": {
-      "types": "./src/vite.d.ts",
-      "default": "./src/vite.js"
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
     }
   },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/copy.mjs dist src/vite.js src/vite.d.ts",
+    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+  },
   "peerDependencies": {
+    "@apache-wicket/islands": "12.0.0-SNAPSHOT",
     "@tanstack/react-query": "^5.0.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "wicket-islands": "0.0.0"
+    "react-dom": "^19.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

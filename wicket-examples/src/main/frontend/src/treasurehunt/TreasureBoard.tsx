@@ -16,7 +16,7 @@
  */
 
 import { useState, type CSSProperties } from 'react';
-import { IslandCallError, useIsland, useStore } from 'wicket-islands-react';
+import { IslandCallError, useIsland, useStore } from '@apache-wicket/islands-react';
 import { HOVER_STORE, type Cell, type ProbeOutcome } from './shared';
 import './TreasureBoard.css';
 

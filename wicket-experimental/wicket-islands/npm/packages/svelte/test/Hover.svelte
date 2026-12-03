@@ -15,7 +15,7 @@
   limitations under the License.
 -->
 <script lang="ts">
-	import { islandStore } from 'wicket-islands-svelte';
+	import { islandStore } from '@apache-wicket/islands-svelte';
 
 	let { label }: { label: string } = $props();
 	const hover = islandStore<string>('hover');

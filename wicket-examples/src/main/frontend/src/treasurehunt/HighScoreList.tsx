@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { useIslandQuery } from 'wicket-islands-react';
+import { useIslandQuery } from '@apache-wicket/islands-react';
 import './HighScoreList.css';
 
 /**

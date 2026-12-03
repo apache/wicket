@@ -108,7 +108,7 @@ export default function wicketIslands(options) {
 			}
 			lines.push(
 				`import island from ${JSON.stringify(toPosixPath(path.resolve(root, island.module)))};`,
-				`import { registerIsland } from 'wicket-islands';`);
+				`import { registerIsland } from '@apache-wicket/islands';`);
 			if (island.adapter) {
 				lines.push(
 					`import { defineIsland } from ${JSON.stringify(island.adapter)};`,

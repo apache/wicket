@@ -18,10 +18,10 @@
 import { getContext, mount, unmount, type Component } from 'svelte';
 import { readable, type Readable, type Writable } from 'svelte/store';
 import type { FormBinding, FormState, IslandCallError, IslandContext,
-	IslandModule } from 'wicket-islands';
+	IslandModule } from '@apache-wicket/islands';
 
-export { IslandCallError, cspNonce } from 'wicket-islands';
-export type { FormState, IslandCallErrorKind } from 'wicket-islands';
+export { IslandCallError, cspNonce } from '@apache-wicket/islands';
+export type { FormState, IslandCallErrorKind } from '@apache-wicket/islands';
 
 const BINDING = Symbol('wicket-islands-svelte');
 
