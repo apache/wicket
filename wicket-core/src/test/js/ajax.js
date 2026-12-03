@@ -125,14 +125,16 @@ jQuery(document).ready(function() {
 				u: 'data/ajax/dataResponse.xml'
 			};
 
-			Wicket.Event.subscribe(Wicket.Event.Topic.AJAX_CALL_DATA, function (jqEvent, callAttrs, name, value) {
+			const subscriber = function (jqEvent, callAttrs, name, value) {
 				assert.ok(Wicket.dataTestEvaluated, 'Data is published after the evaluations');
 				assert.equal(callAttrs.u, attrs.u, 'Data is published with the attributes of the call');
 				received.push([name, value]);
-			});
+			};
+			Wicket.Event.subscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
 
 			attrs.sh = [
 				function () {
+					Wicket.Event.unsubscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
 					assert.deepEqual(received, [['first', '{"value":"a]]>b"}'], ['second', 'two']],
 						'All data is published, in order, before the success handlers');
 					done();
