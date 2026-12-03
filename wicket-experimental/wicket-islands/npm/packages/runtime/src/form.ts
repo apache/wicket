@@ -26,7 +26,7 @@ export interface FormState {
 	readonly label: string | null;
 
 	/**
-	 * The feedback messages of the form island, e.g. validation errors.
+	 * The feedback messages of the form island of level error and up, e.g. validation errors.
 	 */
 	readonly errors: readonly string[];
 }

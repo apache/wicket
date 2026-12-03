@@ -116,7 +116,7 @@ _getIsland_, they return Svelte stores, read with the `$` prefix:
 |_islandQuery(name, payload)_ |Data fetched with a call, fetched again when the server
 invalidates the name.
 |_formValue()_ |The value of a form island, as a writable store.
-|_formState()_ |Required, enabled, label and feedback messages of a form island.
+|_formState()_ |Required, enabled, label and error messages of a form island.
 |===
 
 Client stores are the runtime's, not React's or Svelte's, so a Svelte island and a React island
