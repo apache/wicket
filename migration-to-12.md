@@ -16,15 +16,9 @@
 -->
 # Migration to Wicket 12
 
-This guide lists the changes in Wicket 12.0.0 that break code written for Wicket 11, or change what a running application does, and what you have to do about them. Wicket 12 is in development, and the guide grows with every change that lands on master.
+This guide lists the changes in Wicket 12.0.0 that break code written for Wicket 11, or deliberately change its intended behaviour, and what you have to do about them. Wicket 12 is in development, and the guide grows with every change that lands on master.
 
 To come from Wicket 10, migrate to Wicket 11 first, with the [migration guide to Wicket 11](https://github.com/apache/wicket/blob/wicket-11.x/migration-to-11.md).
-
-## `PageParameters` in hash-based collections
-
-`PageParameters.hashCode()` now agrees with `equals()`, which ignores the order of the named parameters ([#1866](https://github.com/apache/wicket/issues/1866)). The fix is backported to Wicket 11.1.0 and 10.13.0, so an application already on one of those sees no change. Before, two `PageParameters` that differed only in that order were equal but had different hashes, so a `HashMap` or `HashSet` kept them as two keys.
-
-This shows in rendered pages. When a page renders a CSS or JavaScript reference header item twice for the same resource, with the same page parameters added in a different order, it now gets one `<link>` or `<script>` tag, with the URL of the first item. Before, it got two. An application that keeps `PageParameters` in a hash-based collection of its own now finds reordered parameters under the same entry.
 
 ## Pages render `lang` and `dir` on `<html>`
 
@@ -52,6 +46,8 @@ protected void onHtmlTag(ComponentTag tag)
 ```
 
 The same method adds other attributes that belong to the whole document, such as a theme class. To render neither `lang` nor `dir`, override it without calling `super`. The `<html>` tag is not rendered again on an Ajax request, so an attribute that has to change during one, such as a theme switched by an `AjaxLink`, has to be changed in the browser with JavaScript as well.
+
+The pages Wicket ships with English text, `PageExpiredErrorPage`, `AccessDeniedPage`, `InternalErrorPage`, `ExceptionErrorPage` and `BrowserInfoPage`, have `lang="en"` in their markup, so they render `lang="en"` and no `dir` in every locale ([#1924](https://github.com/apache/wicket/issues/1924)). Their doctype is now `<!DOCTYPE html>` instead of HTML 4.01 Transitional. A subclass that renders the markup of one of these pages gets the same; a subclass with markup of its own is not affected. To show them in the language of the user, replace them with pages of your own: `PageExpiredErrorPage`, `AccessDeniedPage` and `InternalErrorPage` in `ApplicationSettings`, `BrowserInfoPage` by overriding `WebSession#newBrowserInfoPage()`.
 
 ## Development mode markup ids separate the component id from the sequence
 
@@ -102,3 +98,20 @@ These change what users see, and can be switched off:
 - Escape closes the dialog, through `close(AjaxRequestTarget)`. Before, it did only after `closeOnEscape()`, which is now the default and can stay. A dialog that has to stay open until the user makes a choice calls `closeOnEscape(false)`. So does a dialog whose Cancel button does more than `close()`, unless you move that work into an override of `close(AjaxRequestTarget)`.
 - Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
 - An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
+
+## Dependencies
+
+Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.
+
+| Module | No longer brings in |
+|---|---|
+| `wicket-tester`, `wicket-extensions-tester`, `wicket-native-websocket-tester` | AssertJ (`org.assertj:assertj-core`), the JUnit Jupiter engine (`org.junit.jupiter:junit-jupiter-engine`) and JUnit Jupiter params (`org.junit.jupiter:junit-jupiter-params`). They bring in only `org.junit.jupiter:junit-jupiter-api`. |
+| `wicket-ioc`, and through it `wicket-spring` and `wicket-guice` | ASM (`org.ow2.asm:asm`) |
+
+Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:junit-jupiter-engine` or `org.junit.jupiter:junit-jupiter`. Without one, Maven Surefire finds no tests to run and the build still passes. Projects created from the quickstart archetype declare the engine.
+
+## `IPageAndComponentProvider#hasComponent()`
+
+`IPageAndComponentProvider` has a new method without a default implementation, `hasComponent()` ([#1653](https://github.com/apache/wicket/issues/1653)). Wicket's `PageAndComponentProvider` implements it, so a provider that extends that class needs no change. A class of your own that implements the interface directly no longer compiles until it implements the method.
+
+Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.

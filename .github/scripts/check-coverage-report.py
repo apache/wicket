@@ -35,11 +35,11 @@ REPORT = 'wicket-coverage/target/site/jacoco-aggregate/jacoco.xml'
 # Every module listed at compile scope in wicket-coverage/pom.xml.
 EXPECTED_MODULES = {
     'wicket-auth-roles', 'wicket-bean-validation', 'wicket-cdi', 'wicket-core',
-    'wicket-devutils', 'wicket-extensions', 'wicket-extensions-tester',
+    'wicket-dbsc', 'wicket-devutils', 'wicket-extensions', 'wicket-extensions-tester',
     'wicket-guice', 'wicket-ioc', 'wicket-jmx', 'wicket-native-websocket-core',
     'wicket-native-websocket-javax', 'wicket-native-websocket-tester',
-    'wicket-request', 'wicket-spring', 'wicket-tester', 'wicket-util',
-    'wicket-velocity',
+    'wicket-request', 'wicket-resumable-upload', 'wicket-spring', 'wicket-tester',
+    'wicket-util', 'wicket-velocity',
 }
 
 # Modules whose tests live elsewhere. Zero here means cross-module attribution
