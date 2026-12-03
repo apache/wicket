@@ -15,7 +15,7 @@
    limitations under the License.
 ////
 
-The module `wicket-examples` contains two complete applications with islands, in the package
+The module `wicket-examples` contains three complete applications with islands, in the package
 _org.apache.wicket.examples.islands_, with their React and Svelte components in
 `src/main/frontend`:
 
@@ -35,9 +35,19 @@ _org.apache.wicket.examples.islands_, with their React and Svelte components in
   updates the other causes, and a client store highlights an option in both.
 
 The examples' JavaScript is built under the Maven profile `js-test`; without it, the pages show
-a notice that the JavaScript is missing. For development, run `npm run dev` in
-`src/main/frontend` and start the examples in development mode with
-`-Dwicket.islands.devServer=http://localhost:5173`.
+a notice that the JavaScript is missing. The examples use the Wicket Islands packages from the
+working tree, which are built under the same profile, so build the project with it first and
+then start the examples:
+
+[source,bash]
+----
+mvn install -DskipTests -Pfast,js-test
+cd wicket-examples
+mvn -Pjs-test jetty:run
+----
+
+For development, run `npm run dev` in `src/main/frontend` and start the examples in development
+mode with `-Dwicket.islands.devServer=http://localhost:5173`.
 
 === Current limitations
 
