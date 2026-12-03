@@ -55,6 +55,16 @@ class IslandSettingsTest extends IslandTestCase
 	}
 
 	@Test
+	void addsTheMissingSlashToTheBasePath()
+	{
+		IslandSettings.get().setBasePath("org/apache/wicket/islands/testbuild");
+
+		tester.startPage(IslandTestPage.class);
+
+		tester.assertContains("/wicket-islands/assets/test-island-abc123\\.js");
+	}
+
+	@Test
 	void keyComesFromTheSecureRandomSupplier()
 	{
 		tester.getApplication().getSecuritySettings().setRandomSupplier(new ISecureRandomSupplier()

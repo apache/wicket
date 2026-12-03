@@ -240,12 +240,12 @@ public class IslandSettings
 
 	/**
 	 * @param basePath
-	 *            the classpath location of the Vite build, ending in a slash
+	 *            the classpath location of the Vite build; a missing trailing slash is added
 	 * @return {@code this}
 	 */
 	public IslandSettings setBasePath(String basePath)
 	{
-		this.basePath = Args.notEmpty(basePath, "basePath");
+		this.basePath = directory(Args.notEmpty(basePath, "basePath"));
 		manifestModuleLoader = null;
 		return this;
 	}
@@ -370,8 +370,8 @@ public class IslandSettings
 	 *            the name of the library, used in the URLs of its files: letters, digits, '-' and
 	 *            '_'
 	 * @param basePath
-	 *            the classpath location of the build's output directory, ending in a slash, with
-	 *            the manifest in {@value #DEFAULT_MANIFEST_FILE}
+	 *            the classpath location of the build's output directory, with the manifest in
+	 *            {@value #DEFAULT_MANIFEST_FILE}; a missing trailing slash is added
 	 * @return {@code this}
 	 * @throws IllegalArgumentException
 	 *             if the name is invalid, or another library has it
@@ -390,7 +390,8 @@ public class IslandSettings
 	 *            the name of the library, used in the URLs of its files: letters, digits, '-' and
 	 *            '_'
 	 * @param basePath
-	 *            the classpath location of the build's output directory, ending in a slash
+	 *            the classpath location of the build's output directory; a missing trailing slash
+	 *            is added
 	 * @param manifestFile
 	 *            the location of the manifest, relative to the base path
 	 * @return {@code this}
@@ -400,7 +401,7 @@ public class IslandSettings
 		String manifestFile)
 	{
 		Args.notEmpty(name, "name");
-		Args.notEmpty(basePath, "basePath");
+		String directory = directory(Args.notEmpty(basePath, "basePath"));
 		Args.notEmpty(manifestFile, "manifestFile");
 		if (!LIBRARY_NAME.matcher(name).matches())
 		{
@@ -413,7 +414,7 @@ public class IslandSettings
 				"The island library '" + name + "' is added already");
 		}
 
-		Set<String> types = readLibraryTypes(name, basePath + manifestFile);
+		Set<String> types = readLibraryTypes(name, directory + manifestFile);
 		for (String type : types)
 		{
 			String other = libraryTypes.get(type);
@@ -434,10 +435,15 @@ public class IslandSettings
 				return new IslandAssetResource(() -> libraries.get(name));
 			}
 		};
-		libraries.put(name, new ViteManifestModuleLoader(basePath, manifestFile, files));
+		libraries.put(name, new ViteManifestModuleLoader(directory, manifestFile, files));
 		types.forEach(type -> libraryTypes.put(type, name));
 		application.mountResource(LIBRARY_MOUNT_PATH + "/" + name, files);
 		return this;
+	}
+
+	private static String directory(String path)
+	{
+		return path.endsWith("/") ? path : path + "/";
 	}
 
 	private Set<String> readLibraryTypes(String name, String manifest)
