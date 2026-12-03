@@ -1197,6 +1197,12 @@ public class BaseWicketTester
 		executeBehavior(behaviors.get(0));
 	}
 	
+	/**
+	 * Builds and processes a request suitable for executing an <code>AbstractAjaxBehavior</code>.
+	 *
+	 * @param behavior
+	 *            an <code>AbstractAjaxBehavior</code> to execute
+	 */
 	public void executeBehavior(final AbstractAjaxBehavior behavior)
 	{
 		Args.notNull(behavior, "behavior");
