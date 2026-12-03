@@ -148,7 +148,6 @@
 		-->
 		<jacoco.argLine />
 		<javadoc.additionalJOption />
-		<javadoc.jdk.apidocs.link>https://docs.oracle.com/en/java/javase/${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
 
 		<maven.compiler.showDeprecation>true</maven.compiler.showDeprecation>
 		<maven.compiler.showWarnings>true</maven.compiler.showWarnings>
@@ -1222,9 +1221,8 @@
 						<minmemory>128m</minmemory>
 						<maxmemory>256m</maxmemory>
 						<quiet>true</quiet>
-						<links>
-							<link>${javadoc.jdk.apidocs.link}</link>
-						</links>
+						<!-- javadoc links to the API of the release from its own element lists, without fetching them -->
+						<detectJavaApiLink>false</detectJavaApiLink>
 						<linksource>true</linksource>
 						<failOnError>true</failOnError>
 						<doclint>all,-html,-missing</doclint>
@@ -1682,15 +1680,6 @@
 			</activation>
 			<properties>
 				<javadoc.additionalJOption>--no-module-directories</javadoc.additionalJOption>
-			</properties>
-		</profile>
-		<profile>
-			<id>on-jdk-early-access</id>
-			<activation>
-				<jdk>[28,)</jdk>
-			</activation>
-			<properties>
-				<javadoc.jdk.apidocs.link>https://download.java.net/java/early_access/jdk${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
 			</properties>
 		</profile>
 	</profiles>
