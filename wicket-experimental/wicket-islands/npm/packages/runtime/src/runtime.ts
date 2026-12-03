@@ -20,8 +20,8 @@ import { IslandCallError, type IslandCallErrorKind, type IslandContext, type Isl
 import { HostFormBinding, type FormState } from './form.ts';
 import { PROTOCOL } from './protocol.ts';
 import { ClientStores } from './store.ts';
-import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_DOM_NODE_ADDED, wicket,
-	type WicketAjaxAttributes, type WicketApi } from './wicket.ts';
+import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_AJAX_CALL_SUCCESS,
+	TOPIC_DOM_NODE_ADDED, wicket, type WicketAjaxAttributes, type WicketApi } from './wicket.ts';
 
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';
@@ -130,6 +130,7 @@ export class IslandRuntime {
 				}
 			});
 		api.Event.subscribe(TOPIC_AJAX_CALL_DONE, () => this.sweep());
+		api.Event.subscribe(TOPIC_AJAX_CALL_SUCCESS, () => this.sweep());
 	}
 
 	private scan(element: Element): void {
@@ -259,11 +260,16 @@ export class IslandRuntime {
 	 * endpoint, for a page-less call.
 	 */
 	private queryScope(island: MountedIsland, name: string): string {
-		const pageless = island.state.pageless?.[name];
+		const pageless = this.pageless(island, name);
 		if (!pageless) {
 			return `island:${island.key}`;
 		}
 		return pageless.handle ? `handle:${pageless.handle}` : `endpoint:${pageless.url}`;
+	}
+
+	private pageless(island: MountedIsland, name: string): PagelessCall | undefined {
+		const pageless = island.state.pageless;
+		return pageless && Object.hasOwn(pageless, name) ? pageless[name] : undefined;
 	}
 
 	private call(island: MountedIsland, name: string, payload: unknown): Promise<unknown> {
@@ -271,7 +277,7 @@ export class IslandRuntime {
 			return Promise.reject(unmounted());
 		}
 
-		const pageless = island.state.pageless?.[name];
+		const pageless = this.pageless(island, name);
 		if (pageless) {
 			return this.callPageless(pageless, payload, island.abort.signal);
 		}
