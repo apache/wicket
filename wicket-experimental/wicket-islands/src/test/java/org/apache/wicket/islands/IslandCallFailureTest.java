@@ -56,6 +56,18 @@ class IslandCallFailureTest extends IslandTestCase
 	}
 
 	@Test
+	void unknownBehaviorOnARecreatedPageRendersThePage()
+	{
+		IslandTestPage page = tester.startPage(IslandTestPage.class);
+		String callbackUrl = callbackUrl(page).toString();
+		tester.getSession().getPageManager().clear();
+
+		tester.executeAjaxUrl(Url.parse(callbackUrl.replaceFirst("\\.\\d+-", ".99-")));
+
+		tester.assertRenderedPage(IslandTestPage.class);
+	}
+
+	@Test
 	void callOnAnExpiredPageIsExpired()
 	{
 		IslandTestPage page = tester.startPage(new NonBookmarkableIslandPage("x"));
