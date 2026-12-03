@@ -16,6 +16,21 @@
  */
 package org.apache.wicket.util.tester;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.apache.wicket.Component;
+import org.apache.wicket.ajax.AjaxEventBehavior;
+import org.apache.wicket.ajax.AjaxRequestTarget;
+import org.apache.wicket.markup.html.basic.Label;
+import org.apache.wicket.mock.MockApplication;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
 import org.apache.wicket.Component;
 import org.apache.wicket.mock.MockApplication;
 import org.assertj.core.api.SoftAssertions;
@@ -202,4 +217,54 @@ class BaseWicketTesterTest {
 		});
 	}
 
+	@Test
+	void executeBehaviorByType_runsTheMatchingBehavior() {
+		// Arrange
+		AtomicInteger clicks = new AtomicInteger();
+		Label label = new Label("label", "text");
+		label.add(new AjaxEventBehavior("click") {
+			@Override
+			protected void onEvent(AjaxRequestTarget target) {
+				clicks.incrementAndGet();
+			}
+		});
+		tester.startComponentInPage(label);
+
+		// Act
+		tester.executeBehavior(label, AjaxEventBehavior.class);
+
+		// Assert
+		assertEquals(1, clicks.get());
+	}
+
+	@Test
+	void executeBehaviorByType_failsWhenNoBehaviorMatches() {
+		// Arrange
+		Label label = new Label("label", "text");
+		tester.startComponentInPage(label);
+
+		// Act
+		AssertionError error = assertThrows(AssertionError.class,
+			() -> tester.executeBehavior(label, AjaxEventBehavior.class));
+
+		// Assert
+		assertTrue(error.getMessage().contains(AjaxEventBehavior.class.getName()),
+			error.getMessage());
+	}
+
+	@Test
+	void executeBehaviorByType_failsWhenMoreThanOneBehaviorMatches() {
+		// Arrange
+		Label label = new Label("label", "text");
+		label.add(AjaxEventBehavior.onEvent("click", target -> {}));
+		label.add(AjaxEventBehavior.onEvent("change", target -> {}));
+		tester.startComponentInPage(label);
+
+		// Act
+		AssertionError error = assertThrows(AssertionError.class,
+			() -> tester.executeBehavior(label, AjaxEventBehavior.class));
+
+		// Assert
+		assertTrue(error.getMessage().contains("2 behaviors"), error.getMessage());
+	}
 }
