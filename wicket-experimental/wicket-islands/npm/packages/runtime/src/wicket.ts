@@ -45,6 +45,8 @@ export const TOPIC_AJAX_CALL_DATA = '/ajax/call/data';
 
 export const TOPIC_AJAX_CALL_DONE = '/ajax/call/done';
 
+export const TOPIC_AJAX_CALL_SUCCESS = '/ajax/call/success';
+
 export function wicket(): WicketApi {
 	const api = (globalThis as { Wicket?: WicketApi }).Wicket;
 	if (!api?.Event || !api.Ajax) {
