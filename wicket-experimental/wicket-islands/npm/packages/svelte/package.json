@@ -35,7 +35,7 @@
   ],
   "scripts": {
     "build": "svelte-package --input src --output dist --tsconfig tsconfig.build.json",
-    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "peerDependencies": {
     "@apache-wicket/islands": "11.1.0-SNAPSHOT",

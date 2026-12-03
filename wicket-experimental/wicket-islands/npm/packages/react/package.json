@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node ../../scripts/copy.mjs dist src/vite.js src/vite.d.ts",
-    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "peerDependencies": {
     "@apache-wicket/islands": "11.1.0-SNAPSHOT",
