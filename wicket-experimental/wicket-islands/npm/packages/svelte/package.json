@@ -1,6 +1,6 @@
 {
   "name": "@apache-wicket/islands-svelte",
-  "version": "12.0.0-SNAPSHOT",
+  "version": "11.1.0-SNAPSHOT",
   "description": "Svelte adapter for Wicket Islands",
   "keywords": [
     "apache-wicket",
@@ -38,7 +38,7 @@
     "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "peerDependencies": {
-    "@apache-wicket/islands": "12.0.0-SNAPSHOT",
+    "@apache-wicket/islands": "11.1.0-SNAPSHOT",
     "svelte": "^5.0.0"
   },
   "publishConfig": {

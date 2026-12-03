@@ -1,6 +1,6 @@
 {
   "name": "@apache-wicket/islands-react",
-  "version": "12.0.0-SNAPSHOT",
+  "version": "11.1.0-SNAPSHOT",
   "description": "React adapter for Wicket Islands",
   "keywords": [
     "apache-wicket",
@@ -37,7 +37,7 @@
     "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "peerDependencies": {
-    "@apache-wicket/islands": "12.0.0-SNAPSHOT",
+    "@apache-wicket/islands": "11.1.0-SNAPSHOT",
     "@tanstack/react-query": "^5.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
