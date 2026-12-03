@@ -24,9 +24,11 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.io.StringReader;
 import java.io.StringWriter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
@@ -36,6 +38,8 @@ import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.w3c.dom.Element;
+import org.xml.sax.InputSource;
 
 /**
  * Tests for {@link ServletWebResponse}
@@ -82,6 +86,52 @@ class ServletWebResponseTest
 			writer.toString());
 		assertTrue(webResponse.isRedirect());
 
+	}
+
+	/**
+	 * A CDATA end delimiter in the url of a redirect in an Ajax request is split across two CDATA
+	 * sections, so the &lt;ajax-response&gt; keeps a single &lt;redirect&gt; holding the url.
+	 *
+	 * @throws Exception
+	 */
+	@Test
+	void sendRedirectAjaxWithCdataEndInUrl() throws Exception
+	{
+		final String url = "./relative/path?q=a]]></redirect><evaluate/><redirect><![CDATA[b";
+
+		ServletWebRequest webRequest = mock(ServletWebRequest.class);
+		when(webRequest.isAjax()).thenReturn(Boolean.TRUE);
+		Url baseUrl = Url.parse("./baseUrl");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("someHost");
+		baseUrl.setPort(80);
+		when(webRequest.getClientUrl()).thenReturn(baseUrl);
+
+		HttpServletRequest httpServletRequest = mock(HttpServletRequest.class);
+		when(webRequest.getContainerRequest()).thenReturn(httpServletRequest);
+		when(httpServletRequest.getCharacterEncoding()).thenReturn("UTF-8");
+
+		// the container does not rewrite the url, so the original url is used as it is
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		when(httpServletResponse.encodeRedirectURL(ArgumentMatchers.anyString()))
+			.thenAnswer(invocation -> invocation.getArgument(0));
+		StringWriter writer = new StringWriter();
+		when(httpServletResponse.getWriter()).thenReturn(new PrintWriter(writer));
+
+		ServletWebResponse webResponse = new ServletWebResponse(webRequest, httpServletResponse);
+		webResponse.sendRedirect(url);
+
+		verify(httpServletResponse).setHeader("Ajax-Location", url);
+		assertEquals("<ajax-response><redirect><![CDATA[./relative/path?q=a]]]]><![CDATA[></redirect>" +
+			"<evaluate/><redirect><![CDATA[b]]></redirect></ajax-response>", writer.toString());
+
+		Element root = DocumentBuilderFactory.newInstance()
+			.newDocumentBuilder()
+			.parse(new InputSource(new StringReader(writer.toString())))
+			.getDocumentElement();
+		assertEquals(1, root.getChildNodes().getLength());
+		assertEquals("redirect", root.getFirstChild().getNodeName());
+		assertEquals(url, root.getFirstChild().getTextContent());
 	}
 
 	/**
