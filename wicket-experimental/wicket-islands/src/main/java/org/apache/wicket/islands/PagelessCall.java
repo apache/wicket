@@ -111,6 +111,21 @@ public final class PagelessCall
 	}
 
 	/**
+	 * Creates the exception that refuses this call, which fails with the kind
+	 * <code>forbidden</code>. Throw it.
+	 *
+	 * @param messages
+	 *            the messages for the client; without any, the client gets the message of a call
+	 *            that authorization refused
+	 * @return the exception to throw
+	 * @see IslandCall#forbid(String...)
+	 */
+	public IslandCallRejectedException forbid(String... messages)
+	{
+		return IslandCallRejectedException.forbidden(messages);
+	}
+
+	/**
 	 * Marks client-side query keys as stale.
 	 *
 	 * @param keys

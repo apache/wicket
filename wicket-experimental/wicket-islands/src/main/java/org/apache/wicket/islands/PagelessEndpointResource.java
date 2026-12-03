@@ -128,7 +128,7 @@ final class PagelessEndpointResource extends AbstractResource
 			if (!registration.authorization().isAllowed(call))
 			{
 				return IslandAnswer.failure(serializer, null, "forbidden",
-					List.of("The call is not allowed."), invalidations);
+					List.of(IslandAnswer.FORBIDDEN_MESSAGE), invalidations);
 			}
 			Object request = null;
 			if (registration.requestType() != Void.class)
@@ -147,7 +147,8 @@ final class PagelessEndpointResource extends AbstractResource
 		}
 		catch (IslandCallRejectedException e)
 		{
-			return IslandAnswer.failure(serializer, null, "invalid", e.getMessages(), invalidations);
+			return IslandAnswer.failure(serializer, null, e.getKind(), e.getMessages(),
+				invalidations);
 		}
 		catch (IslandSerializationException e)
 		{
@@ -159,7 +160,7 @@ final class PagelessEndpointResource extends AbstractResource
 		catch (AuthorizationException e)
 		{
 			return IslandAnswer.failure(serializer, null, "forbidden",
-				List.of("The call is not allowed."), invalidations);
+				List.of(IslandAnswer.FORBIDDEN_MESSAGE), invalidations);
 		}
 		catch (ReplaceHandlerException e)
 		{

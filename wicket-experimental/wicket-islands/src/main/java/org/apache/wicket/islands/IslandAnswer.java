@@ -31,6 +31,8 @@ final class IslandAnswer
 
 	static final String EXPIRED_MESSAGE = "The page has expired or changed. Reload it to continue.";
 
+	static final String FORBIDDEN_MESSAGE = "The call is not allowed.";
+
 	private IslandAnswer()
 	{
 	}

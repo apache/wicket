@@ -21,9 +21,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Thrown to reject an island call. The client's call fails with the kind <code>invalid</code> and
- * the given messages; whatever the handler added to the Ajax request target before rejecting is
- * still sent.
+ * Thrown to reject an island call. The client's call fails with the kind <code>invalid</code>, or
+ * <code>forbidden</code> when the exception was created by {@link IslandCall#forbid(String...)},
+ * and the given messages; whatever the handler added to the Ajax request target before rejecting
+ * is still sent.
  *
  * @see IslandCall#reject(String...)
  * @since 11.1.0
@@ -31,6 +32,12 @@ import java.util.Objects;
 public class IslandCallRejectedException extends RuntimeException
 {
 	private static final long serialVersionUID = 1L;
+
+	static final String INVALID = "invalid";
+
+	static final String FORBIDDEN = "forbidden";
+
+	private final String kind;
 
 	private final List<String> messages;
 
@@ -41,13 +48,23 @@ public class IslandCallRejectedException extends RuntimeException
 	 */
 	public IslandCallRejectedException(String... messages)
 	{
-		this(Arrays.stream(messages).filter(Objects::nonNull).toList());
+		this(INVALID, withoutNull(messages));
 	}
 
-	private IslandCallRejectedException(List<String> messages)
+	private IslandCallRejectedException(String kind, List<String> messages)
 	{
 		super(String.join("; ", messages), null, false, false);
+		this.kind = kind;
 		this.messages = messages;
+	}
+
+	/**
+	 * @return the kind of error the client's call fails with: <code>invalid</code> or
+	 *         <code>forbidden</code>
+	 */
+	public String getKind()
+	{
+		return kind;
 	}
 
 	/**
@@ -56,5 +73,16 @@ public class IslandCallRejectedException extends RuntimeException
 	public List<String> getMessages()
 	{
 		return messages;
+	}
+
+	static IslandCallRejectedException forbidden(String... messages)
+	{
+		return new IslandCallRejectedException(FORBIDDEN,
+			messages.length == 0 ? List.of(IslandAnswer.FORBIDDEN_MESSAGE) : withoutNull(messages));
+	}
+
+	private static List<String> withoutNull(String... messages)
+	{
+		return Arrays.stream(messages).filter(Objects::nonNull).toList();
 	}
 }
