@@ -166,6 +166,22 @@ class XmlPartialPageUpdateTest extends WicketTestCase
 	}
 
 	@Test
+	void dataNameWithControlCharactersIsRejected()
+	{
+		XmlPartialPageUpdate update = new XmlPartialPageUpdate(new PageForPartialUpdate());
+
+		IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+			() -> update.addData("app\tupdate", "value"));
+		assertEquals("The name of a data entry contains the control character U+0009 at index 3. "
+			+ "Names are written into an XML attribute, where tabs and line breaks arrive as spaces.",
+			error.getMessage());
+		assertThrows(IllegalArgumentException.class, () -> update.addData("app\nupdate", "value"));
+		assertThrows(IllegalArgumentException.class, () -> update.addData("app\rupdate", "value"));
+		assertThrows(IllegalArgumentException.class, () -> update.addData("app\u0085", "value"));
+		assertTrue(update.isEmpty());
+	}
+
+	@Test
 	void dataWithSupplementaryCharactersAndLineBreaksIsAccepted()
 	{
 		XmlPartialPageUpdate update = new XmlPartialPageUpdate(new PageForPartialUpdate());
