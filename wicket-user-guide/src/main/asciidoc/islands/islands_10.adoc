@@ -132,7 +132,8 @@ using the same store name share its value. The Treasure Hunt's probe history is 
 that highlights the cell the React board points at in this way.
 
 _islandQuery_ is deliberately small. It calls the island when the store gets its first
-subscriber, and again whenever a response invalidates the name, keeping the previous data while
-the next call runs. Its state has `data`, `error` and `loading`. Unlike the React adapter's
+subscriber, again whenever a response invalidates the name, and again when Wicket re-renders the
+island with another handle for a page-less call, keeping the previous data while the next call
+runs. Its state has `data`, `error` and `loading`. Unlike the React adapter's
 TanStack Query, it shares no cache between islands, does not retry failed calls, and keeps the
 payload it was created with.

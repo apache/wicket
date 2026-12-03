@@ -17,7 +17,7 @@
 
 import { act, createElement } from 'react';
 import { flushSync } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IslandRuntime } from '@apache-wicket/islands';
 import { defineIsland as defineReactIsland, useStore } from '@apache-wicket/islands-react';
 import { defineIsland } from '@apache-wicket/islands-svelte';
@@ -57,6 +57,7 @@ describe('Svelte islands', () => {
 
 	afterEach(() => {
 		document.body.innerHTML = '';
+		vi.unstubAllGlobals();
 	});
 
 	it('mounts the component with the island props', () => {
@@ -154,6 +155,32 @@ describe('Svelte islands', () => {
 		expect([...document.querySelectorAll('#scores li')].map(li => li.textContent))
 			.toEqual(['a', 'b']);
 	});
+
+	it('fetches a page-less query again when the island is re-rendered with another handle',
+		async () => {
+			const handles: string[] = [];
+			vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+				const handle = (init.headers as Record<string, string>)['X-Wicket-Islands-Handle'];
+				handles.push(handle);
+				return Promise.resolve(new Response(
+					JSON.stringify({ ok: true, value: [handle], invalidate: [] })));
+			});
+			const scores = (handle: string) => host('scores1', 'scores', 'k1', { label: 'scores' },
+				'./call?scores1', { probe: { url: './probe', handle } });
+			document.body.innerHTML = `<div id="panel">${scores('h-1')}</div>` +
+				host('counter1', 'counter', 'k2', { label: 'one' });
+			runtime.register('scores', defineIsland(Scores));
+			runtime.register('counter', defineIsland(Counter));
+			await settle();
+			expect(text('#scores')?.trim()).toBe('h-1');
+
+			click('#call');
+			respond(requests[0], component('panel', `<div id="panel">${scores('h-2')}</div>`));
+			await settle();
+
+			expect(handles).toEqual(['h-1', 'h-2']);
+			expect(text('#scores')?.trim()).toBe('h-2');
+		});
 
 	it('reports a failed query with the kind of its error', async () => {
 		document.body.innerHTML = host('scores1', 'scores', 'k1', { label: 'scores' });

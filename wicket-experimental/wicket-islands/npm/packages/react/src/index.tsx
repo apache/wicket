@@ -27,18 +27,19 @@ export { IslandCallError, cspNonce } from '@apache-wicket/islands';
 export type { FormState, IslandCallErrorKind } from '@apache-wicket/islands';
 
 interface PropsStore<P> {
-	get(): P;
+	get(): { readonly props: P };
 	set(props: P): void;
 	subscribe(listener: () => void): () => void;
 }
 
 function createPropsStore<P>(initial: P): PropsStore<P> {
-	let current = initial;
+	let current = { props: initial };
 	const listeners = new Set<() => void>();
 	return {
 		get: () => current,
 		set(props) {
-			current = props;
+			// a new snapshot even for equal props: the handle behind the island's queries may differ
+			current = { props };
 			listeners.forEach(listener => listener());
 		},
 		subscribe(listener) {
@@ -68,7 +69,7 @@ const BindingContext = createContext<Binding | null>(null);
  */
 export function defineIsland<P extends object>(Component: ComponentType<P>): IslandModule<P> {
 	function IslandView({ binding }: { binding: Binding }) {
-		const props = useSyncExternalStore(binding.props.subscribe, binding.props.get) as P;
+		const props = useSyncExternalStore(binding.props.subscribe, binding.props.get).props as P;
 		return (
 			<QueryClientProvider client={binding.queryClient}>
 				<BindingContext.Provider value={binding}>
@@ -238,7 +239,7 @@ export function useIsland<P>(): UseIsland<P> {
 	if (!binding) {
 		throw new Error('useIsland() can only be used inside a component passed to defineIsland().');
 	}
-	const props = useSyncExternalStore(binding.props.subscribe, binding.props.get) as P;
+	const props = useSyncExternalStore(binding.props.subscribe, binding.props.get).props as P;
 	const { context } = binding;
 	return {
 		props,
