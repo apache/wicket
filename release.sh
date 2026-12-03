@@ -63,9 +63,20 @@ Actions about to be performed:
 
 read -p "Press enter to continue or CTRL-C to abort"
 
-# the npm packages are published last, so check first that they can be
+# the npm packages are published last, once nothing else can be undone, so check before the first
+# step that they can be: an npm account in @apache-wicket, and the tarballs the vote was on
 
-npm whoami > /dev/null || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npm_user=\$(npm whoami) || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npm org ls apache-wicket "\$npm_user" --json | grep -q "\"\$npm_user\"" || (echo "Unable to confirm that the npm account \$npm_user is a member of @apache-wicket" && exit 1)
+npmdir=\$(mktemp -d)
+svn export https://dist.apache.org/repos/dist/dev/wicket/$version/npm "\$npmdir/npm"
+pushd "\$npmdir/npm"
+sha512sum --check *.sha512
+for tarball in *.tgz ; do
+    gpg --verify "\$tarball.asc" "\$tarball"
+done
+popd
+rm -rf "\$npmdir"
 
 # push the release tag to ASF git repo
 
@@ -77,21 +88,6 @@ svn mv https://dist.apache.org/repos/dist/dev/wicket/$version https://dist.apach
 
 mvn org.sonatype.plugins:nexus-staging-maven-plugin:1.6.7:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
 
-# publish the npm packages of Wicket Islands, exactly the tarballs the vote was on
-
-npmdir=\$(mktemp -d)
-svn export https://dist.apache.org/repos/dist/release/wicket/$version/npm "\$npmdir/npm"
-pushd "\$npmdir/npm"
-sha512sum --check *.sha512
-for tarball in *.tgz ; do
-    gpg --verify "\$tarball.asc" "\$tarball"
-done
-for tarball in *.tgz ; do
-    npm publish "\$tarball" --access public $npm_tag
-done
-popd
-rm -rf "\$npmdir"
-
 # Renumber the next development iteration $next_version:
 
 git checkout $GIT_BRANCH
@@ -99,6 +95,16 @@ mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
 node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
 git add --all
+
+# publish the npm packages of Wicket Islands, exactly the tarballs the vote was on
+
+bash <(git show $branch:publish-npm-$version.sh) || echo "
+Publishing the npm packages failed. The rest of the release is done: fix the
+cause and publish them again with the command below, which skips the packages
+that were published already.
+
+  bash <(git show $branch:publish-npm-$version.sh)
+"
 
 echo "
 Check the new versions and commit and push them to origin:
@@ -116,6 +122,39 @@ EOF
 echo "$script" > promote-$version.sh
     chmod +x promote-$version.sh
     git add promote-$version.sh
+}
+
+function generate_npm_publish_script {
+    echo "Generating npm publish script 'publish-npm-$version.sh'"
+read -r -d '' script <<- EOF
+#!/bin/bash
+set -e
+
+# Publishes the npm packages of Wicket Islands $version from the release area. A version on npm
+# can never be replaced, so this skips the packages that have it already, and can be run again.
+
+npm whoami > /dev/null || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npmdir=\$(mktemp -d)
+trap 'rm -rf "\$npmdir"' EXIT
+svn export https://dist.apache.org/repos/dist/release/wicket/$version/npm "\$npmdir/npm"
+cd "\$npmdir/npm"
+sha512sum --check *.sha512
+for tarball in *.tgz ; do
+    gpg --verify "\$tarball.asc" "\$tarball"
+done
+for tarball in *.tgz ; do
+    name=\$(tar -xzOf "\$tarball" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).name")
+    if [ -n "\$(npm view "\$name@$version" version 2> /dev/null)" ] ; then
+        echo "\$name@$version is published already"
+    else
+        npm publish "\$tarball" --access public $npm_tag
+    fi
+done
+EOF
+
+echo "$script" > publish-npm-$version.sh
+    chmod +x publish-npm-$version.sh
+    git add publish-npm-$version.sh
 }
 
 function generate_rollback_script {
@@ -567,6 +606,7 @@ mvn org.sonatype.plugins:nexus-staging-maven-plugin:LATEST:rc-close -DstagingRep
     || fail "Unable to close staging repository $stagingrepoid"
 
 generate_promotion_script
+generate_npm_publish_script
 generate_rollback_script
 
 echo "Create and sign the source tarballs"
@@ -687,7 +727,9 @@ To promote the release after a successful vote, run:
 
 This will promote the Nexus staging repository to Maven Central, and move
 the release artifacts from the staging area to dist.apache.org. It will
-also sign the release tag and push the release branch to git.apache.org
+also sign the release tag and push the release branch to git.apache.org,
+and, as its last step, publish the npm packages of Wicket Islands with
+publish-npm-$version.sh
 
 You can read this message at a later time using:
 
