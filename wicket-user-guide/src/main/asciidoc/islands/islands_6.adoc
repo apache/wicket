@@ -81,7 +81,8 @@ JSON that does not match `T` is a conversion error with the message key
 `FormIsland.ConversionError`. Validators, `required` and the model update then work as usual.
 
 The form state tells the peer what the server knows about the component: `required`, `enabled`,
-its `label`, and its feedback messages as `errors`. A host element is a `<div>`, so it has no
+its `label`, and its feedback messages of level error and up as `errors`; messages of a lower
+level, such as _info_ or _success_, are left to the page's feedback panels. A host element is a `<div>`, so it has no
 `disabled` attribute: the peer has to honour `enabled` itself. After an Ajax request that
 validated the form island, it sends the peer its new form state, so validation messages reach the
 peer at once. The island is not re-rendered for that, which would replace the value the user is

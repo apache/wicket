@@ -203,6 +203,16 @@ class FormIslandTest extends IslandTestCase
 	}
 
 	@Test
+	void onlyErrorMessagesAreSentAsErrors()
+	{
+		page.island.info("saved");
+		page.island.error("invalid");
+		tester.startPage(page);
+
+		assertEquals(List.of("invalid"), errors());
+	}
+
+	@Test
 	void nullValueIsNotSanitizedAndFailsRequired()
 	{
 		FormTester form = tester.newFormTester("form");
