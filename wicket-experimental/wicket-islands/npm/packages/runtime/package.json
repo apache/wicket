@@ -29,7 +29,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "prepack": "node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
   },
   "publishConfig": {
     "access": "public"
