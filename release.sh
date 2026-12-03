@@ -63,6 +63,10 @@ Actions about to be performed:
 
 read -p "Press enter to continue or CTRL-C to abort"
 
+# the npm packages are published last, so check first that they can be
+
+npm whoami > /dev/null || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+
 # push the release tag to ASF git repo
 
 git push origin $tag
@@ -73,11 +77,27 @@ svn mv https://dist.apache.org/repos/dist/dev/wicket/$version https://dist.apach
 
 mvn org.sonatype.plugins:nexus-staging-maven-plugin:1.6.7:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
 
+# publish the npm packages of Wicket Islands, exactly the tarballs the vote was on
+
+npmdir=\$(mktemp -d)
+svn export https://dist.apache.org/repos/dist/release/wicket/$version/npm "\$npmdir/npm"
+pushd "\$npmdir/npm"
+sha512sum --check *.sha512
+for tarball in *.tgz ; do
+    gpg --verify "\$tarball.asc" "\$tarball"
+done
+for tarball in *.tgz ; do
+    npm publish "\$tarball" --access public $npm_tag
+done
+popd
+rm -rf "\$npmdir"
+
 # Renumber the next development iteration $next_version:
 
 git checkout $GIT_BRANCH
 mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
+node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
 git add --all
 
 echo "
@@ -182,6 +202,10 @@ Staging repository:
 
     https://repository.apache.org/content/repositories/$stagingrepoid/
 
+The npm packages of Wicket Islands are in the npm folder of the staging
+area. After a successful vote, these tarballs are published to npm as
+they are.
+
 The binaries are available in the above link, as are a staging
 repository for Maven. Typically the vote is on the source, but should
 you find a problem with one of the binaries, please let me know, I can
@@ -285,6 +309,11 @@ git add wicket-$version-released.md
 # always current development version)
 GIT_BRANCH=wicket-10.x
 
+# the npm packages of Wicket Islands have the version of Wicket, as has the lock file of the
+# examples, which link them
+npm_workspace=wicket-experimental/wicket-islands/npm
+npm_linking_lock=wicket-examples/src/main/frontend/package-lock.json
+
 JAVA_VERSION=$(getJavaVersionFromPom)
 
 echo "
@@ -300,6 +329,8 @@ REQUIREMENTS:
  - A Java version $JAVA_VERSION configured through the Maven toolchain
  - Maven 3.3.0 (older releases are b0rked, just don't bother)
  - gpg, gpg-agent and pinentry for signing
+ - Node.js and npm for the packages of Wicket Islands, and for promoting the
+   release an npm account that can publish to @apache-wicket
 "
 
 if [ ! $( git config --get remote.staging.url ) ] ; then
@@ -344,6 +375,8 @@ Java used to compile (from toolchain) is: $(getJdkToolchain)
 
 agentcount=`ps aux|grep gpg-agent|wc -l`
 
+command -v npm > /dev/null || fail "npm is not installed, the packages of Wicket Islands need Node.js and npm"
+
 echo "Checking that gpg can sign"
 echo "test" | gpg --clearsign > /dev/null || fail "gpg is unable to sign, check gpg-agent and pinentry"
 
@@ -384,6 +417,7 @@ bugfix_version=$(expr $version : '.*\..*\.\(.*\)')
 if [[ $version =~ .+-M[0-9]+ ]]
 then
     milestone_version=$(expr $version : '.*\..*-M\(.*\)')
+    npm_tag="--tag next"
 fi
 
 if [ ! -z "$milestone_version" ] ; then
@@ -479,6 +513,12 @@ if ! git diff --quiet NOTICE ; then
     echo "Committing changes"
     git commit -am "Update the copyright year in NOTICE"
 fi
+
+echo "Setting the version of the npm packages to $version"
+node $npm_workspace/scripts/set-version.mjs $version $npm_linking_lock \
+    || fail "Unable to set the version of the npm packages"
+git commit -m "Set the version of the npm packages to $version" -- $npm_workspace $npm_linking_lock \
+    || fail "Unable to commit the version of the npm packages"
 
 # clean all projects
 echo "Clean all projects"
@@ -577,6 +617,23 @@ pushd dist/binaries
 sha512sum apache-wicket-$version-bin.tar.gz > apache-wicket-$version-bin.tar.gz.sha512
 sha512sum apache-wicket-$version-bin.zip > apache-wicket-$version-bin.zip.sha512
 popd
+popd
+
+echo "Create and sign the npm packages"
+mkdir -p target/dist/npm
+npm_dist=$(pwd)/target/dist/npm
+pushd target/checkout/$npm_workspace
+npm ci --ignore-scripts || fail "Unable to install the dependencies of the npm packages"
+npm run build || fail "Unable to build the npm packages"
+npm test || fail "The tests of the npm packages failed"
+npm pack --workspaces --pack-destination "$npm_dist" || fail "Unable to pack the npm packages"
+popd
+
+pushd target/dist/npm
+for tarball in *.tgz ; do
+    gpg --armor --detach-sign --use-agent --sign $tarball
+    sha512sum $tarball > $tarball.sha512
+done
 popd
 
 echo "Uploading release to dist.apache.org"
