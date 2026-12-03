@@ -127,6 +127,14 @@ class IslandLibraryTest extends IslandTestCase
 	}
 
 	@Test
+	void addsTheMissingSlashToTheBasePathOfALibrary()
+	{
+		IslandSettings settings = IslandSettings.get();
+
+		settings.addLibrary("graphs", "org/apache/wicket/islands/testbuild", "manifest.json");
+	}
+
+	@Test
 	void refusesALibraryWithoutAManifest()
 	{
 		IslandSettings settings = IslandSettings.get();
