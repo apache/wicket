@@ -106,7 +106,7 @@ keeps its own state, as a React island does. The star rating of
 
 The functions of the adapter read the island from Svelte's component context, so they can only
 be called while a component inside the island initializes, in its `<script>` block. Except for
-_getIsland_, they return Svelte stores, read with the `$` prefix:
+_getIsland_ and _onIslandInvalidation_, they return Svelte stores, read with the `$` prefix:
 
 [options="header"]
 |===
@@ -115,6 +115,8 @@ _getIsland_, they return Svelte stores, read with the `$` prefix:
 |_islandStore(name)_ |A client store shared by the islands of the page, as a writable store.
 |_islandQuery(name, payload)_ |Data fetched with a call, fetched again when the server
 invalidates the name.
+|_onIslandInvalidation(names, listener)_ |A listener for the names among `names` that the server
+marks as stale, until the component is destroyed; for data the component loads itself.
 |_formValue()_ |The value of a form island, as a writable store.
 |_formState()_ |Required, enabled, label and error messages of a form island.
 |===

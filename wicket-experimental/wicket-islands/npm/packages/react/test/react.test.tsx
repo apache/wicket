@@ -18,8 +18,8 @@
 import { act, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IslandRuntime, type IslandContext, type IslandInstance } from '@apache-wicket/islands';
-import { defineIsland, useFormState, useFormValue, useIsland, useIslandQuery,
-	useStore } from '../src/index';
+import { defineIsland, useFormState, useFormValue, useIsland, useIslandInvalidation,
+	useIslandQuery, useStore } from '../src/index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -269,6 +269,34 @@ describe('defineIsland', () => {
 
 		await act(() => vi.waitFor(() => expect(scoresRoot.textContent).toBe('h-2')));
 		scoresRoot.remove();
+	});
+
+	it('tells a component which of its names the server invalidates until it unmounts', () => {
+		const heard: string[][] = [];
+		function Table({ title }: Props) {
+			useIslandInvalidation(['rows', 'cells'], names => heard.push([title, ...names]));
+			return null;
+		}
+		const tableRoot = document.createElement('div');
+		document.body.appendChild(tableRoot);
+		const before = invalidations.size;
+		let table!: IslandInstance<Props>;
+		act(() => {
+			table = defineIsland(Table).mount(tableRoot, contextFor({ title: 'first' }));
+		});
+		const invalidate = (names: string[]) =>
+			act(() => [...invalidations].forEach(listener => listener(names)));
+
+		invalidate(['other', 'rows']);
+		invalidate(['other']);
+		act(() => table.update({ title: 'second' }));
+		invalidate(['cells', 'rows']);
+
+		expect(heard).toEqual([['first', 'rows'], ['second', 'cells', 'rows']]);
+		expect(invalidations.size).toBe(before + 1);
+		act(() => table.unmount());
+		expect(invalidations.size).toBe(before);
+		tableRoot.remove();
 	});
 
 	it('unmounts the React root', () => {

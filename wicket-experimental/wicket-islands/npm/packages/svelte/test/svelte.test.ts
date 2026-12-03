@@ -24,9 +24,11 @@ import { defineIsland } from '@apache-wicket/islands-svelte';
 import { component, data, formHost, host, requests, respond,
 	setUpWicket } from '../../runtime/test/wicket-fixture';
 import Counter from './Counter.svelte';
+import { heard } from './heard';
 import Hover from './Hover.svelte';
 import Name from './Name.svelte';
 import Scores from './Scores.svelte';
+import Table from './Table.svelte';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -180,6 +182,29 @@ describe('Svelte islands', () => {
 
 			expect(handles).toEqual(['h-1', 'h-2']);
 			expect(text('#scores')?.trim()).toBe('h-2');
+		});
+
+	it('tells a component which of its names the server invalidates until it is destroyed',
+		async () => {
+			heard.length = 0;
+			document.body.innerHTML = `<div id="panel">${host('table1', 'table', 'k1', {})}</div>` +
+				host('counter1', 'counter', 'k2', { label: 'one' });
+			runtime.register('table', defineIsland(Table));
+			runtime.register('counter', defineIsland(Counter));
+			const answer = (invalidate: string[], markup = '') => {
+				click('#call');
+				respond(requests[requests.length - 1], markup +
+					data({ call: String(requests.length), ok: true, value: null, invalidate }));
+			};
+
+			answer(['other', 'rows']);
+			answer(['other']);
+			answer([], component('panel', '<div id="panel"></div>'));
+			await settle();
+			answer(['cells', 'rows']);
+			await settle();
+
+			expect(heard).toEqual([['rows']]);
 		});
 
 	it('reports a failed query with the kind of its error', async () => {
