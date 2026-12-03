@@ -41,6 +41,8 @@ export interface WicketAjaxAttributes {
 
 export const TOPIC_DOM_NODE_ADDED = '/dom/node/added';
 
+export const TOPIC_DOM_NODE_REMOVING = '/dom/node/removing';
+
 export const TOPIC_AJAX_CALL_DATA = '/ajax/call/data';
 
 export const TOPIC_AJAX_CALL_DONE = '/ajax/call/done';

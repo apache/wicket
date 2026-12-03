@@ -20,8 +20,10 @@ import { IslandCallError, type IslandCallErrorKind, type IslandContext, type Isl
 import { HostFormBinding, type FormState } from './form.ts';
 import { PROTOCOL } from './protocol.ts';
 import { ClientStores } from './store.ts';
+import { captureViewState, restoreViewState, type ViewState } from './view-state.ts';
 import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_AJAX_CALL_SUCCESS,
-	TOPIC_DOM_NODE_ADDED, wicket, type WicketAjaxAttributes, type WicketApi } from './wicket.ts';
+	TOPIC_DOM_NODE_ADDED, TOPIC_DOM_NODE_REMOVING, wicket, type WicketAjaxAttributes,
+	type WicketApi } from './wicket.ts';
 
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';
@@ -63,6 +65,7 @@ interface MountedIsland {
 	state: IslandState;
 	form?: HostFormBinding;
 	instance?: IslandInstance<unknown>;
+	viewState?: ViewState;
 }
 
 interface PendingCall {
@@ -121,6 +124,8 @@ export class IslandRuntime {
 		}
 		const api = wicket();
 		this.api = api;
+		api.Event.subscribe(TOPIC_DOM_NODE_REMOVING,
+			(_event, element: Element) => this.captureViewStates(element));
 		api.Event.subscribe(TOPIC_DOM_NODE_ADDED,
 			(_event, element: Element) => this.scan(element));
 		api.Event.subscribe(TOPIC_AJAX_CALL_DATA,
@@ -131,6 +136,14 @@ export class IslandRuntime {
 			});
 		api.Event.subscribe(TOPIC_AJAX_CALL_DONE, () => this.sweep());
 		api.Event.subscribe(TOPIC_AJAX_CALL_SUCCESS, () => this.sweep());
+	}
+
+	private captureViewStates(element: Element): void {
+		for (const island of this.mounted.values()) {
+			if (element.contains(island.root)) {
+				island.viewState = captureViewState(island.root);
+			}
+		}
 	}
 
 	private scan(element: Element): void {
@@ -208,7 +221,8 @@ export class IslandRuntime {
 	}
 
 	/**
-	 * Moves a mounted island into the host Wicket rendered in place of its old one.
+	 * Moves a mounted island into the host Wicket rendered in place of its old one, and gives it
+	 * back the focus and scroll offsets that leaving the document dropped.
 	 */
 	private transfer(island: MountedIsland, host: HTMLElement): void {
 		findRoot(host).replaceWith(island.root);
@@ -216,6 +230,10 @@ export class IslandRuntime {
 		island.state = readState(host);
 		island.instance?.update(island.state.props);
 		island.form?.refresh();
+		if (island.viewState) {
+			restoreViewState(island.root, island.viewState);
+			island.viewState = undefined;
+		}
 	}
 
 	private sweep(): void {

@@ -242,6 +242,65 @@ describe('IslandRuntime', () => {
 		expect(requests[1].attributes.u).toBe('./call?v2');
 	});
 
+	describe('view state', () => {
+		let context: IslandContext<Props>;
+
+		function rerender(): void {
+			ignore(context.call('probe', {}));
+			respond(requests[0], component('panel',
+				`<div id="panel">${host('board1', 'board', 'k1', { label: 'two' })}</div>`));
+		}
+
+		beforeEach(() => {
+			document.body.insertAdjacentHTML('beforeend', '<input id="outside">');
+			runtime.register('board', {
+				mount: (root, islandContext) => {
+					context = islandContext as IslandContext<Props>;
+					root.innerHTML = '<input id="field" value="hello world"><div id="list"></div>';
+					return { update: () => undefined, unmount: () => undefined };
+				}
+			});
+		});
+
+		it('keeps the focus and the text selection of a re-rendered island', () => {
+			const field = document.querySelector<HTMLInputElement>('#field')!;
+			field.focus();
+			field.setSelectionRange(2, 7, 'backward');
+
+			rerender();
+
+			expect(document.activeElement).toBe(field);
+			expect([field.selectionStart, field.selectionEnd, field.selectionDirection])
+				.toEqual([2, 7, 'backward']);
+		});
+
+		it('keeps the scroll offsets inside a re-rendered island', () => {
+			const list = document.querySelector<HTMLElement>('#list')!;
+			let top = 0;
+			Object.defineProperty(list, 'scrollTop', {
+				get: () => top,
+				set: value => { top = value; }
+			});
+			list.scrollTop = 60;
+			// the browser resets the offset while the element is out of the document
+			wicket().Event.subscribe('/dom/node/removing', () => { top = 0; });
+
+			rerender();
+
+			expect(list.scrollTop).toBe(60);
+		});
+
+		it('leaves the focus where Wicket put it during the update', () => {
+			document.querySelector<HTMLInputElement>('#field')!.focus();
+			const outside = document.querySelector<HTMLInputElement>('#outside')!;
+			wicket().Event.subscribe('/dom/node/removing', () => outside.focus());
+
+			rerender();
+
+			expect(document.activeElement).toBe(outside);
+		});
+	});
+
 	it('remounts when Wicket renders a new island in its place', () => {
 		runtime.register('board', recorder.module());
 		ignore(recorder.context.call('probe', {}));
