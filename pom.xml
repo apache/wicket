@@ -148,7 +148,6 @@
 		-->
 		<jacoco.argLine />
 		<javadoc.additionalJOption />
-		<javadoc.jdk.apidocs.link>https://docs.oracle.com/en/java/javase/${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
 
 		<maven.compiler.showDeprecation>true</maven.compiler.showDeprecation>
 		<maven.compiler.showWarnings>true</maven.compiler.showWarnings>
@@ -196,6 +195,7 @@
 		<mockito.version>5.24.0</mockito.version>
 		<objenesis.version>3.6</objenesis.version>
 		<openjson.version>1.0.13</openjson.version>
+		<owasp-java-html-sanitizer.version>20261103.2</owasp-java-html-sanitizer.version>
 		<selenium.version>4.54.0</selenium.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<spring.version>7.1.0</spring.version>
@@ -203,6 +203,10 @@
 		<weld.version>7.0.0.Final</weld.version>
 		<velocity-engine-core.version>2.4.1</velocity-engine-core.version>
 		<jspecific.version>1.0.1</jspecific.version>
+
+		<!-- Node and npm for the JavaScript builds -->
+		<node.version>v24.15.0</node.version>
+		<npm.version>11.12.1</npm.version>
 
 		<!-- Maven plugins -->
 		<apache-rat-plugin.version>0.18</apache-rat-plugin.version>
@@ -231,9 +235,6 @@
 		<maven-toolchains-plugin.version>3.3.0</maven-toolchains-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
 
-		<!-- Node runs the esbuild minifier in build-tools/minify; installed there by the root build -->
-		<node.version>v24.15.0</node.version>
-		<npm.version>11.12.1</npm.version>
 		<!-- Correct for modules one level below the root; deeper modules override it -->
 		<minify.directory>${project.basedir}/../build-tools/minify</minify.directory>
 
@@ -320,6 +321,11 @@
 				<groupId>com.google.inject</groupId>
 				<artifactId>guice</artifactId>
 				<version>${guice.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+				<artifactId>owasp-java-html-sanitizer</artifactId>
+				<version>${owasp-java-html-sanitizer.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>commons-io</groupId>
@@ -506,6 +512,12 @@
 			<dependency>
 				<groupId>org.apache.wicket.experimental.wicket12</groupId>
 				<artifactId>wicket-dbsc</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-islands</artifactId>
 				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
@@ -921,8 +933,6 @@
 						</goals>
 						<configuration>
 							<installDirectory>${project.basedir}/build-tools/minify</installDirectory>
-							<nodeVersion>${node.version}</nodeVersion>
-							<npmVersion>${npm.version}</npmVersion>
 						</configuration>
 					</execution>
 					<execution>
@@ -946,6 +956,10 @@
 					<groupId>com.github.eirslett</groupId>
 					<artifactId>frontend-maven-plugin</artifactId>
 					<version>${frontend-maven-plugin.version}</version>
+					<configuration>
+						<nodeVersion>${node.version}</nodeVersion>
+						<npmVersion>${npm.version}</npmVersion>
+					</configuration>
 					<executions>
 						<execution>
 							<id>minify</id>
@@ -1207,9 +1221,8 @@
 						<minmemory>128m</minmemory>
 						<maxmemory>256m</maxmemory>
 						<quiet>true</quiet>
-						<links>
-							<link>${javadoc.jdk.apidocs.link}</link>
-						</links>
+						<!-- javadoc links to the API of the release from its own element lists, without fetching them -->
+						<detectJavaApiLink>false</detectJavaApiLink>
 						<linksource>true</linksource>
 						<failOnError>true</failOnError>
 						<doclint>all,-html,-missing</doclint>
@@ -1667,15 +1680,6 @@
 			</activation>
 			<properties>
 				<javadoc.additionalJOption>--no-module-directories</javadoc.additionalJOption>
-			</properties>
-		</profile>
-		<profile>
-			<id>on-jdk-early-access</id>
-			<activation>
-				<jdk>[28,)</jdk>
-			</activation>
-			<properties>
-				<javadoc.jdk.apidocs.link>https://download.java.net/java/early_access/jdk${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
 			</properties>
 		</profile>
 	</profiles>

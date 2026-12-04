@@ -566,12 +566,13 @@ public abstract class PartialPageUpdate
 	 * replaced and the JavaScripts evaluated.
 	 *
 	 * @param name
-	 *      the name of the entry
+	 *      the name of the entry, without control characters
 	 * @param value
 	 *      the value of the entry, delivered as is apart from line breaks, which arrive as
 	 *      <code>\n</code>
 	 * @throws IllegalArgumentException
-	 *      if the name or the value contains a character that XML cannot carry
+	 *      if the name contains a control character, or the name or the value contains a
+	 *      character that XML cannot carry
 	 * @see org.apache.wicket.core.request.handler.IPartialPageRequestHandler#addData(String,
 	 *      CharSequence)
 	 * @since 12.0.0
@@ -581,6 +582,7 @@ public abstract class PartialPageUpdate
 		Args.notEmpty(name, "name");
 		Args.notNull(value, "value");
 		checkXmlChars(name, "The name of a data entry");
+		checkNoControlChars(name);
 		checkXmlChars(value, "The value of the data entry '" + name + "'");
 
 		if (javascriptsFrozen)
@@ -589,6 +591,21 @@ public abstract class PartialPageUpdate
 		}
 
 		dataEntries.add(new DataEntry(name, value.toString()));
+	}
+
+	private static void checkNoControlChars(final String name)
+	{
+		for (int i = 0; i < name.length(); i++)
+		{
+			if (Character.isISOControl(name.charAt(i)))
+			{
+				throw new IllegalArgumentException(String.format(
+					"The name of a data entry contains the control character U+%04X at index %d. "
+						+ "Names are written into an XML attribute, where tabs and line breaks "
+						+ "arrive as spaces.",
+					(int)name.charAt(i), i));
+			}
+		}
 	}
 
 	private static void checkXmlChars(final CharSequence text, final String description)

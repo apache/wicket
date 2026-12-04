@@ -128,11 +128,13 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 * their entries do not collide with those of another library.
 	 *
 	 * @param name
-	 *            the name of the entry, used by subscribers to recognise it
+	 *            the name of the entry, used by subscribers to recognise it; it must not contain
+	 *            control characters
 	 * @param value
 	 *            the value to deliver
 	 * @throws IllegalArgumentException
-	 *             if the name or the value contains a character that XML cannot carry
+	 *             if the name contains a control character, or the name or the value contains a
+	 *             character that XML cannot carry
 	 * @throws IllegalStateException
 	 *             if the response is already being written
 	 * @since 12.0.0
