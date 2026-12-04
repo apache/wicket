@@ -895,7 +895,7 @@
 					this.processFocusedComponentReplaceCheck(steps, stepIndexOfLastReplacedComponent);
 				}
 
-				for (let d = 0; d < dataNodes.length; ++d) {
+				for (var d = 0; d < dataNodes.length; ++d) {
 					this.processData(context, dataNodes[d]);
 				}
 
@@ -984,8 +984,8 @@
 		// Adds a closure that publishes a data entry to its subscribers
 		processData: function (context, node) {
 			context.steps.push(function (notify) {
-				const name = node.getAttribute("name");
-				const value = Wicket.DOM.text(node);
+				var name = node.getAttribute("name");
+				var value = Wicket.DOM.text(node);
 				Wicket.Event.publish(Wicket.Event.Topic.AJAX_CALL_DATA, context.attrs, name, value);
 
 				return FunctionsExecuter.DONE;

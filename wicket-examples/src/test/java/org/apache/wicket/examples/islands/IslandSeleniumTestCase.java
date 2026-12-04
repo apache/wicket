@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
-import org.apache.wicket.examples.AjaxEngineSelector.Engine;
 import org.apache.wicket.examples.JettyTestCaseDecorator;
 import org.apache.wicket.islands.Island;
 import org.junit.jupiter.api.AfterEach;
@@ -40,7 +39,6 @@ import org.openqa.selenium.chrome.ChromeOptions;
 import org.openqa.selenium.logging.LogEntry;
 import org.openqa.selenium.logging.LogType;
 import org.openqa.selenium.logging.LoggingPreferences;
-import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
@@ -103,6 +101,14 @@ public abstract class IslandSeleniumTestCase extends JettyTestCaseDecorator
 	}
 
 	/**
+	 * The Ajax engines the examples run with: Wicket 10 has the jQuery one only.
+	 */
+	public enum Engine
+	{
+		JQUERY
+	}
+
+	/**
 	 * Opens an example with the given Ajax engine.
 	 *
 	 * @param path
@@ -113,12 +119,6 @@ public abstract class IslandSeleniumTestCase extends JettyTestCaseDecorator
 	protected void open(String path, Engine engine)
 	{
 		driver.get(String.format("http://localhost:%d/wicket-examples/%s", localPort, path));
-		if (isJQueryLoaded() != (engine == Engine.JQUERY))
-		{
-			WebElement toggle = driver.findElement(By.partialLinkText("switch to"));
-			toggle.click();
-			wait.until(ExpectedConditions.stalenessOf(toggle));
-		}
 		assertEquals(engine == Engine.JQUERY, isJQueryLoaded(), "the Ajax engine");
 	}
 

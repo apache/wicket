@@ -157,6 +157,8 @@
 		<forbiddenapis.version>3.11</forbiddenapis.version>
 		<jacoco.version>0.8.16</jacoco.version>
 		<jackson.version>2.23.0</jackson.version>
+		<!-- Jackson 3, for the experimental wicket-islands, next to the Jackson 2 of wicket-extensions -->
+		<jackson3.version>3.3.0</jackson3.version>
 		<jakarta.annotation-api.version>2.1.1</jakarta.annotation-api.version>
 		<jakarta.el.version>4.0.2</jakarta.el.version>
 		<jakarta.el-api.version>5.0.1</jakarta.el-api.version>
@@ -301,12 +303,6 @@
 				<groupId>com.google.inject</groupId>
 				<artifactId>guice</artifactId>
 				<version>${guice.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.seleniumhq.selenium</groupId>
-				<artifactId>selenium-java</artifactId>
-				<version>${selenium.version}</version>
-				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
@@ -600,6 +596,12 @@
 					</exclusion>
 				</exclusions>
 			</dependency>
+			<dependency>
+				<groupId>tools.jackson.core</groupId>
+				<artifactId>jackson-databind</artifactId>
+				<version>${jackson3.version}</version>
+				<optional>true</optional>
+			</dependency>
 			<!-- this one is reqired to patch extremely outdatet Xerces shipped with httpunit below -->
 			<dependency>
 				<groupId>xerces</groupId>
@@ -706,6 +708,12 @@
 				<groupId>org.mockito</groupId>
 				<artifactId>mockito-core</artifactId>
 				<version>${mockito.version}</version>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.seleniumhq.selenium</groupId>
+				<artifactId>selenium-java</artifactId>
+				<version>${selenium.version}</version>
 				<scope>test</scope>
 			</dependency>
 			<dependency>

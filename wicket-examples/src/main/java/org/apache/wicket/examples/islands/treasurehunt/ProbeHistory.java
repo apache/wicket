@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.examples.islands.treasurehunt;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import org.apache.wicket.islands.Island;
@@ -38,7 +40,9 @@ public class ProbeHistory extends Island<ProbeHistory.HistoryProps>
 	{
 		static HistoryProps of(Game game)
 		{
-			return new HistoryProps(game.getProbes().reversed());
+			List<ProbeOutcome> newestFirst = new ArrayList<>(game.getProbes());
+			Collections.reverse(newestFirst);
+			return new HistoryProps(newestFirst);
 		}
 	}
 

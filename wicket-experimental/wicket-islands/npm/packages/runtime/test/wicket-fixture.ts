@@ -20,13 +20,16 @@ import path from 'node:path';
 import { PROTOCOL } from '../src/protocol';
 
 /**
- * Loads Wicket's plain JavaScript Ajax library into the test window, with a fake transport: a
- * test sees the requests the runtime makes and answers them with an <ajax-response>, which the
- * real library then processes.
+ * Loads Wicket's Ajax library, with the jQuery it needs, into the test window, with a fake
+ * transport: a test sees the requests the runtime makes and answers them with an <ajax-response>,
+ * which the real library then processes.
  */
 
-const WICKET_AJAX = path.resolve(process.cwd(),
-	'../../../wicket-core/src/main/java/org/apache/wicket/ajax/res/js/wicket-ajax.js');
+const WICKET = '../../../wicket-core/src/main/java/org/apache/wicket';
+
+const JQUERY = path.resolve(process.cwd(), `${WICKET}/resource/jquery/jquery-3.7.1.js`);
+
+const WICKET_AJAX = path.resolve(process.cwd(), `${WICKET}/ajax/res/js/wicket-ajax-jquery.js`);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -47,6 +50,8 @@ export function wicket(): Any {
 
 export function setUpWicket(): void {
 	if (!loaded) {
+		(0, eval)(readFileSync(JQUERY, 'utf8'));
+		(globalThis as Any).jQuery ??= (globalThis as Any).window.jQuery;
 		(0, eval)(readFileSync(WICKET_AJAX, 'utf8'));
 		loaded = true;
 	}

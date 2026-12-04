@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.util.List;
 
-import org.apache.wicket.examples.AjaxEngineSelector.Engine;
 import org.apache.wicket.examples.islands.IslandSeleniumTestCase;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
