@@ -255,9 +255,9 @@ public class DeviceBoundSessions
 	 * has presented a valid one or the grace period has passed. A copied session cookie is one
 	 * reason, but not the only one. The browser holding the key sends such a request too:
 	 * <ul>
-	 * <li>for a request another site started, for instance a link in a webmail, after the bound
-	 * cookie has expired. The browser only refreshes the cookie first for requests from the
-	 * application's own origin and from the hosts in
+	 * <li>for a request from another origin, for instance a link from a sibling subdomain,
+	 * after the bound cookie has expired. The browser only refreshes the cookie first for
+	 * requests from the application's own origin and from the hosts in
 	 * {@link #setAllowedRefreshInitiators(String...)}, see
 	 * {@link MissingCredential#isCrossSite()};</li>
 	 * <li>when it skipped a refresh, because the refresh endpoint failed or it ran out of signing
@@ -520,9 +520,10 @@ public class DeviceBoundSessions
 			accept(servletRequest, sessionIdentifier);
 			return;
 		}
+		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
 		onMissingCredential(cycle,
 			new MissingCredential(value != null,
-				"cross-site".equals(request.getHeader(FETCH_SITE_HEADER)),
+				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
 	}

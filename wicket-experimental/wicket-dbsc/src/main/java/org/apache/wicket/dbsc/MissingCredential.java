@@ -54,9 +54,9 @@ public final class MissingCredential
 	}
 
 	/**
-	 * @return whether the browser says another site started the request, in
-	 *         {@code Sec-Fetch-Site: cross-site}. The browser does not refresh the bound cookie
-	 *         for such a request unless the site is one of
+	 * @return whether {@code Sec-Fetch-Site} reports a request from another origin, as
+	 *         {@code same-site} or {@code cross-site}. The browser only refreshes the bound
+	 *         cookie for such requests from hosts in
 	 *         {@link DeviceBoundSessions#getAllowedRefreshInitiators()}.
 	 */
 	public boolean isCrossSite()
