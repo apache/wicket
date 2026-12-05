@@ -468,6 +468,13 @@ class DeviceBoundSessionsTest
 		assertTrue(missing.get().isCrossSite());
 		assertEquals("quota_exceeded", missing.get().getSkippedRefresh());
 
+		missing.set(null);
+		withoutBoundCookie();
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, "same-site");
+		tester.startPage(StartPage.class);
+
+		assertTrue(missing.get().isCrossSite());
+
 		withoutBoundCookie();
 		tester.startPage(StartPage.class);
 
