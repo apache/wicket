@@ -295,7 +295,7 @@ public class Url implements Serializable
 				result.protocol = absoluteUrl.substring(0, protocolAt).toLowerCase(Locale.US);
 			}
 
-			final String afterProto = absoluteUrl.substring(protocolAt + 3);
+			final String afterProto = absoluteUrl.substring(protocolLess ? 2 : protocolAt + 3);
 			final String hostAndPort;
 
 			int relativeAt = afterProto.indexOf('/');
