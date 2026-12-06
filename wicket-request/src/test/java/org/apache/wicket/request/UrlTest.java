@@ -827,6 +827,21 @@ class UrlTest
 	}
 
 	@Test
+	void parseProtocolLessWithSlashSlashColonInPath()
+	{
+		String s = "//archive.example/web/2020/http://example.com/";
+		Url url = Url.parse(s);
+		checkUrl(url, null, "archive.example", null, "", "web", "2020", "http:", "", "example.com",
+			"");
+		assertEquals(s, url.toString(StringMode.FULL));
+
+		s = "//www.example.org:8080/go/https://example.net/x";
+		url = Url.parse(s);
+		checkUrl(url, null, "www.example.org", 8080, "", "go", "https:", "", "example.net", "x");
+		assertEquals(s, url.toString(StringMode.FULL));
+	}
+
+	@Test
 	void prependLeadingSegments1()
 	{
 		Url url = Url.parse("a");
