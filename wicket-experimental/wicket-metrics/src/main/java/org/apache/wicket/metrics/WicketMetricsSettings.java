@@ -92,7 +92,8 @@ public class WicketMetricsSettings
 	}
 
 	/**
-	 * Starts the jmx reporter
+	 * Starts the jmx reporter.
+	 * The reporter is stopped automatically when the application is destroyed
 	 */
 	public synchronized void startJmxReporter()
 	{
