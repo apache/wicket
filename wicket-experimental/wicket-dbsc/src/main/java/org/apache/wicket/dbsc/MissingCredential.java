@@ -33,14 +33,14 @@ public final class MissingCredential
 {
 	private final boolean cookiePresent;
 
-	private final boolean crossSite;
+	private final boolean crossOrigin;
 
 	private final String skippedRefresh;
 
-	MissingCredential(boolean cookiePresent, boolean crossSite, String skippedRefresh)
+	MissingCredential(boolean cookiePresent, boolean crossOrigin, String skippedRefresh)
 	{
 		this.cookiePresent = cookiePresent;
-		this.crossSite = crossSite;
+		this.crossOrigin = crossOrigin;
 		this.skippedRefresh = skippedRefresh;
 	}
 
@@ -54,14 +54,17 @@ public final class MissingCredential
 	}
 
 	/**
-	 * @return whether {@code Sec-Fetch-Site} reports a request from another origin, as
-	 *         {@code same-site} or {@code cross-site}. The browser only refreshes the bound
-	 *         cookie for such requests from hosts in
-	 *         {@link DeviceBoundSessions#getAllowedRefreshInitiators()}.
+	 * @return whether the browser says another origin started the request, in
+	 *         {@code Sec-Fetch-Site: same-site} for a sibling subdomain or another port, or
+	 *         {@code cross-site} for another site. The browser does not refresh the bound cookie
+	 *         for such a request unless its host is one of
+	 *         {@link DeviceBoundSessions#getAllowedRefreshInitiators()}. It is {@code false} for
+	 *         {@code same-origin}, for {@code none}, a request the user started, and for a request
+	 *         without the header.
 	 */
-	public boolean isCrossSite()
+	public boolean isCrossOrigin()
 	{
-		return crossSite;
+		return crossOrigin;
 	}
 
 	/**
@@ -78,7 +81,7 @@ public final class MissingCredential
 	@Override
 	public String toString()
 	{
-		return "MissingCredential [cookiePresent=" + cookiePresent + ", crossSite=" + crossSite +
-			", skippedRefresh=" + skippedRefresh + "]";
+		return "MissingCredential [cookiePresent=" + cookiePresent + ", crossOrigin=" +
+			crossOrigin + ", skippedRefresh=" + skippedRefresh + "]";
 	}
 }
