@@ -121,3 +121,15 @@ Return `true` only when `getComponent()` can return the component without creati
 An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
 
 An application that uses `AjaxRequestTarget`, the web socket request handler or `XmlPartialPageUpdate` sees no change. A class that implements `IPartialPageRequestHandler` without extending `AbstractPartialPageRequestHandler`, or that extends `PartialPageUpdate` without extending `XmlPartialPageUpdate`, no longer compiles until it implements the new method.
+
+## `PackageMapper` no longer serves subpackages by default
+
+`PackageMapper` now limits both URL encoding and decoding to the mounted package by default, excluding subpackages ([#2089](https://github.com/apache/wicket/pull/2089)). Before, `buildUrl()` and `checkPageClass()` matched only the mounted package, while `parseRequest()` did not call `checkPageClass()` and decoded dotted segments as classes in subpackages of the mounted package; with `includeSubpackages` defaulting to `false`, subpackage URLs now return 404.
+
+This affects:
+
+- links or bookmarks pointing into a subpackage of a package mounted with `mountPackage`;
+- subclasses whose `transformFromUrl()` maps a segment into a subpackage;
+- subclasses overriding `checkPageClass()`, which now also controls which URLs `parseRequest()` decodes.
+
+To restore subpackage matching, call `mountPackage(...).setIncludeSubpackages(true)` (or configure `setIncludeSubpackages(true)` on the `PackageMapper`). Note that setting `includeSubpackages` to `true` also makes the mapper generate URLs for pages in subpackages, ahead of mappers that were mounted earlier.

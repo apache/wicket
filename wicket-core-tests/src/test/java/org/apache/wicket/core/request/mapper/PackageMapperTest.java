@@ -18,6 +18,7 @@ package org.apache.wicket.core.request.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -669,6 +670,152 @@ class PackageMapperTest extends AbstractMapperTest
 		score = namedParametersEncoder.getCompatibilityScore(request);
 
 		assertEquals(6, score);
+	}
+
+	@Test
+	void excludesSubpackagesByDefault()
+	{
+		assertFalse(encoder.isIncludeSubpackages());
+
+		Url subpackageUrl = Url.parse(
+			MOUNT_PATH + "/core.request.mapper.PackageMapperTest$OuterPage");
+		assertNull(encoder.mapRequest(getRequest(subpackageUrl)));
+
+		IRequestHandler handler = new BookmarkablePageRequestHandler(
+			new PageProvider(OuterPage.class));
+		assertNull(encoder.mapHandler(handler));
+	}
+
+	@Test
+	void includesSubpackagesWhenEnabled()
+	{
+		PackageMapper subpackageMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(MockPage.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+		}.setIncludeSubpackages(true);
+
+		assertTrue(subpackageMapper.isIncludeSubpackages());
+
+		IRequestHandler handler = new BookmarkablePageRequestHandler(
+			new PageProvider(OuterPage.class));
+		Url encoded = subpackageMapper.mapHandler(handler);
+		assertEquals(MOUNT_PATH + "/core.request.mapper.PackageMapperTest$OuterPage",
+			encoded.toString());
+
+		IRequestHandler decoded = subpackageMapper.mapRequest(getRequest(encoded));
+		assertThat(decoded).isInstanceOf(RenderPageRequestHandler.class);
+		assertEquals(OuterPage.class,
+			((RenderPageRequestHandler)decoded).getPageClass());
+	}
+
+	@Test
+	void dottedAliasToMountedPackageStillDecodesWhenSubpackagesExcluded()
+	{
+		PackageMapper dottedAliasMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(MockPage.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+
+			@Override
+			protected String transformFromUrl(String classNameAlias)
+			{
+				if ("mock.alias".equals(classNameAlias))
+				{
+					return PAGE_CLASS_NAME;
+				}
+				if ("sub-alias".equals(classNameAlias))
+				{
+					return "core.request.mapper.PackageMapperTest$OuterPage";
+				}
+				return super.transformFromUrl(classNameAlias);
+			}
+		};
+
+		IRequestHandler allowed = dottedAliasMapper
+			.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/mock.alias")));
+		assertThat(allowed).isInstanceOf(RenderPageRequestHandler.class);
+		assertEquals(MockPage.class, ((RenderPageRequestHandler)allowed).getPageClass());
+
+		assertNull(dottedAliasMapper
+			.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/sub-alias"))));
+	}
+
+	@Test
+	void siblingPackagePrefixIsNotTreatedAsSubpackage()
+	{
+		PackageMapper prefixMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(org.apache.wicket.markup.MetaCharsetPage.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+		}.setIncludeSubpackages(true);
+
+		assertFalse(
+			prefixMapper.checkPageClass(org.apache.wicket.markupFragments.MyBorderPage.class));
+		assertNull(prefixMapper.mapHandler(new BookmarkablePageRequestHandler(
+			new PageProvider(org.apache.wicket.markupFragments.MyBorderPage.class))));
+	}
+
+	@Test
+	void permissiveCheckPageClassDoesNotEncodeClassesOutsideMountedPackage()
+	{
+		PackageMapper permissiveMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(org.apache.wicket.markup.MetaCharsetPage.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+
+			@Override
+			protected boolean checkPageClass(Class<? extends IRequestablePage> pageClass)
+			{
+				return true;
+			}
+		};
+
+		assertNull(permissiveMapper.mapHandler(new BookmarkablePageRequestHandler(
+			new PageProvider(org.apache.wicket.markupFragments.MyBorderPage.class))));
+		assertNull(permissiveMapper.mapHandler(
+			new BookmarkablePageRequestHandler(new PageProvider(MockPage.class))));
+	}
+
+	@Test
+	void checkPageClassOnlyReceivesNonAbstractPagesWhenParsing()
+	{
+		PackageMapper inspectingMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(org.apache.wicket.Localizer.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+
+			@Override
+			protected boolean checkPageClass(Class<? extends IRequestablePage> pageClass)
+			{
+				assertTrue(IRequestablePage.class.isAssignableFrom(pageClass));
+				return super.checkPageClass(pageClass);
+			}
+		};
+
+		assertNull(inspectingMapper.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/Localizer"))));
+		assertNull(inspectingMapper
+			.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/core.request.mapper.MockPage"))));
 	}
 
 	public static class OuterPage extends MockPage
