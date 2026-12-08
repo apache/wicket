@@ -22,9 +22,9 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Instant;
 import javax.imageio.ImageIO;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.request.handler.resource.ResourceRequestHandler;
 import org.apache.wicket.request.resource.DynamicImageResource;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.response.ByteArrayResponse;
@@ -35,6 +35,10 @@ import org.apache.wicket.util.lang.Args;
  * Image resource that dynamically scales the given original resource to a thumbnail. It is scaled
  * either using the given maxSize as width or height, depending on its shape. If both the width and
  * height are less than maxSize, no scaling is performed.
+ * <p>
+ * Authorization on the wrapped resource is checked on every request through
+ * {@link ResourceRequestHandler}. Scaled image bytes are not cached on the resource instance so
+ * that thumbnails are not shared across requests with different parameters or users.
  * 
  * @author Eelco Hillenius
  * @author Eugene Kamenev
@@ -49,9 +53,6 @@ public class ThumbnailImageResource extends DynamicImageResource
 
 	/** maximum size (width or height) for resize operation. */
 	private final int maxSize;
-
-	/** the cached byte array of the thumbnail. */
-	private transient byte[] thumbnail;
 
 	/**
 	 * Construct.
@@ -69,19 +70,21 @@ public class ThumbnailImageResource extends DynamicImageResource
 		this.maxSize = maxSize;
 	}
 
+	@Override
+	protected ResourceResponse newResourceResponse(final Attributes attributes)
+	{
+		new ResourceRequestHandler(unscaledImageResource, attributes.getParameters());
+		return super.newResourceResponse(attributes);
+	}
+
 	/**
 	 * @return The image data for this dynamic image
 	 */
 	@Override
 	protected byte[] getImageData(final Attributes attributes)
 	{
-		if (thumbnail == null)
-		{
-			final BufferedImage image = getScaledImageInstance(attributes);
-			thumbnail = toImageData(image);
-			setLastModifiedTime(Instant.now());
-		}
-		return thumbnail;
+		final BufferedImage image = getScaledImageInstance(attributes);
+		return toImageData(image);
 	}
 
 	/**
