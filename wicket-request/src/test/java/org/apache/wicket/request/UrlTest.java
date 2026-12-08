@@ -842,6 +842,28 @@ class UrlTest
 	}
 
 	@Test
+	void parseInvalidSchemeAsRelative()
+	{
+		String s = "http:example.net://example.com/";
+		Url url = Url.parse(s);
+		checkUrl(url, null, null, null, "http:example.net:", "", "example.com", "");
+		assertFalse(url.isFull());
+		assertEquals(s, url.toString());
+
+		s = "1http://example.com/";
+		url = Url.parse(s);
+		checkUrl(url, null, null, null, "1http:", "", "example.com", "");
+		assertFalse(url.isFull());
+		assertEquals(s, url.toString());
+
+		s = "a1+.-://example.com/x";
+		url = Url.parse(s);
+		checkUrl(url, "a1+.-", "example.com", null, "", "x");
+		assertTrue(url.isFull());
+		assertEquals(s, url.toString(StringMode.FULL));
+	}
+
+	@Test
 	void prependLeadingSegments1()
 	{
 		Url url = Url.parse("a");

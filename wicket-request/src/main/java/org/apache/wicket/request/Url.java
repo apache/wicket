@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 import org.apache.wicket.util.encoding.UrlDecoder;
 import org.apache.wicket.util.encoding.UrlEncoder;
@@ -73,6 +74,9 @@ import org.apache.wicket.util.string.Strings;
 public class Url implements Serializable
 {
 	private static final long serialVersionUID = 1L;
+
+	/** The scheme of a full url, as RFC 3986 defines it. */
+	private static final Pattern SCHEME = Pattern.compile("[a-zA-Z][a-zA-Z0-9+.-]*");
 
 	private final List<String> segments;
 
@@ -284,7 +288,8 @@ public class Url implements Serializable
 
 		// full urls start either with a "scheme://" or with "//"
 		boolean protocolLess = absoluteUrl.startsWith("//");
-		final boolean isFull = (protocolAt > 1 && (protocolAt < idxOfFirstSlash)) || protocolLess;
+		final boolean isFull = (protocolAt > 1 && (protocolAt < idxOfFirstSlash) &&
+			SCHEME.matcher(absoluteUrl).region(0, protocolAt).matches()) || protocolLess;
 
 		if (isFull && isFullHint)
 		{
