@@ -88,6 +88,7 @@ public class Url implements Serializable
 	private String protocol;
 	private Integer port;
 	private String host;
+	private String userInfo;
 	private String fragment;
 
 	/**
@@ -160,6 +161,7 @@ public class Url implements Serializable
 
 		protocol = url.protocol;
 		host = url.host;
+		userInfo = url.userInfo;
 		port = url.port;
 		segments = new ArrayList<>(url.segments);
 		parameters = new ArrayList<>(url.parameters);
@@ -301,30 +303,35 @@ public class Url implements Serializable
 			}
 
 			final String afterProto = absoluteUrl.substring(protocolLess ? 2 : protocolAt + 3);
-			final String hostAndPort;
+			final String authority;
 
 			int relativeAt = afterProto.indexOf('/');
 			if (relativeAt == -1)
 			{
-				relativeAt = afterProto.indexOf(';');
+				relativeAt = afterProto.indexOf(';', afterProto.lastIndexOf('@') + 1);
 			}
 			if (relativeAt == -1)
 			{
 				relativeUrl = "";
-				hostAndPort = afterProto;
+				authority = afterProto;
 			}
 			else
 			{
 				relativeUrl = afterProto.substring(relativeAt);
-				hostAndPort = afterProto.substring(0, relativeAt);
+				authority = afterProto.substring(0, relativeAt);
 			}
 
-			final int credentialsAt = hostAndPort.lastIndexOf('@') + 1;
+			// a browser ends the host at a backslash, so an "@" does not mark the user info then
+			final int userInfoAt = authority.indexOf('\\') == -1 ? authority.lastIndexOf('@') : -1;
+			if (userInfoAt > -1)
+			{
+				result.userInfo = authority.substring(0, userInfoAt);
+			}
+			final String hostAndPort = authority.substring(userInfoAt + 1);
+
 			//square brackets are used for ip6 URLs
 			final int closeSqrBracketAt = hostAndPort.lastIndexOf(']') + 1;
-			final int portAt = hostAndPort.substring(credentialsAt)
-										  .substring(closeSqrBracketAt)
-									      .lastIndexOf(':');
+			final int portAt = hostAndPort.substring(closeSqrBracketAt).lastIndexOf(':');
 
 			if (portAt == -1)
 			{
@@ -333,7 +340,7 @@ public class Url implements Serializable
 			}
 			else
 			{
-				final int portOffset = portAt + credentialsAt + closeSqrBracketAt;
+				final int portOffset = portAt + closeSqrBracketAt;
 				
 				result.host = hostAndPort.substring(0, portOffset);
 				result.port = Integer.parseInt(hostAndPort.substring(portOffset + 1));
@@ -793,6 +800,11 @@ public class Url implements Serializable
 			{
 				result.append("//");
 			}
+			if (userInfo != null)
+			{
+				result.append(userInfo);
+				result.append('@');
+			}
 			result.append(host);
 
 			if (port != null && port.equals(getDefaultPortForProtocol(protocol)) == false)
@@ -1208,13 +1220,24 @@ public class Url implements Serializable
 	}
 
 	/**
-	 * Sets the host name of this url
+	 * Sets the host name of this url. This removes the user info that came with the previous host.
 	 * 
 	 * @param host
 	 */
 	public void setHost(final String host)
 	{
 		this.host = host;
+		userInfo = null;
+	}
+
+	/**
+	 * Gets the user info of this url, the part in front of the host such as {@code user:password}.
+	 *
+	 * @return user info or {@code null} if the url has none
+	 */
+	String getUserInfo()
+	{
+		return userInfo;
 	}
 
 	/**
