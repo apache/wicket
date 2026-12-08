@@ -17,15 +17,30 @@
 package org.apache.wicket.extensions.markup.html.image.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.imageio.ImageIO;
 
+import org.apache.wicket.Session;
+import org.apache.wicket.authorization.IAuthorizationStrategy;
 import org.apache.wicket.markup.html.image.resource.DefaultButtonImageResource;
+import org.apache.wicket.request.mapper.parameter.PageParameters;
+import org.apache.wicket.request.resource.ByteArrayResource;
+import org.apache.wicket.request.resource.DynamicImageResource;
+import org.apache.wicket.request.resource.IResource;
+import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +49,30 @@ import org.junit.jupiter.api.Test;
  */
 public class ThumbnailImageResourceTest extends WicketTestCase
 {
+	private static byte[] solidPng(Color color) throws IOException
+	{
+		BufferedImage img = new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB);
+		Graphics2D g = img.createGraphics();
+		try
+		{
+			g.setColor(color);
+			g.fillRect(0, 0, 20, 20);
+		}
+		finally
+		{
+			g.dispose();
+		}
+		ByteArrayOutputStream out = new ByteArrayOutputStream();
+		ImageIO.write(img, "png", out);
+		return out.toByteArray();
+	}
+
+	private static int centerRgb(byte[] pngBytes) throws IOException
+	{
+		BufferedImage img = ImageIO.read(new ByteArrayInputStream(pngBytes));
+		return img.getRGB(img.getWidth() / 2, img.getHeight() / 2);
+	}
+
 	/**
 	 * <a href="https://issues.apache.org/jira/browse/WICKET-3649">WICKET-3649</a>
 	 * 
@@ -54,5 +93,178 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 
 		assertEquals(30, scaledImage.getWidth());
 		assertEquals(30, scaledImage.getHeight());
+	}
+
+	@Test
+	public void checksAuthorizationOnWrappedResource() throws IOException
+	{
+		byte[] png = solidPng(Color.RED);
+		AtomicBoolean responded = new AtomicBoolean(false);
+		IResource wrapped = attributes -> {
+			responded.set(true);
+			new ByteArrayResource("image/png", png).respond(attributes);
+		};
+		AtomicBoolean allowed = new AtomicBoolean(false);
+		AtomicReference<String> seenParam = new AtomicReference<>();
+
+		tester.getApplication().getSecuritySettings().setAuthorizationStrategy(
+			new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isResourceAuthorized(IResource resource, PageParameters parameters)
+				{
+					if (resource == wrapped)
+					{
+						seenParam.set(parameters.get("id").toOptionalString());
+						return allowed.get();
+					}
+					return true;
+				}
+			});
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10);
+		tester.getApplication().mountResource("/thumb", new ResourceReference("thumb")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResource getResource()
+			{
+				return thumb;
+			}
+		});
+
+		tester.executeUrl("thumb?id=42");
+		assertEquals(403, tester.getLastResponse().getStatus());
+		assertEquals("42", seenParam.get());
+		assertFalse(responded.get());
+	}
+
+	@Test
+	public void checksAuthorizationOnConditionalRequest() throws IOException
+	{
+		IResource wrapped = new ByteArrayResource("image/png", solidPng(Color.RED));
+		tester.getApplication().getSecuritySettings().setAuthorizationStrategy(
+			new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isResourceAuthorized(IResource resource, PageParameters parameters)
+				{
+					return resource != wrapped;
+				}
+			});
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10);
+		tester.getRequest().addDateHeader("If-Modified-Since",
+			Instant.now().plus(1, ChronoUnit.DAYS).toEpochMilli());
+		tester.startResource(thumb);
+
+		assertEquals(403, tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	public void reevaluatesAuthorizationOnSubsequentRequests() throws IOException
+	{
+		IResource wrapped = new ByteArrayResource("image/png", solidPng(Color.RED));
+		AtomicBoolean allowed = new AtomicBoolean(true);
+
+		tester.getApplication().getSecuritySettings().setAuthorizationStrategy(
+			new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isResourceAuthorized(IResource resource, PageParameters parameters)
+				{
+					return resource != wrapped || allowed.get();
+				}
+			});
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10);
+		tester.startResource(thumb);
+		assertEquals(200, tester.getLastResponse().getStatus());
+
+		allowed.set(false);
+		tester.startResource(thumb);
+		assertEquals(403, tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	public void doesNotShareThumbnailAcrossParameters() throws IOException
+	{
+		byte[] redPng = solidPng(Color.RED);
+		byte[] bluePng = solidPng(Color.BLUE);
+		IResource parameterized = new DynamicImageResource("png")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected byte[] getImageData(Attributes attributes)
+			{
+				String color = attributes.getParameters().get("color").toString("red");
+				return "blue".equals(color) ? bluePng : redPng;
+			}
+		};
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(parameterized, 10);
+		tester.getApplication().mountResource("/param-thumb", new ResourceReference("param-thumb")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResource getResource()
+			{
+				return thumb;
+			}
+		});
+
+		tester.executeUrl("param-thumb?color=red");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.RED.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+
+		tester.executeUrl("param-thumb?color=blue");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.BLUE.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
+	public void doesNotShareThumbnailAcrossSessions() throws IOException
+	{
+		byte[] redPng = solidPng(Color.RED);
+		byte[] greenPng = solidPng(Color.GREEN);
+		IResource perSession = new DynamicImageResource("png")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected byte[] getImageData(Attributes attributes)
+			{
+				Object color = Session.get().getAttribute("avatarColor");
+				return "green".equals(color) ? greenPng : redPng;
+			}
+		};
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(perSession, 10);
+		tester.getApplication().mountResource("/user-thumb", new ResourceReference("user-thumb")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResource getResource()
+			{
+				return thumb;
+			}
+		});
+
+		tester.getSession().bind();
+		tester.getSession().setAttribute("avatarColor", "red");
+		tester.executeUrl("user-thumb");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.RED.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+
+		tester.getSession().invalidateNow();
+		tester.getSession().bind();
+		tester.getSession().setAttribute("avatarColor", "green");
+		tester.executeUrl("user-thumb");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.GREEN.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
 	}
 }
