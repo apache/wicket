@@ -21,8 +21,8 @@ Apache Wicket follows the [Apache Software Foundation security process](https://
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through GitHub issues, GitHub
-discussions, pull requests, JIRA, or the public mailing lists.** Doing so
-discloses the issue publicly before a fix is available.
+discussions, pull requests, or the public mailing lists.** Doing so discloses
+the issue publicly before a fix is available.
 
 Report suspected vulnerabilities privately to:
 
@@ -191,9 +191,9 @@ the framework, so:
 - the PMC will not request a CVE for it;
 - it is fixed on `master` only. `wicket-examples` ships as a WAR in every
   release, and we knowingly leave the released examples as they are;
-- once we have confirmed the problem is example-only, it is tracked in public
-  [JIRA](https://issues.apache.org/jira/projects/WICKET), since there is nothing
-  to embargo.
+- once we have confirmed the problem is example-only, it is tracked in a public
+  [GitHub issue](https://github.com/apache/wicket/issues), since there is
+  nothing to embargo.
 
 The same reasoning covers `wicket-devutils`, a development aid rather than a
 production module (see
@@ -499,8 +499,8 @@ path and does not have this property.
 ## Reporting Something That Is Not a Vulnerability
 
 Findings that are real but not vulnerabilities are still welcome — please raise
-them publicly in [JIRA](https://issues.apache.org/jira/projects/WICKET) or as a
-pull request rather than through the private security channel, so they can be
+them publicly as a [GitHub issue](https://github.com/apache/wicket/issues) or as
+a pull request rather than through the private security channel, so they can be
 discussed and fixed in the open. Hardening suggestions, defence-in-depth
 improvements, and clarifications to this document all fall into that category.
 
