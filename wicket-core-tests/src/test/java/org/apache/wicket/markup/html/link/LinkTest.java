@@ -21,6 +21,7 @@ import org.apache.wicket.MockPageWithOneComponent;
 import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupNotFoundException;
+import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +31,31 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class LinkTest extends WicketTestCase
 {
+
+    @Test
+    void popupCloseLinkClosesUnderStrictCsp()
+    {
+        var application = tester.getApplication();
+        var csp = application.getCspSettings();
+        csp.blocking().strict();
+        // MockApplication disables CSP during initialization, before the decorator is installed.
+        csp.enforce(application);
+        MockPageWithLink page = new MockPageWithLink();
+        page.add(new PopupCloseLink<>(MockPageWithLink.LINK_ID));
+        tester.startPage(page);
+        tester.clickLink(MockPageWithLink.LINK_ID);
+
+        tester.assertRenderedPage(PopupCloseLink.ClosePopupPage.class);
+        String markup = tester.getLastResponseAsString();
+        assertThat(TagTester.createTagByName(markup, "body").getAttribute("onload")).isNull();
+        TagTester script = TagTester.createTagByAttribute(markup, "id", "wicket-close-popup");
+        assertThat(script).isNotNull();
+        assertThat(script.getValue()).contains("window.close()");
+        String nonce = script.getAttribute("nonce");
+        assertThat(nonce).isNotBlank();
+        assertThat(tester.getLastResponse().getHeader("Content-Security-Policy"))
+            .contains("'nonce-" + nonce + "'");
+    }
 
     @Test
     void allowsJavascriptSchemeInPopupsTarget()
