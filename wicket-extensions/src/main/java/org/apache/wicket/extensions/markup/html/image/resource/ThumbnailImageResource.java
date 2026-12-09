@@ -26,18 +26,22 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.Enumeration;
 import java.util.List;
-import java.util.Locale;
-import java.nio.charset.Charset;
-import jakarta.servlet.http.Cookie;
+
 import javax.imageio.ImageIO;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.authorization.IAuthorizationStrategy;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
 import org.apache.wicket.request.IRequestParameters;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.handler.resource.ResourceRequestHandler;
-import org.apache.wicket.request.http.WebRequest;
+import org.apache.wicket.request.resource.ContentDisposition;
 import org.apache.wicket.request.resource.DynamicImageResource;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.response.ByteArrayResponse;
@@ -62,8 +66,6 @@ public class ThumbnailImageResource extends DynamicImageResource
 	private static final long serialVersionUID = 1L;
 
 	private static final ThreadLocal<byte[]> CURRENT_ORIGINAL_BYTES = new ThreadLocal<>();
-
-	private static final ThreadLocal<byte[]> CURRENT_THUMBNAIL = new ThreadLocal<>();
 
 	/** the unscaled, original image resource. */
 	private final IResource unscaledImageResource;
@@ -139,124 +141,83 @@ public class ThumbnailImageResource extends DynamicImageResource
 			entry = new CachedThumbnail(digest, toImageData(image), Instant.now());
 			cachedThumbnail = entry;
 		}
-		setLastModifiedTime(entry.createdAt);
-
-		byte[] previousThumbnail = CURRENT_THUMBNAIL.get();
-		CURRENT_THUMBNAIL.set(entry.thumbnail);
-		try
+		ResourceResponse response = new ResourceResponse();
+		response.setLastModified(entry.createdAt);
+		if (response.dataNeedsToBeWritten(attributes))
 		{
-			ResourceResponse response = super.newResourceResponse(attributes);
-			response.setLastModified(entry.createdAt);
-			return response;
-		}
-		finally
-		{
-			if (previousThumbnail == null)
+			response.setContentDisposition(ContentDisposition.INLINE);
+			response.setContentType("image/" + getFormat());
+			byte[] thumbnail = entry.thumbnail;
+			response.setWriteCallback(new WriteCallback()
 			{
-				CURRENT_THUMBNAIL.remove();
-			}
-			else
-			{
-				CURRENT_THUMBNAIL.set(previousThumbnail);
-			}
+				@Override
+				public void writeData(Attributes attributes)
+				{
+					attributes.getResponse().write(thumbnail);
+				}
+			});
+			configureResponse(response, attributes);
 		}
+		return response;
 	}
 
 	private static Request unconditionalRequest(Request request)
 	{
-		if (!(request instanceof WebRequest webRequest))
+		if (!(request instanceof ServletWebRequest servletRequest))
 		{
 			return request;
 		}
-		return new WebRequest()
+		HttpServletRequest unconditional = new HttpServletRequestWrapper(
+			servletRequest.getContainerRequest())
 		{
 			@Override
-			public Url getUrl()
+			public String getHeader(String name)
 			{
-				return webRequest.getUrl();
+				return isConditionalHeader(name) ? null : super.getHeader(name);
 			}
 
 			@Override
+			public Enumeration<String> getHeaders(String name)
+			{
+				return isConditionalHeader(name) ? Collections.emptyEnumeration()
+					: super.getHeaders(name);
+			}
+
+			@Override
+			public long getDateHeader(String name)
+			{
+				return isConditionalHeader(name) ? -1 : super.getDateHeader(name);
+			}
+
+			@Override
+			public Enumeration<String> getHeaderNames()
+			{
+				List<String> names = Collections.list(super.getHeaderNames());
+				names.removeIf(ThumbnailImageResource::isConditionalHeader);
+				return Collections.enumeration(names);
+			}
+		};
+		return new ServletWebRequest(unconditional, servletRequest.getFilterPrefix(),
+			servletRequest.getUrl())
+		{
+			@Override
 			public Url getOriginalUrl()
 			{
-				return webRequest.getOriginalUrl();
+				return servletRequest.getOriginalUrl();
 			}
 
 			@Override
 			public IRequestParameters getPostParameters()
 			{
-				return webRequest.getPostParameters();
-			}
-
-			@Override
-			public List<Cookie> getCookies()
-			{
-				return webRequest.getCookies();
-			}
-
-			@Override
-			public Instant getDateHeader(String name)
-			{
-				return isConditionalHeader(name) ? null : webRequest.getDateHeader(name);
-			}
-
-			@Override
-			public Locale getLocale()
-			{
-				return webRequest.getLocale();
-			}
-
-			@Override
-			public String getHeader(String name)
-			{
-				return isConditionalHeader(name) ? null : webRequest.getHeader(name);
-			}
-
-			@Override
-			public List<String> getHeaders(String name)
-			{
-				return isConditionalHeader(name) ? Collections.emptyList()
-					: webRequest.getHeaders(name);
-			}
-
-			@Override
-			public Charset getCharset()
-			{
-				return webRequest.getCharset();
-			}
-
-			@Override
-			public Url getClientUrl()
-			{
-				return webRequest.getClientUrl();
-			}
-
-			@Override
-			public Object getContainerRequest()
-			{
-				return webRequest.getContainerRequest();
-			}
-
-			@Override
-			public boolean shouldPreserveClientUrl()
-			{
-				return webRequest.shouldPreserveClientUrl();
-			}
-
-			@Override
-			public WebRequest cloneWithUrl(Url url)
-			{
-				return unconditionalRequest(webRequest.cloneWithUrl(url)) instanceof WebRequest wrapped
-					? wrapped
-					: super.cloneWithUrl(url);
-			}
-
-			private boolean isConditionalHeader(String name)
-			{
-				return "If-Modified-Since".equalsIgnoreCase(name) ||
-					"If-None-Match".equalsIgnoreCase(name);
+				return servletRequest.getPostParameters();
 			}
 		};
+	}
+
+	private static boolean isConditionalHeader(String name)
+	{
+		return "If-Modified-Since".equalsIgnoreCase(name) ||
+			"If-None-Match".equalsIgnoreCase(name);
 	}
 
 	private static byte[] sha256(byte[] data)
@@ -277,13 +238,7 @@ public class ThumbnailImageResource extends DynamicImageResource
 	@Override
 	protected byte[] getImageData(final Attributes attributes)
 	{
-		byte[] cached = CURRENT_THUMBNAIL.get();
-		if (cached != null)
-		{
-			return cached;
-		}
-		final BufferedImage image = getScaledImageInstance(attributes);
-		return toImageData(image);
+		return toImageData(getScaledImageInstance(attributes));
 	}
 
 	/**

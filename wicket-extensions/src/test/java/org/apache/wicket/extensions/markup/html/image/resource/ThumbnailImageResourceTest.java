@@ -19,6 +19,9 @@ package org.apache.wicket.extensions.markup.html.image.resource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -31,6 +34,7 @@ import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Collections;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +47,7 @@ import org.apache.wicket.markup.Markup;
 import org.apache.wicket.markup.html.image.Image;
 import org.apache.wicket.markup.html.image.resource.DefaultButtonImageResource;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.ByteArrayResource;
 import org.apache.wicket.request.resource.DynamicImageResource;
@@ -352,6 +357,77 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 	}
 
 	@Test
+	public void conditionalRequestUsesItsOwnThumbnailTimestamp() throws IOException
+	{
+		byte[] png = solidPng(Color.RED);
+		ThumbnailImageResource thumb = new ThumbnailImageResource(
+			new ByteArrayResource("image/png", png), 10)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void setLastModifiedTime(Instant time)
+			{
+				super.setLastModifiedTime(time.minus(2, ChronoUnit.DAYS));
+			}
+		};
+		tester.getRequest().addDateHeader("If-Modified-Since",
+			Instant.now().minus(1, ChronoUnit.DAYS).toEpochMilli());
+
+		tester.startResource(thumb);
+
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.RED.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
+	public void internalReadPreservesServletRequestAndHidesConditionalHeaders() throws IOException
+	{
+		byte[] png = solidPng(Color.RED);
+		AtomicReference<ServletWebRequest> original = new AtomicReference<>();
+		IResource wrapped = attributes -> {
+			ServletWebRequest internal = (ServletWebRequest)attributes.getRequest();
+			ServletWebRequest incoming = original.get();
+			assertEquals(incoming.getContextPath(), internal.getContextPath());
+			assertEquals(incoming.getFilterPath(), internal.getFilterPath());
+			assertEquals(incoming.getPrefixToContextPath(), internal.getPrefixToContextPath());
+			assertEquals(incoming.getFilterPrefix(), internal.getFilterPrefix());
+			assertEquals(incoming.getOriginalUrl(), internal.getOriginalUrl());
+			assertSame(incoming.getPostParameters(), internal.getPostParameters());
+			assertEquals("visible", internal.getContainerRequest().getHeader("X-Test"));
+			assertNull(internal.getContainerRequest().getHeader("If-None-Match"));
+			assertNull(internal.getHeader("if-modified-since"));
+			assertEquals(-1, internal.getContainerRequest().getDateHeader("if-modified-since"));
+			assertFalse(internal.getContainerRequest().getHeaders("if-none-match")
+				.hasMoreElements());
+			assertFalse(Collections.list(internal.getContainerRequest().getHeaderNames()).stream()
+				.anyMatch(name -> "If-None-Match".equalsIgnoreCase(name) ||
+					"If-Modified-Since".equalsIgnoreCase(name)));
+			new ByteArrayResource("image/png", png).respond(attributes);
+		};
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				original.set((ServletWebRequest)attributes.getRequest());
+				return super.newResourceResponse(attributes);
+			}
+		};
+		tester.getRequest().addHeader("X-Test", "visible");
+		tester.getRequest().addHeader("If-None-Match", "old-image");
+		tester.getRequest().addDateHeader("If-Modified-Since",
+			Instant.now().minus(1, ChronoUnit.DAYS).toEpochMilli());
+
+		tester.startResource(thumb);
+
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(Color.RED.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
 	public void imageComponentListenerRefusesWhenWrappedResourceIsUnauthorized() throws IOException
 	{
 		byte[] png = solidPng(Color.RED);
@@ -384,7 +460,7 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 
 		tester.executeUrl(listenerUrl);
 		assertEquals(200, tester.getLastResponse().getStatus());
-		assertEquals(true, responded.get());
+		assertTrue(responded.get());
 
 		responded.set(false);
 		allowed.set(false);
