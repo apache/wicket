@@ -146,7 +146,7 @@ public class PatternValidator implements IValidator<String>
 	 * @see #setReverse(boolean)
 	 * @since 10.13.0
 	 */
-	public final boolean isReverse()
+	public boolean isReverse()
 	{
 		return reverse;
 	}
