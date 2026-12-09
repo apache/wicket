@@ -61,6 +61,27 @@ vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
 
+### Patches supplied with a report are not used
+
+You are welcome to include a patch or a proposed fix with your report when it
+helps explain the issue. A patch often shows what you believe is wrong more
+precisely than a description does, and we will read it with that in mind.
+
+We will not apply it, however. The fix for a security issue is written by the
+Wicket maintainers. It has to address the root cause rather than the one path a
+report took to reach it, fit the design of the code around it, apply to every
+supported line, and sometimes change a contract in a way only the project can
+decide on. Working from a submitted patch narrows those choices before we have
+made them, and evaluating, discussing and attributing patches would add work to
+every report, while the fix we eventually release seldom resembles the patch
+that came with it.
+
+Credit follows from this. We credit you for finding and reporting the
+vulnerability, in the announcement and in the CVE record, and not for a patch,
+whether or not the released fix resembles it. Please do not ask for your patch
+to be used, or for separate credit for it: including one neither helps nor hurts
+the assessment of your report.
+
 ## Supported Versions
 
 Security fixes are applied to two release lines:
