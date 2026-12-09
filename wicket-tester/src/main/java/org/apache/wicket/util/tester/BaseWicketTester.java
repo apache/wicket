@@ -1203,14 +1203,19 @@ public class BaseWicketTester
 	}
 
 	/**
-	 * Finds a single behavior of the given type on the given component and executes it via
-	 * {@link #executeBehavior(AbstractAjaxBehavior)}. Fails if no matching behavior or more than
-	 * one matching behavior is attached to the component.
+	 * Builds and processes a request suitable for executing the <code>AbstractAjaxBehavior</code>
+	 * of the given type that is added to the component. Use this when the behavior is created
+	 * inside the tested component and the test has no reference to it.
+	 * <p>
+	 * Only the behaviors of the given component are searched, not those of its children. A
+	 * behavior matches when it is an instance of the given type, so a subclass matches too.
 	 *
 	 * @param component
-	 *            the component to look up the behavior on
+	 *            the component the behavior is added to
 	 * @param behaviorClass
-	 *            the behavior class (or supertype) to match
+	 *            the type of the behavior to execute
+	 * @throws AssertionError
+	 *             if the component has no behavior of that type, or more than one
 	 * @since 12.0.0
 	 */
 	public void executeBehavior(final Component component,
