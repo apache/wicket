@@ -18,6 +18,7 @@ package org.apache.wicket.extensions.markup.html.image.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -27,20 +28,27 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.imageio.ImageIO;
 
 import org.apache.wicket.Session;
 import org.apache.wicket.authorization.IAuthorizationStrategy;
+import org.apache.wicket.markup.Markup;
+import org.apache.wicket.markup.html.image.Image;
 import org.apache.wicket.markup.html.image.resource.DefaultButtonImageResource;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.ByteArrayResource;
 import org.apache.wicket.request.resource.DynamicImageResource;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.ResourceReference;
+import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -266,5 +274,122 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 		tester.executeUrl("user-thumb");
 		assertEquals(200, tester.getLastResponse().getStatus());
 		assertEquals(Color.GREEN.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
+	public void returnsNotModifiedWithoutRescalingWhenOriginalIsUnchanged() throws IOException
+	{
+		AtomicReference<byte[]> currentOriginal = new AtomicReference<>(solidPng(Color.RED));
+		AtomicInteger readCount = new AtomicInteger();
+		AtomicInteger scaleCount = new AtomicInteger();
+
+		IResource wrapped = attributes -> {
+			readCount.incrementAndGet();
+			new ByteArrayResource("image/png", currentOriginal.get()).respond(attributes);
+		};
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected BufferedImage getScaledImageInstance(Attributes attributes)
+			{
+				scaleCount.incrementAndGet();
+				return super.getScaledImageInstance(attributes);
+			}
+		};
+
+		tester.getApplication().mountResource("/cached-thumb", new ResourceReference("cached-thumb")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResource getResource()
+			{
+				return thumb;
+			}
+		});
+
+		tester.executeUrl("cached-thumb");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		String lastModified = tester.getLastResponse().getHeader("Last-Modified");
+		assertNotNull(lastModified);
+		assertEquals(1, readCount.get());
+		assertEquals(1, scaleCount.get());
+
+		MockHttpServletRequest conditionalRequest = new MockHttpServletRequest(
+			tester.getApplication(), tester.getHttpSession(), tester.getServletContext())
+		{
+			@Override
+			public long getDateHeader(String name)
+			{
+				String value = getHeader(name);
+				if (value == null)
+				{
+					return -1;
+				}
+				return ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME)
+					.toInstant().toEpochMilli();
+			}
+		};
+		conditionalRequest.addHeader("If-Modified-Since", lastModified);
+		tester.setRequest(conditionalRequest);
+		tester.executeUrl("cached-thumb");
+
+		assertEquals(304, tester.getLastResponse().getStatus());
+		assertEquals(2, readCount.get());
+		assertEquals(1, scaleCount.get());
+
+		currentOriginal.set(solidPng(Color.BLUE));
+		tester.setRequest(new MockHttpServletRequest(tester.getApplication(),
+			tester.getHttpSession(), tester.getServletContext()));
+		tester.executeUrl("cached-thumb");
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(3, readCount.get());
+		assertEquals(2, scaleCount.get());
+		assertEquals(Color.BLUE.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
+	public void imageComponentListenerRefusesWhenWrappedResourceIsUnauthorized() throws IOException
+	{
+		byte[] png = solidPng(Color.RED);
+		AtomicBoolean responded = new AtomicBoolean(false);
+		AtomicBoolean allowed = new AtomicBoolean(true);
+
+		IResource wrapped = attributes -> {
+			responded.set(true);
+			new ByteArrayResource("image/png", png).respond(attributes);
+		};
+
+		tester.getApplication().getSecuritySettings().setAuthorizationStrategy(
+			new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isResourceAuthorized(IResource resource, PageParameters parameters)
+				{
+					return resource != wrapped || allowed.get();
+				}
+			});
+
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10);
+		tester.startComponentInPage(new Image("img", thumb),
+			Markup.of("<img wicket:id=\"img\" />"));
+
+		TagTester imgTag = tester.getTagByWicketId("img");
+		assertNotNull(imgTag);
+		String listenerUrl = imgTag.getAttribute("src");
+		assertNotNull(listenerUrl);
+
+		tester.executeUrl(listenerUrl);
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals(true, responded.get());
+
+		responded.set(false);
+		allowed.set(false);
+		tester.executeUrl(listenerUrl);
+		assertEquals(403, tester.getLastResponse().getStatus());
+		assertFalse(responded.get());
 	}
 }
