@@ -22,7 +22,7 @@ import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.IModel;
 
 /**
- * Closes a popup window and cleans up any related session page map for the popup.
+ * A link that closes the popup window it is clicked in.
  * 
  * @author Jonathan Locke
  * @param <T>
