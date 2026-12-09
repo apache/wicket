@@ -206,7 +206,17 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 
 		String baseUrl = request.getParameter(WebRequest.PARAM_AJAX_BASE_URL);
 		Checks.notNull(baseUrl, String.format("Request parameter '%s' is required!", WebRequest.PARAM_AJAX_BASE_URL));
-		this.baseUrl = Url.parse(baseUrl);
+		Url parsedBaseUrl = Url.parse(baseUrl);
+		parsedBaseUrl.setProtocol(null);
+		parsedBaseUrl.setHost(null);
+		parsedBaseUrl.setPort(null);
+		// a leading // in the path would render as an authority
+		List<String> segments = parsedBaseUrl.getSegments();
+		while (segments.size() > 2 && segments.get(0).isEmpty() && segments.get(1).isEmpty())
+		{
+			segments.remove(0);
+		}
+		this.baseUrl = parsedBaseUrl;
 
 		WicketFilter wicketFilter = application.getWicketFilter();
 		this.servletRequest = new ServletRequestCopy(request);
