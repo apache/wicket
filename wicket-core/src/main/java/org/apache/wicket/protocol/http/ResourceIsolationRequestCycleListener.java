@@ -414,14 +414,14 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 			ResourceIsolationOutcome outcome = outcomeFor(containerRequest, targetedPage,
 				requestType);
 
-			Map<String, String> origin = RestartResponseAtInterceptPageException
-				.getInterceptMetaData(ORIGIN);
-			if (origin != null)
+			// When this request resumes a destination that an earlier request chose, it carries the
+			// origin that resumed it - this application's own, because signing in redirects within
+			// it - so its own headers say nothing about where the URL came from. Judge every
+			// request that led to the destination as well - more than one when a resume was
+			// interrupted again before it got here - and keep the strictest answer.
+			for (Map<String, String> origin : RestartResponseAtInterceptPageException
+				.getAllInterceptMetaData(ORIGIN))
 			{
-				// This request resumes a destination that an earlier request chose. It carries the
-				// origin that resumed it - this application's own, because signing in redirects
-				// within it - so its own headers say nothing about where the URL came from. Judge
-				// the request that did choose it as well, and keep the stricter of the two.
 				outcome = stricter(outcome,
 					outcomeFor(new RecordedOriginRequest(containerRequest, origin), targetedPage,
 						requestType));
