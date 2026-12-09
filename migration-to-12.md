@@ -99,6 +99,20 @@ These change what users see, and can be switched off:
 - Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
 - An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
 
+## Autocomplete choices use the selection event
+
+Wicket 12 removes `AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression(T)` ([#2050](https://github.com/apache/wicket/issues/2050)). If your renderer overrides it, remove the override. Wicket no longer evaluates a choice's `onselect` attribute when the user selects that choice.
+
+Move the selection logic into a `wicket-autocomplete-select` listener on the input. Return any per-choice values from `getChoiceData(T)`. For example, a renderer that returns an entry named `code` can use its value as the selected text:
+
+```javascript
+input.addEventListener('wicket-autocomplete-select', event => {
+    event.detail.value = event.detail.item.dataset.code;
+});
+```
+
+The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
+
 ## Dependencies
 
 Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.

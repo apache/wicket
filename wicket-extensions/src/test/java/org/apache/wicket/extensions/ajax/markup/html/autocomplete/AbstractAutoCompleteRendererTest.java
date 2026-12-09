@@ -30,23 +30,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 public class AbstractAutoCompleteRendererTest extends WicketTestCase
 {
 	@Test
-	void escapeOnselectJSExpression()
-	{
-		var renderer = new Renderer("alert('hello');", null);
-		MockWebResponse response = new MockWebResponse();
-		renderer.render("foo", response, null);
-		assertThat(response.getTextResponse()).contains(
-			"<li textvalue=\"foo\" onselect=\"alert(&#039;hello&#039;);\">foo</li>");
-	}
-
-	@Test
 	void choiceDataIsWrittenAsEscapedDataAttributes()
 	{
 		Map<String, Object> data = new LinkedHashMap<>();
 		data.put("city", "\"' onmouseover='alert(1)");
 		data.put("zip-code", 1234);
 		data.put("street", null);
-		var renderer = new Renderer(null, data);
+		var renderer = new Renderer(data);
 		MockWebResponse response = new MockWebResponse();
 		renderer.render("foo", response, null);
 		assertThat(response.getTextResponse()).hasToString(
@@ -57,7 +47,7 @@ public class AbstractAutoCompleteRendererTest extends WicketTestCase
 	@Test
 	void choiceWithoutDataHasNoExtraAttributes()
 	{
-		var renderer = new Renderer(null, null);
+		var renderer = new Renderer(null);
 		MockWebResponse response = new MockWebResponse();
 		renderer.render("foo", response, null);
 		assertThat(response.getTextResponse()).hasToString("<li textvalue=\"foo\">foo</li>");
@@ -66,7 +56,7 @@ public class AbstractAutoCompleteRendererTest extends WicketTestCase
 	@Test
 	void choiceDataNameThatIsNotAPlainDataNameIsRejected()
 	{
-		var renderer = new Renderer(null, Map.of("x onclick", "alert(1)"));
+		var renderer = new Renderer(Map.of("x onclick", "alert(1)"));
 		MockWebResponse response = new MockWebResponse();
 		assertThatThrownBy(() -> renderer.render("foo", response, null))
 			.isInstanceOf(IllegalArgumentException.class);
@@ -76,21 +66,11 @@ public class AbstractAutoCompleteRendererTest extends WicketTestCase
 	static class Renderer extends AbstractAutoCompleteRenderer<String>
 	{
 
-		final String expression;
-
 		final Map<String, ?> data;
 
-		Renderer(String expression, Map<String, ?> data)
+		Renderer(Map<String, ?> data)
 		{
-			this.expression = expression;
 			this.data = data;
-		}
-
-		@Override
-		@SuppressWarnings("removal")
-		protected CharSequence getOnSelectJavaScriptExpression(String item)
-		{
-			return expression;
 		}
 
 		@Override
