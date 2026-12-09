@@ -1004,6 +1004,10 @@ public abstract class Component
 	 * </pre>
 	 * 
 	 * </p>
+	 * <p>
+	 * On a page that has not been rendered yet, the components a listener depends on are configured
+	 * before the listener is invoked, and once more when the page is rendered afterwards.
+	 * </p>
 	 */
 	public final void configure()
 	{
@@ -1033,6 +1037,18 @@ public abstract class Component
 
 			setRequestFlag(RFLAG_CONFIGURED, true);
 		}
+	}
+
+	/**
+	 * THIS METHOD IS NOT PART OF THE WICKET PUBLIC API. DO NOT USE IT!
+	 * <p>
+	 * Forgets that this component has been configured during the current request, so that the next
+	 * call to {@link #configure()} runs again. Used to configure a component again for the render
+	 * after it has been configured for a listener.
+	 */
+	public final void internalResetConfigured()
+	{
+		setRequestFlag(RFLAG_CONFIGURED, false);
 	}
 
 	/**
@@ -4392,7 +4408,11 @@ public abstract class Component
 	 */
 	final void setRenderAllowed(boolean renderAllowed)
 	{
-		setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+		if (renderAllowed != getFlag(FLAG_IS_RENDER_ALLOWED))
+		{
+			setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+			onVisibleStateChanged();
+		}
 	}
 
 	/**
