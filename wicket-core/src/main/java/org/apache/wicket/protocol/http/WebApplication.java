@@ -1134,4 +1134,3 @@ public abstract class WebApplication extends Application
 		this.cspSettings = cspSettings;
 	}
 }
-
