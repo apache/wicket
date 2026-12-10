@@ -16,7 +16,7 @@
 -->
 # Migration to Wicket 11
 
-This guide lists the changes in Wicket 11.0.0 that break code written for Wicket 10, or change what a running application does, and what you have to do about them. It compares against Wicket 10.12.0.
+This guide lists the changes in Wicket 11.0.0 that break code written for Wicket 10, or deliberately change its intended behaviour, and what you have to do about them. It compares against Wicket 10.12.0.
 
 Most of an upgrade from Wicket 10 is in two steps: Java 21 and Jakarta Servlet 6.1, and the libraries that come with them. Wicket's own API changed in a few places, and an OpenRewrite recipe makes the mechanical changes for you.
 
@@ -28,7 +28,7 @@ To come from Wicket 8 or 9, migrate to Wicket 10 first, with the [migration guid
 |---|---|---|
 | Java | 17 | 21 |
 | Jakarta Servlet | 6.0 | 6.1, for example Jetty 12.1 or Tomcat 11 |
-| CDI (`wicket-cdi`) | 4.0, Weld 5 | 5.0, Weld 7 |
+| CDI (`wicket-cdi`) | 4.0, Weld 5 | 4.1, Weld 6 |
 | Spring (`wicket-spring`) | 6.2 | 7.0 |
 | Hibernate Validator (`wicket-bean-validation`) | 8.0 | 9.1 |
 | Jackson (`JsonRequestLogger` in `wicket-extensions`) | 2 (`com.fasterxml.jackson`) | 3 (`tools.jackson`) |
@@ -119,7 +119,7 @@ The new `onDetach(T object)` receives the loaded object before it is discarded, 
 
 | Wicket 10 | Wicket 11 |
 |---|---|
-| `setProtectedFilter(Predicate<IRequestHandler>)`, default: every `RenderPageRequestHandler` | `setProtectedFilter(Predicate<WebPage>)`,default: every `WebPage` |
+| `setProtectedFilter(Predicate<IRequestHandler>)`, default: every `RenderPageRequestHandler` | `setProtectedFilter(Predicate<WebPage>)`, default: every `WebPage` |
 | `protected boolean mustProtectRequest(IRequestHandler)` | `public boolean mustProtect(WebPage)` |
 | `CSPHeaderWriter#write(WebResponse, IRequestHandler)` | `CSPHeaderWriter#write(WebResponse, RequestCycle)` |
 
@@ -159,16 +159,9 @@ The behavior now also processes the form components inside a `FormComponentPanel
 
 ## Component ids and markup ids
 
-A component id and a markup id may only contain letters, digits, `_`, `-` and `.`. A component with another id throws an exception in its constructor, `setMarkupId()` throws for such a markup id, and so does reading markup with such an `id` attribute.
+A component id and a markup id may only contain letters, digits, `_`, `-` and `.`. Wicket 10.12.0 only rejected quotes, backslashes, `{`, `}`, `<`, `>`, `;`, `&` and control characters, and `(`, `)`, `[` and `]` in a markup id. An id with another character, such as a space, `#`, `@`, `/` or `+`, now throws an exception in the constructor of its component, in `setMarkupId()`, or when markup with such an `id` attribute is read. A custom `IMarkupIdGenerator` has to keep to the same characters.
 
-- A component id used as a property expression by a `CompoundPropertyModel`, such as `address.lines[0]` or `getName()`, needs `(`, `)`, `[` or `]`. Allow these with`getMarkupSettings().setPropertyExpressionIdsAllowed(true)`, or bind the component with a`PropertyModel` instead.
-- A markup id never allows those four characters. The default markup id generator replaces them with `_`, and a custom `IMarkupIdGenerator` has to do the same.
-
-## Resources
-
-- **Authorization**: `IAuthorizationStrategy#isResourceAuthorized()` is now also asked about a resource that a component serves from an `IResource` instance: `ResourceLink`, `Image`, `ImageButton`, `AjaxDownloadBehavior` and the export links of `ExportToolbar`. If your strategy refuses a resource, these components now get that refusal, and `ResourceLink#onClick()` does not run. On these routes `Attributes#getParameters()` is an empty `PageParameters` rather than `null`.
-- **Package resources**: the `IPackageResourceGuard` is now asked about the file that is actually served, after the style, the variation and the locale are added to its name, as well as about the requested path. A guard that allows a name only in its plain form may now refuse a localized or styled variant of it.
-- **Resource URLs**: a locale, style or variation that contains `/` or `\` is dropped and logged, and the resource is looked up without it.
+A component id used as a property expression by a `CompoundPropertyModel`, such as `address.lines[0]` or `getName()`, needs `(`, `)`, `[` or `]`, which Wicket 10.12.0 allowed. Allow them with `getMarkupSettings().setPropertyExpressionIdsAllowed(true)`, or bind the component with a `PropertyModel` instead.
 
 ## Role annotations (`wicket-auth-roles`)
 
@@ -194,7 +187,9 @@ The annotations are `@Inherited`: an annotation on a superclass in another packa
 
 ## Uploads to a resource (`FileUploadToResourceField`)
 
-Pull request [#1671](https://github.com/apache/wicket/pull/1671), issues [#1670](https://github.com/apache/wicket/issues/1670) and [#1669](https://github.com/apache/wicket/issues/1669). All classes are in`org.apache.wicket.markup.html.form.upload.resource`. None of these changes is mechanical, so there is no OpenRewrite recipe for them.
+Pull request [#1671](https://github.com/apache/wicket/pull/1671), issues [#1670](https://github.com/apache/wicket/issues/1670) and [#1669](https://github.com/apache/wicket/issues/1669). All classes are in `org.apache.wicket.markup.html.form.upload.resource`. None of these changes is mechanical, so there is no OpenRewrite recipe for them.
+
+Each stored file now has a name chosen by the file manager, so that files of the same client name no longer overwrite each other. That name travels through the browser back to the field, which is why the file manager, the resource and `UploadInfo` all gained a file name.
 
 ### Who has to change something
 
@@ -205,11 +200,8 @@ You do have to act if you:
 - implement `IUploadsFileManager`;
 - find files stored by `FolderUploadsFileManager` by their client file name;
 - extend `AbstractFileUploadResource` or `FileUploadResourceReference`;
-- rely on `UploadInfo#equals()`, on the error texts of the field, or on what the browser-side callbacks receive.
-
-### Why the API changed
-
-`FolderUploadsFileManager` stored each file under its client file name, so two files of the same name overwrote each other, in one upload or in two, while the field was told of both. Keeping them apart needs a name for each stored file that the file manager chooses, and that name has to travel from the file manager through the browser back to the field. That is why the file manager, the resource and `UploadInfo` all gained a file name.
+- construct `UploadInfo` yourself;
+- rely on `UploadInfo#equals()`, or on what the browser-side callbacks receive.
 
 ### `IUploadsFileManager`
 
@@ -252,7 +244,7 @@ An existing implementation of `save()` still compiles, with a removal warning, a
 Watch out:
 
 - `save()` used to be abstract, and the compiler made you implement it. Now it has a default, so an implementation that overrides neither method compiles. At its first upload it fails with an `UnsupportedOperationException` that says to implement `store()`.
-- Wicket no longer calls `save()`. If your own code calls it, call `store()` instead. On a manager that implements only `store()`, the deprecated `save()` throws an `UnsupportedOperationException`.`FolderUploadsFileManager` still implements both.
+- Wicket no longer calls `save()`. If your own code calls it, call `store()` instead. On a manager that implements only `store()`, the deprecated `save()` throws an `UnsupportedOperationException`. `FolderUploadsFileManager` still implements both.
 
 ### `FolderUploadsFileManager`
 
@@ -298,13 +290,6 @@ To migrate:
 - In `generateJsonResponse()`, write each name into the JSON of its file as `fileName`.
 - An override of `saveFiles()` returns the names that `IUploadsFileManager#store()` returned.
 
-How the resource answers errors has changed as well:
-
-|  | Before | After |
-|---|---|---|
-| Answer to a failure | `{"error": true, "errorMessage": "<key>"}` | Unchanged |
-| Exception other than a `FileUploadException` (the file manager failing, for example) | Not logged. With debug logging on, the exception message was sent as `errorMessage` | Logged at ERROR. The key `uploadFailed` is sent, never the exception message |
-
 ### `FileUploadResourceReference`
 
 Before:
@@ -325,72 +310,19 @@ The JSON of each file gets `fileName` next to `clientFileName`, `size` and `cont
 
 |  | Before | After |
 |---|---|---|
-| Constructor | `UploadInfo(String clientFileName, long size, String contentType)` | `UploadInfo(String fileName, String clientFileName, String contentType)`. The old one is deprecated, uses the client file name as the stored name and ignores the size |
-| `getSize()` and `get()` | The size the browser reported | The length and the bytes of the stored file; 0 and `null` when no stored file is attached |
+| Constructor | `UploadInfo(String clientFileName, String contentType)` | `UploadInfo(String fileName, String clientFileName, String contentType)`. The constructor of Wicket 10.12.0 is removed: pass the client file name twice to keep its behaviour. `UploadInfo(String clientFileName, long size, String contentType)` stays deprecated, as in Wicket 10.12.0 |
 | Stored name | None | `getFileName()` |
 | `equals()` and `hashCode()` | By client file name | By stored name: two files of the same client name are no longer equal |
-| `fromJson()` | Reads `clientFileName`, `size`, `contentType` | Also reads `fileName`, and falls back to `clientFileName` when it is missing, as in the answer of a resource written for Wicket 10 |
-
-### `FileUploadToResourceField`: errors
-
-|  | Before | After |
-|---|---|---|
-| Failure other than a limit (`uploadFailed`) | The text interpolates `${exception.localizedMessage}`, where the field had put a String, so the Ajax request failed and the user landed on the error page | `onUploadFailure()` receives "The upload failed." (key `uploadToResourceFailed`) |
-| HTTP error | The status text was looked up as a resource key: `MissingResourceException`, and the error page | Read as a failed upload |
-| Empty key (HTTP/2, network failure) | "File must be less than …" (`uploadTooLarge`) | Network failure: "The upload failed: the connection to the server was lost." (key `uploadConnectionLost`). HTTP/2 error: read as a failed upload |
-| Unknown key | `MissingResourceException`, and the error page | Read as a failed upload |
-| Choosing the text for a key | Private | `protected String getUploadErrorMessage(String errorKey)` |
-
-To migrate:
-
-- If you changed the text of `uploadFailed` to work around the error page, change `uploadToResourceFailed` instead.
-- To word errors that your own script reports, override `getUploadErrorMessage()`. Answer the keys you know and leave the others to `super`. Never look up a key you were given as it is: it comes from the browser.
-
-New public constants: `UPLOAD_FAILED_RESOURCE_KEY` (`"uploadToResourceFailed"`) and`CONNECTION_LOST_RESOURCE_KEY` (`"uploadConnectionLost"`).
-
-New resource keys, in `FileUploadToResourceField.properties`:
-
-| Key | Text |
-|---|---|
-| `uploadToResourceFailed` | The upload failed. |
-| `uploadConnectionLost` | The upload failed: the connection to the server was lost. |
-| `uploadToResourceRemove` | Remove |
+| `fromJson()` | Reads `clientFileName` and `contentType` | Also reads `fileName`, and falls back to `clientFileName` when it is missing, as in the answer of a resource written for Wicket 10 |
 
 ### `FileUploadToResourceField`: browser side
 
 |  | Before | After |
 |---|---|---|
-| `getClientBeforeSendCallBack()` default | `function (xhr, settings) { return true; }`. The return value was ignored and `settings` never passed | `function (xhr) { return true; }`.Returning `false` keeps the upload from being sent and calls `onUploadCanceled()` |
-| `errorMessage` given to `getClientSideUploadErrorCallBack()` | A resource key, an HTTP status text, or an exception message | Only keys: `uploadTooLarge`, `uploadSingleFileTooLarge`, `uploadTooManyFiles`, `wicket.no.files.selected`, `uploadFailed`, `uploadConnectionLost` |
-| Upload started while one runs | A second request was sent, and the two broke each other | Refused: `upload()` returns `false` and logs it. This holds as well for a field rendered anew by Ajax during the upload, which takes the upload over |
-| `cancelUpload()` after an Ajax rendering of the field during an upload | Did nothing: the upload went on | Cancels the upload |
-| Files beyond a limit of the field | Sent, then refused by the server, often with a reset connection | Not sent. The error callback gets the key of the limit, `onUploadFailure()` its text |
-| Telling the field which files arrived | `GET` with the files in the URL. Beyond about 65 files the server answered 414, and `onUploadSuccess()` was never called | `POST` |
-| `cancel()` after the upload ended | Called the cancel callback and logged "canceled" | Only logs that there is nothing to cancel |
-| Answer that is not JSON | The field waited forever | The upload fails with `uploadFailed` |
-| Timeout, set on the request by the before-send callback | Neither the error callback nor `onUploadFailure()` was called | The upload fails with `uploadFailed` |
+| `getClientBeforeSendCallBack()` | Called by `jQuery.ajax` with its `jqXHR` and `settings`. The return value was ignored | Called with the plain `XMLHttpRequest` of the upload, after `open()` and before `send()`. Returning `false` keeps the upload from being sent and calls `onUploadCanceled()` |
+| `errorMessage` given to `getClientSideUploadErrorCallBack()` | A resource key or an HTTP status text | Only keys: `uploadTooLarge`, `uploadSingleFileTooLarge`, `uploadTooManyFiles`, `wicket.no.files.selected`, `uploadFailed`, `uploadConnectionLost` |
 
-To migrate, check a before-send callback that returns `false`: it used to be ignored, and now cancels the upload. Also check an error callback that expects HTTP status texts.
+To migrate:
 
-### Drop zone and file list
-
-- `FileDropZoneBehavior` makes any component a drop zone for the files of a field.
-- `FileListBehavior`, on a `<ul>` or `<ol>`, lists the files chosen for the next upload, each with a remove button. With it, a `multiple` input collects files over several choices.
-
-Without these behaviors, the field works as before: a new choice replaces the files of the input.
-
-## Changes in Wicket 11 releases after 11.0.0
-
-### 11.1.0: `PageParameters` in hash-based collections
-
-`PageParameters.hashCode()` now agrees with `equals()`, which ignores the order of the named parameters ([#1866](https://github.com/apache/wicket/issues/1866)). The fix is backported from Wicket 12. Before, two `PageParameters` that differed only in that order were equal but had different hashes, so a `HashMap` or `HashSet` kept them as two keys.
-
-This shows in rendered pages. When a page renders a CSS or JavaScript reference header item twice for the same resource, with the same page parameters added in a different order, it now gets one `<link>` or `<script>` tag, with the URL of the first item. Before, it got two. An application that keeps `PageParameters` in a hash-based collection of its own now finds reordered parameters under the same entry.
-
-## New in Wicket 11, without migration
-
-These are additions. An application that does not use them sees no difference.
-
-- **Ajax without jQuery**: `WicketAjaxResourceReference` is an implementation of Wicket's Ajax library without jQuery, with the same JavaScript API. jQuery stays the default. Switch with`getJavaScriptLibrarySettings().setWicketAjaxReference(WicketAjaxResourceReference.get())`.
-- **Ajax veils**: `PageVeilBehavior` and `LocalVeilBehavior` in `wicket-extensions` block the page or one component while an Ajax request runs.
-- **Uploads**: `FileDropZoneBehavior` and `FileListBehavior`, described in the uploads section above.
+- In a before-send callback, use only the API of `XMLHttpRequest`, not jQuery's `done()`, `fail()` or `always()`. A callback that returns `false` now cancels the upload.
+- An error callback gets a key, not a text to show.
