@@ -18,11 +18,11 @@ package org.apache.wicket.cdi;
 
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.CDI;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import javax.naming.InitialContext;
 import javax.naming.NamingException;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Defines several strategies for looking up a CDI BeanManager in a portable way. The following
@@ -32,10 +32,10 @@ import javax.naming.NamingException;
  * <li>JNDI under java:comp/env/BeanManager (for servlet containers like Tomcat and Jetty)</li>
  * <li>CDI.current().getBeanManager() (portable lookup)</li>
  * </ul>
- *
- * This is de default strategy used in {@link CdiConfiguration} to look for a BeanManger, unless
- * one is defined in CdiConfiguration(BeanManager)
- *
+ * 
+ * {@link CdiConfiguration#configure(org.apache.wicket.Application)} uses this lookup when no
+ * BeanManager was passed to {@link CdiConfiguration#CdiConfiguration(BeanManager)}.
+ * 
  * @author papegaaij
  */
 public final class BeanManagerLookup
@@ -93,9 +93,14 @@ public final class BeanManagerLookup
 
 	private BeanManagerLookup()
 	{
-
 	}
 
+	/**
+	 * Tries the lookup strategies in order and returns the first BeanManager found. Nothing is
+	 * cached: every call runs the strategies again.
+	 * 
+	 * @return the BeanManager, or {@code null} if none of the strategies finds one
+	 */
 	public static BeanManager lookup()
 	{
 		for (BeanManagerLookupStrategy curStrategy : BeanManagerLookupStrategy.values())
@@ -108,5 +113,4 @@ public final class BeanManagerLookup
 		}
 		return null;
 	}
-
 }

@@ -32,7 +32,7 @@ import org.apache.wicket.util.collections.ClassMetaCache;
 
 /**
  * Manages lifecycle of non-contextual (non-CDI-managed) objects
- *
+ * 
  * @param <T>
  * @author igor
  */
@@ -45,11 +45,11 @@ public class NonContextual<T>
 	final InjectionTarget<T> it;
 
 	/**
-	 * Undeploys the looked up bean manager from cache
+	 * Removes the BeanManager of the current application from the cache
 	 */
 	public static void undeploy()
 	{
-		BeanManager manager = CdiConfiguration.get(Application.get()).getBeanManager();
+		BeanManager manager = currentBeanManager();
 		if (cache.containsKey(manager))
 		{
 			synchronized (lock)
@@ -65,7 +65,7 @@ public class NonContextual<T>
 
 	/**
 	 * Convenience factory method for an instance, see {@link #of(Class)}.
-	 *
+	 * 
 	 * @param <T>
 	 * @param t
 	 * @return The NonContextual for the instance's class
@@ -78,7 +78,7 @@ public class NonContextual<T>
 
 	/**
 	 * Factory method for creating non-contextual instances
-	 *
+	 * 
 	 * @param <T>
 	 * @param clazz
 	 * @return The NonContextual for the given class
@@ -98,9 +98,14 @@ public class NonContextual<T>
 		return nc;
 	}
 
+	private static BeanManager currentBeanManager()
+	{
+		return CdiConfiguration.get(Application.get()).getBeanManager();
+	}
+
 	private static ClassMetaCache<NonContextual<?>> getCache()
 	{
-		BeanManager manager = CdiConfiguration.get(Application.get()).getBeanManager();
+		BeanManager manager = currentBeanManager();
 		ClassMetaCache<NonContextual<?>> meta = cache.get(manager);
 		if (meta == null)
 		{
@@ -125,7 +130,7 @@ public class NonContextual<T>
 	@SuppressWarnings("unchecked")
 	private NonContextual(Class<? extends T> clazz)
 	{
-		BeanManager manager = CdiConfiguration.get(Application.get()).getBeanManager();
+		BeanManager manager = currentBeanManager();
 		AnnotatedType<? extends T> type = manager.createAnnotatedType(clazz);
 		this.it = (InjectionTarget<T>) manager.getInjectionTargetFactory(type)
 			.createInjectionTarget(null);
@@ -133,33 +138,31 @@ public class NonContextual<T>
 
 	/**
 	 * Injects the instance and calls any {@link PostConstruct} methods
-	 *
+	 * 
 	 * @param instance
 	 */
 	public void postConstruct(T instance)
 	{
-		CreationalContext<T> cc = CdiConfiguration.get(Application.get()).getBeanManager()
-			.createCreationalContext(null);
+		CreationalContext<T> cc = currentBeanManager().createCreationalContext(null);
 		it.inject(instance, cc);
 		it.postConstruct(instance);
 	}
 
 	/**
 	 * Injects the instance
-	 *
+	 * 
 	 * @param instance
 	 */
 	public void inject(T instance)
 	{
-		CreationalContext<T> cc = CdiConfiguration.get(Application.get()).getBeanManager()
-			.createCreationalContext(null);
+		CreationalContext<T> cc = currentBeanManager().createCreationalContext(null);
 		it.inject(instance, cc);
 	}
 
 	/**
 	 * Calls any {@link PreDestroy} methods and destroys any injected
 	 * dependencies that need to be destroyed.
-	 *
+	 * 
 	 * @param instance
 	 */
 	public void preDestroy(T instance)
