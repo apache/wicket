@@ -61,7 +61,7 @@ class PageVersioningTest
 			{
 				return () ->
 				{
-					InMemoryPageStore inMemory = new InMemoryPageStore("test", Integer.MAX_VALUE);
+					InMemoryPageStore inMemory = new InMemoryPageStore("PageVersioningTest", Integer.MAX_VALUE);
 					SerializingPageStore serializing = new SerializingPageStore(inMemory, new JavaSerializer("test"));
 					InSessionPageStore session = new InSessionPageStore(Integer.MAX_VALUE);
 					final IPageStore store = new CachingPageStore(serializing, session);

@@ -470,7 +470,7 @@ public class AsynchronousPageStoreTest
 
 		final CountDownLatch lock = new CountDownLatch(pages * sessions);
 
-		IPageStore pageStore = new InMemoryPageStore("test", Integer.MAX_VALUE) {
+		IPageStore pageStore = new InMemoryPageStore("AsynchronousPageStoreTest", Integer.MAX_VALUE) {
 			@Override
 			public void addPage(IPageContext context, IManageablePage page)
 			{

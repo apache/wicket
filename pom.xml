@@ -1596,6 +1596,30 @@
 			</build>
 		</profile>
 		<profile>
+			<!--
+				A smoke test that a change is fine, unlike 'fast', which only trims the full
+				build: runs the tests of the modules in a single JVM. The modules compile their
+				tests without running them, and wicket-coverage, which declares a profile with
+				this same id, copies their target/test-classes into its own and runs them. It
+				leaves some tests out (wicket-coverage says which), so the build without the
+				profile stays the full check.
+
+				Usage: mvn clean verify -Psmoke
+			-->
+			<id>smoke</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-surefire-plugin</artifactId>
+						<configuration>
+							<skip>true</skip>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<profile>
 			<id>java17</id>
 			<build>
 				<plugins>

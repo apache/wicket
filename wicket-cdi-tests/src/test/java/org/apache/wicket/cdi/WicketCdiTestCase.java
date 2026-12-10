@@ -29,6 +29,7 @@ import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 import io.github.cdiunit.AdditionalClasses;
 import io.github.cdiunit.junit5.CdiJUnit5Extension;
@@ -42,6 +43,8 @@ import jakarta.inject.Inject;
 		CdiShutdownCleaner.class, ComponentInjector.class, ConversationExpiryChecker.class,
 		ConversationPropagator.class, DetachEventEmitter.class, SessionInjector.class,
 		TestAppScope.class, TestConversationBean.class, AutoConversation.class })
+// cdi-unit's JNDI setup, BeanManagerLookup and NonContextual's cache are global to the JVM
+@ResourceLock("cdi")
 public abstract class WicketCdiTestCase
 {
 	@Inject
