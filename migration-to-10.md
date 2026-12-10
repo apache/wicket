@@ -22,23 +22,24 @@ As a result Wicket upgraded its dependency of Spring Framework to 6.x which also
 
 ## Automatic migration
 
-#### Add migration recipes to Wicket 10 [WICKET-7029](https://issues.apache.org/jira/browse/WICKET-7029)
-
-Apache Wicket 10 provides automatic migration based on [OpenRewrite](https://docs.openrewrite.org/).
-
-Usage:
-
-*Maven command*
+Apache Wicket 10 provides automatic migration based on [OpenRewrite](https://docs.openrewrite.org/) ([WICKET-7029](https://issues.apache.org/jira/browse/WICKET-7029)). The recipe `org.apache.wicket.MigrateToWicket10`, in the `wicket-migration` module, makes the mechanical changes. Run it on your project:
 
 ```text
-mvn -U org.openrewrite.maven:rewrite-maven-plugin:run -Drewrite.recipeArtifactCoordinates=org.apache.wicket:wicket-migration:LATEST -DactiveRecipes=org.apache.wicket.BestPractices
+mvn -U org.openrewrite.maven:rewrite-maven-plugin:run \
+  -Drewrite.recipeArtifactCoordinates=org.apache.wicket:wicket-migration:LATEST \
+  -Drewrite.activeRecipes=org.apache.wicket.MigrateToWicket10
 ```
 
-## **TODO**
+The recipe:
 
-#### Use stable version of Commons FileUpload [FILEUPLOAD-309](https://issues.apache.org/jira/browse/FILEUPLOAD-309)
+- moves the project to Java 17, with the `UpgradeToJava17` recipe of OpenRewrite;
+- moves the project from the `javax` APIs to Jakarta, with the `JavaxMigrationToJakarta` recipe of OpenRewrite;
+- changes the version of the `org.apache.wicket` dependencies to 10;
+- adds `org.apache.wicket:wicket-tester` when the project uses `org.apache.wicket.util.tester`;
+- moves `PushHeaderItem` to `org.apache.wicket.markup.head.http2` and removes the `wicket-http2` dependencies;
+- moves `wicket-metrics` to the groupId `org.apache.wicket.experimental.wicket10`.
 
-#### Re-enable cdi-unit tests once there is a new release [cdi-unit#195](https://github.com/cdi-unit/cdi-unit/issues/195)
+The recipe `org.apache.wicket.BestPractices` runs `MigrateToWicket10` and also replaces anonymous implementations of a functional interface, such as `IModel`, with lambdas. To have that done in the same run, activate it instead with `-Drewrite.activeRecipes=org.apache.wicket.BestPractices`.
 
 ## **Changes**
 
@@ -62,15 +63,9 @@ For example:
 
 With CSS rule like *p + p {color: red;}* then the text color of any paragraph that follows another paragraph will be red. But if an HTML comment appears between them then the rule won't apply.
 
-#### Make ApplicationContextMock smarter by delegating to DefaultListableBeanFactory [WICKET-6893](https://issues.apache.org/jira/browse/WICKET-6893)
+#### ApplicationContextMock extends AbstractApplicationContext [WICKET-6893](https://issues.apache.org/jira/browse/WICKET-6893)
 
-ApplicationContextMock now uses internally an instance of DefaultListableBeanFactory and this way it implements almost all methods of Spring's ApplicationContext. In addition ApplicationContextMock now extends from Spring's AbstractApplicationContext and thus could be used fully in AnnotProxyFieldValueFactory and SpringBeanLocator.
-
-#### Replace CGLib with ByteBuddy [WICKET-6913](https://issues.apache.org/jira/browse/WICKET-6913)
-
-Wicket used CGLib for creating serializable proxies for classes. CGLib is not well maintained since several years and it does not work with JDK 17 where illegal access is no more allowed. For this reason it usage has been replaced with ByteBuddy library.
-
-This is a change in implementation in wicket-ioc module, without API changes for the end-user applications!
+`ApplicationContextMock` now extends Spring's `AbstractApplicationContext`, so check a subclass of your own against the methods it inherits from there.
 
 ## **Dependencies**
 
@@ -88,14 +83,6 @@ Upgrade Guice to 7.0.0 [WICKET-7053](https://issues.apache.org/jira/browse/WICKE
 
 #### Commons Fileupload to 2.x [WICKET-6915](https://issues.apache.org/jira/browse/WICKET-6915)
 
-#### Jackson to 2.13.x
+#### wicket-ioc no longer brings in cglib [WICKET-6913](https://issues.apache.org/jira/browse/WICKET-6913)
 
-Upgrade Jackson to 2.13.4 [WICKET-7009](https://issues.apache.org/jira/browse/WICKET-7009)
-
-## **Changes in Wicket 10 releases after 10.0.0**
-
-#### 10.13.0: `PageParameters.hashCode()` ignores the order of named parameters [#1866](https://github.com/apache/wicket/issues/1866)
-
-`PageParameters.hashCode()` now agrees with `equals()`, which ignores the order of the named parameters ([#1866](https://github.com/apache/wicket/issues/1866)). The fix is backported from Wicket 12. Before, two `PageParameters` that differed only in that order were equal but had different hashes, so a `HashMap` or `HashSet` kept them as two keys.
-
-This shows in rendered pages. When a page renders a CSS or JavaScript reference header item twice for the same resource, with the same page parameters added in a different order, it now gets one `<link>` or `<script>` tag, with the URL of the first item. Before, it got two. An application that keeps `PageParameters` in a hash-based collection of its own now finds reordered parameters under the same entry.
+Wicket creates its injection proxies with ByteBuddy instead of cglib. `wicket-ioc`, and through it `wicket-spring` and `wicket-guice`, no longer depends on `cglib:cglib`: if your application uses cglib itself, declare it as a dependency of your own. The system property `wicket.ioc.useByteBuddy` no longer has any effect and can be removed.
