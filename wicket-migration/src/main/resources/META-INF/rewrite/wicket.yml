@@ -19,8 +19,8 @@ name: org.apache.wicket.BestPractices
 displayName: Wicket best practices
 description: Applies Wicket best practices such as minimizing anonymous inner classes and upgrading to the latest version.
 recipeList:
-  - org.openrewrite.java.cleanup.LambdaBlockToExpression
-  - org.openrewrite.java.cleanup.UseLambdaForFunctionalInterface
+  - org.openrewrite.staticanalysis.LambdaBlockToExpression
+  - org.openrewrite.staticanalysis.UseLambdaForFunctionalInterface
   - org.apache.wicket.MigrateToWicket10
 ---
 # https://cwiki.apache.org/confluence/display/WICKET/Migration+to+Wicket+10.0
