@@ -124,12 +124,12 @@ An application that uses `AjaxRequestTarget`, the web socket request handler or 
 
 ## `PackageMapper` no longer serves subpackages by default
 
-`PackageMapper` now limits both URL encoding and decoding to the mounted package by default, excluding subpackages ([#2089](https://github.com/apache/wicket/pull/2089)). Before, `buildUrl()` and `checkPageClass()` matched only the mounted package, while `parseRequest()` did not call `checkPageClass()` and decoded dotted segments as classes in subpackages of the mounted package; with `includeSubpackages` defaulting to `false`, subpackage URLs now return 404.
+A package mount now serves only the pages directly in the mounted package ([#2089](https://github.com/apache/wicket/pull/2089)). Before, it also served the pages in its subpackages: after `mountPackage("/app", HomePage.class)` with `HomePage` in `com.example`, the URL `/app/admin.UsersPage` rendered `com.example.admin.UsersPage`, although the mapper never generated that URL itself. Such a URL now gets a 404, whether it is bookmarkable, carries a page instance (`?15`) or is a listener URL.
 
 This affects:
 
-- links or bookmarks pointing into a subpackage of a package mounted with `mountPackage`;
-- subclasses whose `transformFromUrl()` maps a segment into a subpackage;
-- subclasses overriding `checkPageClass()`, which now also controls which URLs `parseRequest()` decodes.
+- links or bookmarks pointing into a subpackage of a mounted package;
+- subclasses of `PackageMapper` whose `transformFromUrl()` maps a name into a subpackage;
+- subclasses of `PackageMapper` overriding `checkPageClass()`, which now also decides which URLs the mapper accepts, not only which ones it generates.
 
-To restore subpackage matching, call `mountPackage(...).setIncludeSubpackages(true)` (or configure `setIncludeSubpackages(true)` on the `PackageMapper`). Note that setting `includeSubpackages` to `true` also makes the mapper generate URLs for pages in subpackages, ahead of mappers that were mounted earlier.
+To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.

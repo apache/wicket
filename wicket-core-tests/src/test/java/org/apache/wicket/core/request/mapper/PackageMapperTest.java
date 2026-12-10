@@ -22,6 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.wicket.MockPage;
 import org.apache.wicket.core.request.handler.BookmarkableListenerRequestHandler;
@@ -794,10 +798,10 @@ class PackageMapperTest extends AbstractMapperTest
 	}
 
 	@Test
-	void checkPageClassOnlyReceivesNonAbstractPagesWhenParsing()
+	void permissiveCheckPageClassDoesNotEncodeExcludedSubpackages()
 	{
-		PackageMapper inspectingMapper = new PackageMapper(MOUNT_PATH,
-			PackageName.forClass(org.apache.wicket.Localizer.class))
+		PackageMapper permissiveMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(MockPage.class))
 		{
 			@Override
 			protected IMapperContext getContext()
@@ -808,14 +812,68 @@ class PackageMapperTest extends AbstractMapperTest
 			@Override
 			protected boolean checkPageClass(Class<? extends IRequestablePage> pageClass)
 			{
-				assertTrue(IRequestablePage.class.isAssignableFrom(pageClass));
+				return true;
+			}
+		};
+
+		assertNull(permissiveMapper.mapHandler(
+			new BookmarkablePageRequestHandler(new PageProvider(OuterPage.class))));
+	}
+
+	@Test
+	void checkPageClassOnlyReceivesNonAbstractPagesWhenParsing()
+	{
+		List<Class<?>> checkedClasses = new ArrayList<>();
+		PackageMapper inspectingMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(PackageMapperTest.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+
+			@Override
+			protected boolean checkPageClass(Class<? extends IRequestablePage> pageClass)
+			{
+				checkedClasses.add(pageClass);
 				return super.checkPageClass(pageClass);
 			}
 		};
 
-		assertNull(inspectingMapper.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/Localizer"))));
 		assertNull(inspectingMapper
-			.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/core.request.mapper.MockPage"))));
+			.mapRequest(getRequest(Url.parse(MOUNT_PATH + "/PackageMapperTest"))));
+		assertNull(inspectingMapper.mapRequest(
+			getRequest(Url.parse(MOUNT_PATH + "/PackageMapperTest$AbstractNestedPage"))));
+		assertThat(inspectingMapper.mapRequest(
+			getRequest(Url.parse(MOUNT_PATH + "/PackageMapperTest$OuterPage"))))
+			.isInstanceOf(RenderPageRequestHandler.class);
+
+		assertEquals(List.of(OuterPage.class), checkedClasses);
+	}
+
+	@Test
+	void excludedSubpackageIsRejectedBeforeClassLookup()
+	{
+		PackageMapper lookupFailingMapper = new PackageMapper(MOUNT_PATH,
+			PackageName.forClass(MockPage.class))
+		{
+			@Override
+			protected IMapperContext getContext()
+			{
+				return context;
+			}
+
+			@Override
+			protected Class<? extends IRequestablePage> getPageClass(String name)
+			{
+				return fail("unexpected class lookup: " + name);
+			}
+		};
+
+		Url subpackageUrl = Url
+			.parse(MOUNT_PATH + "/core.request.mapper.PackageMapperTest$OuterPage");
+		assertNull(lookupFailingMapper.mapRequest(getRequest(subpackageUrl)));
 	}
 
 	public static class OuterPage extends MockPage
@@ -826,5 +884,10 @@ class PackageMapperTest extends AbstractMapperTest
 		{
 			private static final long serialVersionUID = 1L;
 		}
+	}
+
+	public abstract static class AbstractNestedPage extends MockPage
+	{
+		private static final long serialVersionUID = 1L;
 	}
 }
