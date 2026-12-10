@@ -250,7 +250,7 @@ class UrlTest
 		String s = "http://me:secret@localhost";
 		Url url = Url.parse(s);
 		assertEquals("http", url.getProtocol());
-		assertEquals("me:secret@localhost", url.getHost());
+		assertEquals("localhost", url.getHost());
 	}
 
 	/**
@@ -262,7 +262,7 @@ class UrlTest
 		String s = "http://me:secret@localhost:8080";
 		Url url = Url.parse(s);
 		assertEquals("http", url.getProtocol());
-		assertEquals("me:secret@localhost", url.getHost());
+		assertEquals("localhost", url.getHost());
 		assertEquals(Integer.valueOf(8080), url.getPort());
 	}
 
@@ -731,7 +731,7 @@ class UrlTest
 		assertEquals("ftp://myhost/foo", url.toString(StringMode.FULL));
 
 		url = Url.parse("ftp://user:pass@myhost:21/foo");
-		checkUrl(url, "ftp", "user:pass@myhost", 21, "", "foo");
+		checkUrl(url, "ftp", "myhost", 21, "", "foo");
 		assertTrue(url.isFull());
 		assertEquals("ftp://user:pass@myhost/foo", url.toString(StringMode.FULL));
 
@@ -824,6 +824,81 @@ class UrlTest
 		assertEquals("host", url.getHost());
 		assertEquals(Integer.valueOf(9090), url.getPort());
 
+	}
+
+	@Test
+	void parseProtocolLessWithSlashSlashColonInPath()
+	{
+		String s = "//archive.example/web/2020/http://example.com/";
+		Url url = Url.parse(s);
+		checkUrl(url, null, "archive.example", null, "", "web", "2020", "http:", "", "example.com",
+			"");
+		assertEquals(s, url.toString(StringMode.FULL));
+
+		s = "//www.example.org:8080/go/https://example.net/x";
+		url = Url.parse(s);
+		checkUrl(url, null, "www.example.org", 8080, "", "go", "https:", "", "example.net", "x");
+		assertEquals(s, url.toString(StringMode.FULL));
+	}
+
+	@Test
+	void parseInvalidSchemeAsRelative()
+	{
+		String s = "http:example.net://example.com/";
+		Url url = Url.parse(s);
+		checkUrl(url, null, null, null, "http:example.net:", "", "example.com", "");
+		assertFalse(url.isFull());
+		assertEquals(s, url.toString());
+
+		s = "1http://example.com/";
+		url = Url.parse(s);
+		checkUrl(url, null, null, null, "1http:", "", "example.com", "");
+		assertFalse(url.isFull());
+		assertEquals(s, url.toString());
+
+		s = "a1+.-://example.com/x";
+		url = Url.parse(s);
+		checkUrl(url, "a1+.-", "example.com", null, "", "x");
+		assertTrue(url.isFull());
+		assertEquals(s, url.toString(StringMode.FULL));
+	}
+
+	@Test
+	void parseUserInfo()
+	{
+		String s = "//user@example.com/a";
+		Url url = Url.parse(s);
+		checkUrl(url, null, "example.com", null, "", "a");
+		assertEquals(s, url.toString(StringMode.FULL));
+
+		s = "//user@example.com:8080/a";
+		url = Url.parse(s);
+		checkUrl(url, null, "example.com", 8080, "", "a");
+		assertEquals(s, url.toString(StringMode.FULL));
+
+		s = "http://user:pass:word@[::1]:8080/a@b";
+		url = Url.parse(s);
+		checkUrl(url, "http", "[::1]", 8080, "", "a@b");
+		assertEquals(s, url.toString(StringMode.FULL));
+		assertEquals(s, new Url(url).toString(StringMode.FULL));
+
+		url.setHost("example.com");
+		assertEquals("http://example.com:8080/a@b", url.toString(StringMode.FULL));
+
+		url = Url.parse("http://a@b@example.com/");
+		checkUrl(url, "http", "example.com", 80, "", "");
+
+		url = Url.parse("http://user;x@example.com");
+		checkUrl(url, "http", "example.com", 80, "", "");
+		assertEquals("http://user;x@example.com/", url.toString(StringMode.FULL));
+
+		url = Url.parse("http://user@example.com;jsessionid=1");
+		checkUrl(url, "http", "example.com", 80, ";jsessionid=1");
+
+		s = "http://example.net\\@example.com/a";
+		url = Url.parse(s);
+		checkUrl(url, "http", "example.net\\@example.com", 80, "", "a");
+		assertEquals(s, url.toString(StringMode.FULL));
 	}
 
 	@Test

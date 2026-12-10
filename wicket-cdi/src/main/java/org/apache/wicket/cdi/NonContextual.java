@@ -27,6 +27,7 @@ import jakarta.enterprise.inject.spi.AnnotatedType;
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.InjectionTarget;
 
+import org.apache.wicket.Application;
 import org.apache.wicket.util.collections.ClassMetaCache;
 
 /**
@@ -44,18 +45,19 @@ public class NonContextual<T>
 	final InjectionTarget<T> it;
 
 	/**
-	 * Undeploys the looked up bean manager from cache
+	 * Removes the BeanManager of the current application from the cache
 	 */
 	public static void undeploy()
 	{
-		if (cache.containsKey(BeanManagerLookup.lookup()))
+		BeanManager manager = currentBeanManager();
+		if (cache.containsKey(manager))
 		{
 			synchronized (lock)
 			{
 				// copy-on-write the cache
 				Map<BeanManager, ClassMetaCache<NonContextual<?>>> newCache = new WeakHashMap<BeanManager, ClassMetaCache<NonContextual<?>>>(
 						cache);
-				newCache.remove(BeanManagerLookup.lookup());
+				newCache.remove(manager);
 				cache = Collections.unmodifiableMap(newCache);
 			}
 		}
@@ -96,14 +98,19 @@ public class NonContextual<T>
 		return nc;
 	}
 
+	private static BeanManager currentBeanManager()
+	{
+		return CdiConfiguration.get(Application.get()).getBeanManager();
+	}
+
 	private static ClassMetaCache<NonContextual<?>> getCache()
 	{
-		ClassMetaCache<NonContextual<?>> meta = cache.get(BeanManagerLookup.lookup());
+		BeanManager manager = currentBeanManager();
+		ClassMetaCache<NonContextual<?>> meta = cache.get(manager);
 		if (meta == null)
 		{
 			synchronized (lock)
 			{
-				BeanManager manager = BeanManagerLookup.lookup();
 				meta = cache.get(manager);
 				if (meta == null)
 				{
@@ -123,7 +130,7 @@ public class NonContextual<T>
 	@SuppressWarnings("unchecked")
 	private NonContextual(Class<? extends T> clazz)
 	{
-		BeanManager manager = BeanManagerLookup.lookup();
+		BeanManager manager = currentBeanManager();
 		AnnotatedType<? extends T> type = manager.createAnnotatedType(clazz);
 		this.it = (InjectionTarget<T>) manager.getInjectionTargetFactory(type)
 			.createInjectionTarget(null);
@@ -136,7 +143,7 @@ public class NonContextual<T>
 	 */
 	public void postConstruct(T instance)
 	{
-		CreationalContext<T> cc = BeanManagerLookup.lookup().createCreationalContext(null);
+		CreationalContext<T> cc = currentBeanManager().createCreationalContext(null);
 		it.inject(instance, cc);
 		it.postConstruct(instance);
 	}
@@ -148,7 +155,7 @@ public class NonContextual<T>
 	 */
 	public void inject(T instance)
 	{
-		CreationalContext<T> cc = BeanManagerLookup.lookup().createCreationalContext(null);
+		CreationalContext<T> cc = currentBeanManager().createCreationalContext(null);
 		it.inject(instance, cc);
 	}
 

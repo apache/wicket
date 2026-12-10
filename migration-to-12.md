@@ -122,6 +122,24 @@ An Ajax response can carry named data for client-side code, besides components a
 
 An application that uses `AjaxRequestTarget`, the web socket request handler or `XmlPartialPageUpdate` sees no change. A class that implements `IPartialPageRequestHandler` without extending `AbstractPartialPageRequestHandler`, or that extends `PartialPageUpdate` without extending `XmlPartialPageUpdate`, no longer compiles until it implements the new method.
 
+## The CDI `BeanManager` is passed to the `CdiConfiguration` constructor
+
+`CdiConfiguration` no longer has `setBeanManager`, `setFallbackBeanManager` and `getFallbackBeanManager` (WICKET-7126). Pass the `BeanManager` to the new constructor instead: `new CdiConfiguration(beanManager).configure(this)`. Without one, `configure(Application)` looks the `BeanManager` up once, through JNDI or `CDI.current()`, and the application keeps using it. When the lookup finds none, `configure` throws an `IllegalStateException`. To keep a fallback, look the `BeanManager` up yourself:
+
+```java
+BeanManager beanManager = BeanManagerLookup.lookup();
+new CdiConfiguration(beanManager != null ? beanManager : fallbackBeanManager).configure(this);
+```
+
+Before, the `BeanManager` was looked up again for every injection, and the strategy that found it was kept in a static field shared by all applications in the class loader. Once one application had found its `BeanManager` through JNDI or the CDI provider, a `BeanManager` set on the configuration of another application was ignored. Code that set this private field by reflection to avoid the repeated lookups can be removed.
+
+The methods that remain changed as well:
+
+- `CdiConfiguration.get(Application)` throws an `IllegalStateException` for an application that is not configured for CDI, where it returned `null`.
+- `CdiConfiguration#getBeanManager()` throws an `IllegalStateException` when no `BeanManager` was passed to the constructor and `configure` has not run yet, where it returned `null`.
+- `BeanManagerLookup.lookup()` returns `null` when none of its strategies finds a `BeanManager`, where it threw an `IllegalStateException`. It no longer remembers the strategy that succeeded, so every call does the lookups again.
+- `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Before, that depended on which lookup strategy had succeeded last. Outside a request, bind the application with `ThreadContext.setApplication` first.
+
 ## `PackageMapper` no longer serves subpackages by default
 
 A package mount now serves only the pages directly in the mounted package ([#2089](https://github.com/apache/wicket/pull/2089)). Before, it also served the pages in its subpackages: after `mountPackage("/app", HomePage.class)` with `HomePage` in `com.example`, the URL `/app/admin.UsersPage` rendered `com.example.admin.UsersPage`, although the mapper never generated that URL itself. Such a URL now gets a 404, whether it is bookmarkable, carries a page instance (`?15`) or is a listener URL.

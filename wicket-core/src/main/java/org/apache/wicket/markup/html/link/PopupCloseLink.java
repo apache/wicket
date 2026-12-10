@@ -16,11 +16,13 @@
  */
 package org.apache.wicket.markup.html.link;
 
+import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.IModel;
 
 /**
- * Closes a popup window and cleans up any related session page map for the popup.
+ * A link that closes the popup window it is clicked in.
  * 
  * @author Jonathan Locke
  * @param <T>
@@ -36,6 +38,14 @@ public class PopupCloseLink<T> extends Link<T>
 	public static final class ClosePopupPage extends WebPage
 	{
 		private static final long serialVersionUID = 1L;
+
+		@Override
+		public void renderHead(IHeaderResponse response)
+		{
+			super.renderHead(response);
+			response.render(JavaScriptHeaderItem.forScript(
+				"window.addEventListener('load', () => window.close());", "wicket-close-popup"));
+		}
 	}
 
 	/**
@@ -65,7 +75,6 @@ public class PopupCloseLink<T> extends Link<T>
 	@Override
 	public void onClick()
 	{
-		// Web page closes window using javascript code in PopupCloseLink$ClosePopupPage.html
 		setResponsePage(ClosePopupPage.class);
 	}
 }
