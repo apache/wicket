@@ -161,6 +161,43 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void reportUriAcceptsRelativePath()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().reportBackAt("cspviolation");
+
+        assertEquals("cspviolation",
+                configuration.getDirectives().get(CSPDirective.REPORT_URI).get(0).toString());
+    }
+
+    @Test
+    void reportUriRejectsAbsoluteUrl()
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().reportBackAt("https://evil.example/report"));
+    }
+
+    @Test
+    void reportUriRejectsProtocolRelativeUrl()
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().reportBackAt("//evil.example/report"));
+    }
+
+    @Test
+    void reportUriRejectsMalformedPath()
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().reportBackAt("csp violation"));
+    }
+
+    @Test
+    void reportUriRejectsAbsoluteUriValue()
+    {
+        assertThrows(IllegalArgumentException.class, () ->
+                CSPDirective.REPORT_URI.checkValueForDirective(new RelativeURICSPValue("http://report.example.com"), List.of()));
+    }
+
+    @Test
     void presetsDoNotRequireTrustedTypes()
     {
         CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();

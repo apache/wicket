@@ -183,8 +183,10 @@ public class CSPHeaderConfiguration
 	 * prevent this.
 	 *
 	 * @param mountPath
-	 *            The path to report the violations at.
+	 *            The path to report the violations at, relative to the context root.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when {@code mountPath} is not a relative URI or is malformed
 	 * @see <a href=
 	 *      "https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp">https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp</a>
 	 */
