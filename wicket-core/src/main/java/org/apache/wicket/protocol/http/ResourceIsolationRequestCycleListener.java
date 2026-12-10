@@ -445,6 +445,91 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	}
 
 	/**
+	 * Decides whether {@code request} may invoke a listener on {@code targetedPage} when that
+	 * request is not processed by a {@link RequestCycle} of its own, so that
+	 * {@link #onRequestHandlerResolved(RequestCycle, IRequestHandler)} never sees it. The handshake
+	 * that opens a WebSocket connection is such a request: the servlet container handles it, and
+	 * the messages that follow over the connection invoke listeners on the page it named.
+	 * <p>
+	 * The decision is the one taken for a listener invocation in a request cycle. Nothing is
+	 * checked when this listener is not {@link #isEnabled() enabled}, when the path of the request
+	 * is exempted, or when {@link #isChecked(IRequestablePage)} opts the page out. Otherwise the
+	 * policies decide, and the action configured for a disallowed or an unknown outcome applies:
+	 * {@link CsrfAction#ALLOW} allows the request, while {@link CsrfAction#ABORT} and
+	 * {@link CsrfAction#SUPPRESS} both refuse it, because there is neither a response to abort nor
+	 * a page to render in its place.
+	 * <p>
+	 * A request that names a page that does not exist is refused, unless this listener is not
+	 * enabled or the path of the request is exempted.
+	 * There is nothing to check it against, and a page created later under the same id must not
+	 * inherit a connection that was never checked.
+	 *
+	 * @param request
+	 *            the request, as the client sent it
+	 * @param targetedPage
+	 *            the page whose listeners the request would invoke, or {@code null} when there is
+	 *            no such page
+	 * @return {@code true} when the request may invoke a listener on the page
+	 * @since 10.13.0
+	 */
+	public boolean isListenerInvocationAllowed(HttpServletRequest request,
+		IRequestablePage targetedPage)
+	{
+		if (!isEnabled())
+		{
+			log.trace("CSRF listener is disabled, no checks performed");
+			return true;
+		}
+
+		String pathInfo = request.getPathInfo();
+		if (exemptedPaths.contains(pathInfo))
+		{
+			log.debug("Allowing request to {} because it matches an exempted path", pathInfo);
+			return true;
+		}
+
+		if (targetedPage == null)
+		{
+			log.info(
+				"Possible CSRF attack, request URL: {}, action: refused, the targeted page does not exist",
+				request.getRequestURL());
+			return false;
+		}
+
+		if (!isChecked(targetedPage))
+		{
+			log.debug("Targeted page {} was opted out of resource isolation, allowed",
+				targetedPage.getClass().getName());
+			return true;
+		}
+
+		ResourceIsolationOutcome outcome = outcomeFor(request, targetedPage, RequestType.LISTENER);
+
+		CsrfAction action;
+		if (ResourceIsolationOutcome.DISALLOWED.equals(outcome))
+		{
+			action = disallowedOutcomeAction;
+		}
+		else if (ResourceIsolationOutcome.UNKNOWN.equals(outcome))
+		{
+			action = unknownOutcomeAction;
+		}
+		else
+		{
+			return true;
+		}
+
+		if (action == CsrfAction.ALLOW)
+		{
+			allowHandler(request, targetedPage);
+			return true;
+		}
+
+		log.info("Possible CSRF attack, request URL: {}, action: refused", request.getRequestURL());
+		return false;
+	}
+
+	/**
 	 * Allow isolation policy to add headers.
 	 * 
 	 * @see IResourceIsolationPolicy#setHeaders(HttpServletResponse)
