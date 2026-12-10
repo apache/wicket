@@ -20,7 +20,7 @@
 	<parent>
 		<groupId>org.apache.wicket</groupId>
 		<artifactId>wicket-parent</artifactId>
-		<version>11.0.0-SNAPSHOT</version>
+		<version>12.0.0-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<artifactId>wicket-core</artifactId>
@@ -46,8 +46,6 @@ org.apache.wicket.ajax.markup.html;-noimport:=true,
 org.apache.wicket.ajax.markup.html.form;-noimport:=true,
 org.apache.wicket.ajax.markup.html.navigation.paging;-noimport:=true,
 org.apache.wicket.application;-noimport:=true,
-org.apache.wicket.authentication;-noimport:=true,
-org.apache.wicket.authentication.strategy;-noimport:=true,
 org.apache.wicket.authorization;-noimport:=true,
 org.apache.wicket.authorization.strategies;-noimport:=true,
 org.apache.wicket.authorization.strategies.action;-noimport:=true,
@@ -90,7 +88,6 @@ org.apache.wicket.markup.html.form.upload.resource;-noimport:=true,
 org.apache.wicket.markup.html.form.validation;-noimport:=true,
 org.apache.wicket.markup.html.image;-noimport:=true,
 org.apache.wicket.markup.html.image.resource;-noimport:=true,
-org.apache.wicket.markup.html.include;-noimport:=true,
 org.apache.wicket.markup.html.internal;-noimport:=true,
 org.apache.wicket.markup.html.link;-noimport:=true,
 org.apache.wicket.markup.html.list;-noimport:=true,
@@ -114,7 +111,6 @@ org.apache.wicket.model;-noimport:=true,
 org.apache.wicket.model.util;-noimport:=true,
 org.apache.wicket.page;-noimport:=true,
 org.apache.wicket.pageStore;-noimport:=true,
-org.apache.wicket.pageStore.crypt;-noimport:=true,
 org.apache.wicket.pageStore.disk;-noimport:=true,
 org.apache.wicket.protocol.http;-noimport:=true,
 org.apache.wicket.protocol.http.mock;-noimport:=true,
@@ -153,6 +149,14 @@ org.apache.wicket.validation.validator;-noimport:=true
 			<artifactId>openjson</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-collections4</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.apache.commons</groupId>
+			<artifactId>commons-fileupload2-jakarta-servlet5</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.apache.wicket</groupId>
 			<artifactId>wicket-request</artifactId>
 		</dependency>
@@ -177,8 +181,14 @@ org.apache.wicket.validation.validator;-noimport:=true
 	<build>
 		<plugins>
 			<plugin>
-				<groupId>org.primefaces.extensions</groupId>
-				<artifactId>resources-optimizer-maven-plugin</artifactId>
+				<groupId>com.github.eirslett</groupId>
+				<artifactId>frontend-maven-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>minify</id>
+						<phase>process-classes</phase>
+					</execution>
+				</executions>
 			</plugin>
 		</plugins>
 	</build>

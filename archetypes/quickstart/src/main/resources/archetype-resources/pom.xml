@@ -70,7 +70,9 @@
 		</dependency>
 		-->
 
-		<!-- LOGGING DEPENDENCIES - SLF4J-SIMPLE -->
+		<!-- LOGGING DEPENDENCIES - SLF4J-SIMPLE, for Start, jetty:run and the tests.
+			The maven-war-plugin leaves it out of the WAR: a container without an SLF4J
+			back end of its own needs one added. -->
 		<dependency>
 			<groupId>org.slf4j</groupId>
 			<artifactId>slf4j-simple</artifactId>
@@ -100,31 +102,27 @@
 		</dependency>
 		<dependency>
 			<groupId>org.eclipse.jetty</groupId>
-			<artifactId>jetty-webapp</artifactId>
-			<scope>test</scope>
-			<version>${jetty.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.eclipse.jetty</groupId>
 			<artifactId>jetty-jmx</artifactId>
 			<scope>test</scope>
 			<version>${jetty.version}</version>
 		</dependency>
+			<!--
+				eeXX MUST be aligned with servlet version
+				https://jakarta.ee/specifications/servlet/
+			-->
 		<dependency>
-			<groupId>org.eclipse.jetty.websocket</groupId>
-			<artifactId>websocket-jakarta-server</artifactId>
+			<groupId>org.eclipse.jetty.ee11</groupId>
+			<artifactId>jetty-ee11-webapp</artifactId>
 			<scope>test</scope>
 			<version>${jetty.version}</version>
 		</dependency>
-
-		<!-- uncomment if WebSocket support is needed
+		<!-- comment if WebSocket support is needed -->
 		<dependency>
-			<groupId>org.eclipse.jetty.websocket</groupId>
-			<artifactId>websocket-jakarta-server</artifactId>
-			<version>${jetty.version}</version>
+			<groupId>org.eclipse.jetty.ee11.websocket</groupId>
+			<artifactId>jetty-ee11-websocket-jakarta-server</artifactId>
 			<scope>test</scope>
+			<version>${jetty.version}</version>
 		</dependency>
-		-->
 	</dependencies>
 	<build>
 		<resources>
@@ -177,17 +175,17 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-war-plugin</artifactId>
 				<version>@maven-war-plugin.version@</version>
+				<configuration>
+					<packagingExcludes>WEB-INF/lib/slf4j-simple-*.jar</packagingExcludes>
+				</configuration>
 			</plugin>
 			<plugin>
-				<groupId>org.eclipse.jetty</groupId>
-				<artifactId>jetty-maven-plugin</artifactId>
+				<groupId>org.eclipse.jetty.ee11</groupId>
+				<artifactId>jetty-ee11-maven-plugin</artifactId>
 				<version>${jetty.version}</version>
 				<configuration>
 					<systemProperties>
-						<systemProperty>
-							<name>maven.project.build.directory.test-classes</name>
-							<value>${project.build.directory}/test-classes</value>
-						</systemProperty>
+						<maven.project.build.directory.test-classes>${project.build.directory}/test-classes</maven.project.build.directory.test-classes>
 					</systemProperties>
 					<jettyXmls>${project.basedir}/src/test/jetty/jetty.xml,${project.basedir}/src/test/jetty/jetty-ssl.xml,${project.basedir}/src/test/jetty/jetty-http.xml,${project.basedir}/src/test/jetty/jetty-https.xml</jettyXmls>
 				</configuration>

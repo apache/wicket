@@ -20,11 +20,11 @@
 	<parent>
 		<groupId>org.apache</groupId>
 		<artifactId>apache</artifactId>
-		<version>35</version>
+		<version>40</version>
 	</parent>
 	<groupId>org.apache.wicket</groupId>
 	<artifactId>wicket-parent</artifactId>
-	<version>11.0.0-SNAPSHOT</version>
+	<version>12.0.0-SNAPSHOT</version>
 	<packaging>pom</packaging>
 	<name>Wicket Parent</name>
 	<description>Wicket is a Java-based open source component web application framework.</description>
@@ -42,8 +42,8 @@
 	</organization>
 	<inceptionYear>2006</inceptionYear>
 	<ciManagement>
-		<system>BuildBot</system>
-		<url>http://ci.apache.org/builders/wicket-master</url>
+		<system>GitHub Actions</system>
+		<url>https://github.com/apache/wicket/actions</url>
 	</ciManagement>
 	<mailingLists>
 		<mailingList>
@@ -75,8 +75,8 @@
 		</mailingList>
 	</mailingLists>
 	<issueManagement>
-		<system>jira</system>
-		<url>http://issues.apache.org/jira/browse/WICKET</url>
+		<system>GitHub</system>
+		<url>https://github.com/apache/wicket/issues</url>
 	</issueManagement>
 	<developers>
 		<developer>
@@ -89,15 +89,16 @@
 		</developer>
 	</developers>
 	<scm>
-		<connection>scm:git:http://git-wip-us.apache.org/repos/asf/wicket.git</connection>
-		<developerConnection>scm:git:https://git-wip-us.apache.org/repos/asf/wicket.git</developerConnection>
-		<url>http://git-wip-us.apache.org/repos/asf/wicket/repo?p=wicket.git</url>
+		<connection>scm:git:https://gitbox.apache.org/repos/asf/wicket.git</connection>
+		<developerConnection>scm:git:https://gitbox.apache.org/repos/asf/wicket.git</developerConnection>
+		<url>https://github.com/apache/wicket</url>
 		<tag>HEAD</tag>
 	</scm>
 
 	<modules>
 		<!-- wicket-eclipse-settings is separate released -->
 		<module>wicket</module>
+		<module>wicket-bom</module>
 		<module>wicket-core</module>
 		<module>wicket-core-tests</module>
 		<module>wicket-util</module>
@@ -121,92 +122,121 @@
 		<module>wicket-native-websocket</module>
 		<module>wicket-bean-validation</module>
 		<module>wicket-user-guide</module>
-        <module>wicket-migration</module>
+		<module>wicket-migration</module>
 		<module>wicket-tester</module>
 		<module>wicket-extensions-tester</module>
-    </modules>
+		<module>wicket-benchmarks</module>
+		<!-- must stay last: aggregates the JaCoCo data of every module above -->
+		<module>wicket-coverage</module>
+	</modules>
 	<properties>
 		<!-- Encoding -->
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-		<project.build.outputTimestamp>2026-01-31T19:00:35Z</project.build.outputTimestamp>
+		<project.build.outputTimestamp>2026-11-01T20:20:54Z</project.build.outputTimestamp>
 
+		<!--
+			Late-bound placeholder for the JaCoCo agent's -javaagent argument, consumed
+			by maven-surefire-plugin's <argLine> as @{jacoco.argLine}.
+
+			This property MUST stay declared, even though it is empty: surefire only
+			substitutes @{x} for properties that actually exist, otherwise it passes the
+			literal "@{x}" to the forked JVM and every test module fails with
+			"Unrecognized option". jacoco:prepare-agent overwrites the value; see
+			<propertyName> in the 'coverage' profile.
+		-->
+		<jacoco.argLine />
 		<javadoc.additionalJOption />
-		<javadoc.jdk.apidocs.link>https://docs.oracle.com/en/java/javase/${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
 
 		<maven.compiler.showDeprecation>true</maven.compiler.showDeprecation>
 		<maven.compiler.showWarnings>true</maven.compiler.showWarnings>
 		<maven.compiler.source>21</maven.compiler.source>
 		<maven.compiler.target>21</maven.compiler.target>
+		<maven.compiler.release>21</maven.compiler.release>
 
 		<!-- Project Versions -->
-		<asm.version>9.9.1</asm.version>
-		<aspectj.version>1.9.25.1</aspectj.version>
+		<asm.version>9.11.1</asm.version>
+		<aspectj.version>1.9.27</aspectj.version>
 		<assertj-core.version>3.27.7</assertj-core.version>
-		<bouncycastle.version>1.83</bouncycastle.version>
-		<byte-buddy.version>1.18.4</byte-buddy.version>
+		<bouncycastle.version>1.87</bouncycastle.version>
+		<byte-buddy.version>1.18.17</byte-buddy.version>
 		<cdi-unit.version>5.0.0-EA7</cdi-unit.version>
-		<commons-collections4.version>4.5.0</commons-collections4.version>
-		<commons-fileupload.version>2.0.0-M4</commons-fileupload.version>
-		<commons-io.version>2.21.0</commons-io.version>
-		<commons-lang3.version>3.20.0</commons-lang3.version>
+		<commons-collections4.version>4.6.0</commons-collections4.version>
+		<commons-fileupload.version>2.0.0-M5</commons-fileupload.version>
+		<commons-io.version>2.22.0</commons-io.version>
+		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<guice.version>7.0.0</guice.version>
 		<el-impl.version>2.2.1-b05</el-impl.version>
-		<error_prone_annotations.version>2.47.0</error_prone_annotations.version>
-		<forbiddenapis.version>3.10</forbiddenapis.version>
-		<jacoco.version>0.8.14</jacoco.version>
-		<jackson.version>2.14.3</jackson.version>
-		<jakarta.annotation-api.version>2.1.1</jakarta.annotation-api.version>
+		<error_prone_annotations.version>2.53.0</error_prone_annotations.version>
+		<forbiddenapis.version>3.11</forbiddenapis.version>
+		<jacoco.version>0.8.16</jacoco.version>
+		<jackson.version>3.3.0</jackson.version>
+		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
+		<jakarta.cdi-api.version>5.0.0</jakarta.cdi-api.version>
 		<jakarta.el.version>4.0.2</jakarta.el.version>
-		<jakarta.el-api.version>5.0.1</jakarta.el-api.version>
-		<jakarta.enterprise.cdi-api.version>4.1.0</jakarta.enterprise.cdi-api.version>
+		<jakarta.el-api.version>6.0.0</jakarta.el-api.version>
 		<jakarta.inject-api.version>2.0.1.MR</jakarta.inject-api.version>
-		<jakarta.servlet.jsp-api.version>3.1.1</jakarta.servlet.jsp-api.version>
+		<jakarta.servlet.jsp-api.version>4.0.0</jakarta.servlet.jsp-api.version>
 		<jakarta.validation-api.version>3.1.1</jakarta.validation-api.version>
 		<jakarta.websocket-api.version>2.2.0</jakarta.websocket-api.version>
-		<jakarta.servlet-api.version>6.0.0</jakarta.servlet-api.version>
+		<jakarta.servlet-api.version>6.1.0</jakarta.servlet-api.version>
 		<jdk-serializable-functional.version>1.9.0</jdk-serializable-functional.version>
-		<jetty.version>11.0.24</jetty.version>
-		<junit.version>6.0.2</junit.version>
+		<jetty.version>12.1.15</jetty.version>
+		<jmh.version>1.37</jmh.version>
+		<jol.version>0.17</jol.version>
+		<junit.version>6.1.3</junit.version>
 		<jsr305.version>3.0.2</jsr305.version>
 		<logback.version>1.2.7</logback.version>
 		<hamcrest.version>3.0</hamcrest.version>
-		<hibernate-validator.version>9.1.0.Final</hibernate-validator.version>
+		<hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
 		<httpunit.version>1.7.3</httpunit.version>
-		<metrics.version>4.2.38</metrics.version>
-		<mockito.version>5.21.0</mockito.version>
-		<objenesis.version>3.5</objenesis.version>
+		<metrics.version>4.2.40</metrics.version>
+		<mockito.version>5.25.0</mockito.version>
+		<objenesis.version>3.6</objenesis.version>
 		<openjson.version>1.0.13</openjson.version>
-		<slf4j.version>2.0.17</slf4j.version>
-		<spring.version>7.0.3</spring.version>
+		<owasp-java-html-sanitizer.version>20261110.1</owasp-java-html-sanitizer.version>
+		<selenium.version>4.54.0</selenium.version>
+		<slf4j.version>2.0.20</slf4j.version>
+		<spring.version>7.1.0</spring.version>
 		<wagon-ssh-external.version>3.5.3</wagon-ssh-external.version>
-		<weld.version>6.0.4.Final</weld.version>
-		<velocity-engine-core.version>2.4.1</velocity-engine-core.version>
+		<weld.version>7.0.0.Final</weld.version>
+		<velocity-engine-core.version>2.5</velocity-engine-core.version>
+		<jspecific.version>1.0.1</jspecific.version>
+
+		<!-- Node and npm for the JavaScript builds -->
+		<node.version>v24.15.0</node.version>
+		<npm.version>11.12.1</npm.version>
 
 		<!-- Maven plugins -->
-		<build-helper-maven-plugin.version>3.6.1</build-helper-maven-plugin.version>
-		<japicmp-maven-plugin.version>0.25.4</japicmp-maven-plugin.version>
+		<apache-rat-plugin.version>0.18</apache-rat-plugin.version>
+		<bom-builder3.version>1.3.4</bom-builder3.version>
+		<build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
+		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
+		<japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
 		<maven-archetype-plugin.version>3.4.1</maven-archetype-plugin.version>
-		<maven-bundle-plugin.version>6.0.0</maven-bundle-plugin.version>
+		<maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
 		<maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
-		<maven-compiler-plugin.version>3.15.0</maven-compiler-plugin.version>
-		<maven-deploy-plugin.version>3.1.4</maven-deploy-plugin.version>
+		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
+		<maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
 		<maven-eclipse-plugin.version>2.10</maven-eclipse-plugin.version>
-		<maven-enforcer-plugin.version>3.6.2</maven-enforcer-plugin.version>
+		<maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
 		<maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
-		<maven-install-plugin.version>3.1.4</maven-install-plugin.version>
-		<maven-jar-plugin.version>3.5.0</maven-jar-plugin.version>
+		<maven-install-plugin.version>3.2.0</maven-install-plugin.version>
+		<maven-invoker-plugin.version>3.10.1</maven-invoker-plugin.version>
+		<maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
 		<maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
 		<maven-project-info-reports-plugin.version>3.9.0</maven-project-info-reports-plugin.version>
 		<maven-release-plugin.version>3.3.1</maven-release-plugin.version>
 		<maven-remote-resources-plugin.version>3.3.0</maven-remote-resources-plugin.version>
-		<maven-resources-plugin.version>3.4.0</maven-resources-plugin.version>
-		<maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
+		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
+		<maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
 		<maven-source-plugin.version>3.4.0</maven-source-plugin.version>
-		<maven-toolchains-plugin.version>3.2.0</maven-toolchains-plugin.version>
+		<maven-toolchains-plugin.version>3.3.0</maven-toolchains-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
-		<resources-optimizer-maven-plugin.version>2.7.5</resources-optimizer-maven-plugin.version>
+
+		<!-- Correct for modules one level below the root; deeper modules override it -->
+		<minify.directory>${project.basedir}/../build-tools/minify</minify.directory>
 
 		<osgi.dynamicimport.package />
 		<osgi.export.package>*</osgi.export.package>
@@ -228,15 +258,15 @@
 				<scope>provided</scope>
 			</dependency>
 			<dependency>
-				<groupId>jakarta.el</groupId>
-				<artifactId>jakarta.el-api</artifactId>
-				<version>${jakarta.el-api.version}</version>
+				<groupId>jakarta.cdi</groupId>
+				<artifactId>jakarta.cdi-api</artifactId>
+				<version>${jakarta.cdi-api.version}</version>
 				<scope>provided</scope>
 			</dependency>
 			<dependency>
-				<groupId>jakarta.enterprise</groupId>
-				<artifactId>jakarta.enterprise.cdi-api</artifactId>
-				<version>${jakarta.enterprise.cdi-api.version}</version>
+				<groupId>jakarta.el</groupId>
+				<artifactId>jakarta.el-api</artifactId>
+				<version>${jakarta.el-api.version}</version>
 				<scope>provided</scope>
 			</dependency>
 			<dependency>
@@ -276,10 +306,10 @@
 				<scope>provided</scope>
 			</dependency>
 			<dependency>
-				<groupId>com.fasterxml.jackson.core</groupId>
-				<artifactId>jackson-databind</artifactId>
-				<version>${jackson.version}</version>
-				<optional>true</optional>
+				<groupId>org.openjdk.jmh</groupId>
+				<artifactId>jmh-generator-annprocess</artifactId>
+				<version>${jmh.version}</version>
+				<scope>provided</scope>
 			</dependency>
 			<dependency>
 				<groupId>com.github.openjson</groupId>
@@ -291,6 +321,11 @@
 				<groupId>com.google.inject</groupId>
 				<artifactId>guice</artifactId>
 				<version>${guice.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.googlecode.owasp-java-html-sanitizer</groupId>
+				<artifactId>owasp-java-html-sanitizer</artifactId>
+				<version>${owasp-java-html-sanitizer.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>commons-io</groupId>
@@ -311,6 +346,12 @@
 				<groupId>jakarta.inject</groupId>
 				<artifactId>jakarta.inject-api</artifactId>
 				<version>${jakarta.inject-api.version}</version>
+			</dependency>
+			<dependency>
+				<!-- this one is required to update outdated transitive version (in httpunit for ex.) -->
+				<groupId>junit</groupId>
+				<artifactId>junit</artifactId>
+				<version>4.13.2</version>
 			</dependency>
 			<dependency>
 				<groupId>net.bytebuddy</groupId>
@@ -346,25 +387,25 @@
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>pom</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-auth-roles</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-bean-validation</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-cdi</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
@@ -376,19 +417,19 @@
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-core</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-core-tests</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-devutils</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
@@ -399,79 +440,97 @@
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-extensions</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-extensions-tester</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-guice</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-ioc</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-jmx</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-native-websocket-core</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-native-websocket-javax</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-native-websocket-tester</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-request</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-spring</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-util</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-velocity</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 			<dependency>
-				<groupId>org.apache.wicket.experimental.wicket10</groupId>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-dbsc</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-islands</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
 				<artifactId>wicket-metrics</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-resumable-upload</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
 
@@ -507,9 +566,24 @@
 				<version>${weld.version}</version>
 			</dependency>
 			<dependency>
+          <groupId>org.jspecify</groupId>
+          <artifactId>jspecify</artifactId>
+          <version>${jspecific.version}</version>
+      </dependency>
+			<dependency>
 				<groupId>org.objenesis</groupId>
 				<artifactId>objenesis</artifactId>
 				<version>${objenesis.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.openjdk.jmh</groupId>
+				<artifactId>jmh-core</artifactId>
+				<version>${jmh.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.openjdk.jol</groupId>
+				<artifactId>jol-core</artifactId>
+				<version>${jol.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>org.ow2.asm</groupId>
@@ -534,11 +608,6 @@
 			<dependency>
 				<groupId>org.slf4j</groupId>
 				<artifactId>slf4j-api</artifactId>
-				<version>${slf4j.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.slf4j</groupId>
-				<artifactId>slf4j-ext</artifactId>
 				<version>${slf4j.version}</version>
 			</dependency>
 			<dependency>
@@ -574,6 +643,18 @@
 				</exclusions>
 			</dependency>
 			<dependency>
+				<groupId>tools.jackson.core</groupId>
+				<artifactId>jackson-databind</artifactId>
+				<version>${jackson.version}</version>
+				<optional>true</optional>
+			</dependency>
+			<!-- this one is reqired to patch extremely outdatet Xerces shipped with httpunit below -->
+			<dependency>
+				<groupId>xerces</groupId>
+				<artifactId>xercesImpl</artifactId>
+				<version>2.12.2</version>
+			</dependency>
+			<dependency>
 				<groupId>io.github.cdi-unit</groupId>
 				<artifactId>cdi-unit</artifactId>
 				<version>${cdi-unit.version}</version>
@@ -582,7 +663,7 @@
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-tester</artifactId>
-				<version>11.0.0-SNAPSHOT</version>
+				<version>12.0.0-SNAPSHOT</version>
 				<scope>test</scope>
 			</dependency>
 			<dependency>
@@ -603,17 +684,31 @@
 				<version>${jetty.version}</version>
 				<scope>test</scope>
 			</dependency>
+			<!--
+				eeXX MUST be aligned with servlet version
+				https://jakarta.ee/specifications/servlet/
+			-->
 			<dependency>
-				<groupId>org.eclipse.jetty</groupId>
-				<artifactId>jetty-webapp</artifactId>
+				<groupId>org.eclipse.jetty.ee11</groupId>
+				<artifactId>jetty-ee11-webapp</artifactId>
 				<version>${jetty.version}</version>
 				<scope>test</scope>
 			</dependency>
 			<dependency>
-				<groupId>org.eclipse.jetty.websocket</groupId>
-				<artifactId>websocket-jakarta-server</artifactId>
+				<groupId>org.eclipse.jetty.ee11.websocket</groupId>
+				<artifactId>jetty-ee11-websocket-jakarta-server</artifactId>
 				<version>${jetty.version}</version>
 				<scope>test</scope>
+				<exclusions>
+					<exclusion>
+						<groupId>jakarta.enterprise</groupId>
+						<artifactId>jakarta.enterprise.cdi-api</artifactId>
+					</exclusion>
+					<exclusion>
+						<groupId>jakarta.enterprise</groupId>
+						<artifactId>jakarta.enterprise.lang-model</artifactId>
+					</exclusion>
+				</exclusions>
 			</dependency>
 			<dependency>
 				<groupId>org.glassfish</groupId>
@@ -646,6 +741,12 @@
 			</dependency>
 			<dependency>
 				<groupId>org.junit.jupiter</groupId>
+				<artifactId>junit-jupiter-api</artifactId>
+				<version>${junit.version}</version>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.junit.jupiter</groupId>
 				<artifactId>junit-jupiter-engine</artifactId>
 				<version>${junit.version}</version>
 				<scope>test</scope>
@@ -669,6 +770,12 @@
 				<groupId>org.mockito</groupId>
 				<artifactId>mockito-core</artifactId>
 				<version>${mockito.version}</version>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.seleniumhq.selenium</groupId>
+				<artifactId>selenium-java</artifactId>
+				<version>${selenium.version}</version>
 				<scope>test</scope>
 			</dependency>
 			<dependency>
@@ -808,19 +915,82 @@
 				<groupId>de.thetaphi</groupId>
 				<artifactId>forbiddenapis</artifactId>
 			</plugin>
+			<plugin>
+				<groupId>org.apache.rat</groupId>
+				<artifactId>apache-rat-plugin</artifactId>
+				<inherited>false</inherited>
+			</plugin>
+			<plugin>
+				<groupId>com.github.eirslett</groupId>
+				<artifactId>frontend-maven-plugin</artifactId>
+				<inherited>false</inherited>
+				<executions>
+					<execution>
+						<id>install-node-and-npm</id>
+						<inherited>false</inherited>
+						<goals>
+							<goal>install-node-and-npm</goal>
+						</goals>
+						<configuration>
+							<installDirectory>${project.basedir}/build-tools/minify</installDirectory>
+						</configuration>
+					</execution>
+					<execution>
+						<id>npm-ci</id>
+						<inherited>false</inherited>
+						<goals>
+							<goal>npm</goal>
+						</goals>
+						<configuration>
+							<arguments>ci</arguments>
+							<installDirectory>${project.basedir}/build-tools/minify</installDirectory>
+							<workingDirectory>${project.basedir}/build-tools/minify</workingDirectory>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 		<pluginManagement>
 			<plugins>
+				<plugin>
+					<groupId>com.github.eirslett</groupId>
+					<artifactId>frontend-maven-plugin</artifactId>
+					<version>${frontend-maven-plugin.version}</version>
+					<configuration>
+						<nodeVersion>${node.version}</nodeVersion>
+						<npmVersion>${npm.version}</npmVersion>
+					</configuration>
+					<executions>
+						<execution>
+							<id>minify</id>
+							<goals>
+								<goal>npm</goal>
+							</goals>
+							<!-- Bound to process-classes by each module that ships JavaScript or CSS -->
+							<phase>none</phase>
+							<configuration>
+								<arguments>run minify -- ${project.build.outputDirectory}</arguments>
+								<installDirectory>${minify.directory}</installDirectory>
+								<workingDirectory>${minify.directory}</workingDirectory>
+							</configuration>
+						</execution>
+					</executions>
+				</plugin>
 				<plugin>
 					<groupId>com.github.siom79.japicmp</groupId>
 					<artifactId>japicmp-maven-plugin</artifactId>
 					<version>${japicmp-maven-plugin.version}</version>
 					<configuration>
+						<!--
+							The first release of this line. It does not exist yet on the development
+							line, so japicmp finds no baseline there and stays quiet; on a maintenance
+							branch it resolves and the check runs. No pom change at release time.
+						-->
 						<oldVersion>
 							<dependency>
 								<groupId>${project.groupId}</groupId>
 								<artifactId>${project.artifactId}</artifactId>
-								<version>11.0.0</version>
+								<version>${project.artifact.selectedVersion.majorVersion}.0.0</version>
 								<type>jar</type>
 							</dependency>
 						</oldVersion>
@@ -830,18 +1000,13 @@
 							</file>
 						</newVersion>
 						<parameter>
+							<ignoreMissingOldVersion>true</ignoreMissingOldVersion>
 							<skipXmlReport>true</skipXmlReport>
 							<skipHtmlReport>true</skipHtmlReport>
 							<breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
 							<breakBuildOnSourceIncompatibleModifications>true</breakBuildOnSourceIncompatibleModifications>
 							<onlyBinaryIncompatible>true</onlyBinaryIncompatible>
 							<ignoreMissingClasses>true</ignoreMissingClasses>
-							<excludes>
-								<exclude>
-									<!-- [ERROR] Failed to execute goal com.github.siom79.japicmp:japicmp-maven-plugin:0.15.3:cmp (default) on project wicket-core: There is at least one incompatibility: org.apache.wicket.markup.html.form.EnumChoiceRenderer:METHOD_REMOVED_IN_SUPERCLASS -->
-									org.apache.wicket.markup.html.form.EnumChoiceRenderer
-								</exclude>
-							</excludes>
 							<overrideCompatibilityChangeParameters>
 								<overrideCompatibilityChangeParameter>
 									<compatibilityChange>METHOD_ABSTRACT_NOW_DEFAULT</compatibilityChange>
@@ -877,6 +1042,11 @@
 							java.lang.String#toUpperCase()
 						]]></signatures>
 					</configuration>
+				</plugin>
+				<plugin>
+					<groupId>eu.maveniverse.maven.plugins</groupId>
+					<artifactId>bom-builder3</artifactId>
+					<version>${bom-builder3.version}</version>
 				</plugin>
 				<plugin>
 					<groupId>org.apache.felix</groupId>
@@ -991,12 +1161,12 @@
 						<dependency>
 							<groupId>com.sun.xml.bind</groupId>
 							<artifactId>jaxb-core</artifactId>
-							<version>4.0.6</version>
+							<version>4.0.9</version>
 						</dependency>
 						<dependency>
 							<groupId>com.sun.xml.bind</groupId>
 							<artifactId>jaxb-impl</artifactId>
-							<version>4.0.6</version>
+							<version>4.0.9</version>
 						</dependency>
 						<dependency>
 							<groupId>javax.activation</groupId>
@@ -1026,6 +1196,11 @@
 				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-invoker-plugin</artifactId>
+					<version>${maven-invoker-plugin.version}</version>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-jar-plugin</artifactId>
 					<version>${maven-jar-plugin.version}</version>
 					<configuration>
@@ -1046,14 +1221,12 @@
 						<minmemory>128m</minmemory>
 						<maxmemory>256m</maxmemory>
 						<quiet>true</quiet>
-						<links>
-							<link>${javadoc.jdk.apidocs.link}</link>
-						</links>
+						<!-- javadoc links to the API of the release from its own element lists, without fetching them -->
+						<detectJavaApiLink>false</detectJavaApiLink>
 						<linksource>true</linksource>
 						<failOnError>true</failOnError>
 						<doclint>all,-html,-missing</doclint>
 						<additionalJOption>${javadoc.additionalJOption}</additionalJOption>
-						<source>8</source>
 					</configuration>
 					<executions>
 						<execution>
@@ -1122,7 +1295,14 @@
 						<includes>
 							<include>**/*Test.java</include>
 						</includes>
-						<argLine>--add-opens java.base/jdk.internal.loader=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED
+						<!--
+							@{jacoco.argLine} is replaced by surefire at fork time, and is empty
+							unless -Pcoverage is active. Any future override of <argLine> (in a
+							profile or a module) MUST keep this placeholder, or coverage for that
+							module silently drops to zero.
+						-->
+						<argLine>@{jacoco.argLine}
+							--add-opens java.base/jdk.internal.loader=ALL-UNNAMED --add-opens=java.base/java.lang=ALL-UNNAMED
 							--add-opens=java.base/java.lang.reflect=ALL-UNNAMED --add-opens=java.base/java.io=ALL-UNNAMED
 							--add-modules=ALL-SYSTEM</argLine>
 						<useModulePath>false</useModulePath>
@@ -1161,17 +1341,51 @@
 					</configuration>
 				</plugin>
 				<plugin>
+					<groupId>org.apache.rat</groupId>
+					<artifactId>apache-rat-plugin</artifactId>
+					<version>${apache-rat-plugin.version}</version>
+					<configuration>
+						<excludeSubProjects>false</excludeSubProjects>
+						<inputExcludeFile>${project.basedir}/.rat-excludes</inputExcludeFile>
+						<inputExcludeStds>
+							<inputExcludeStd>MISC</inputExcludeStd>
+							<inputExcludeStd>HIDDEN_DIR</inputExcludeStd>
+							<inputExcludeStd>MAC</inputExcludeStd>
+							<inputExcludeStd>MAVEN</inputExcludeStd>
+							<inputExcludeStd>ECLIPSE</inputExcludeStd>
+							<inputExcludeStd>IDEA</inputExcludeStd>
+							<inputExcludeStd>GIT</inputExcludeStd>
+						</inputExcludeStds>
+						<inputExcludeParsedScms>
+							<inputExcludeParsedScm>GIT</inputExcludeParsedScm>
+						</inputExcludeParsedScms>
+						<inputExcludes>
+							<inputExclude>**/*.min.js</inputExclude>
+							<inputExclude>**/*.min.css</inputExclude>
+							<inputExclude>**/node/**</inputExclude>
+							<inputExclude>**/node_modules/**</inputExclude>
+						</inputExcludes>
+					</configuration>
+					<executions>
+						<execution>
+							<goals>
+								<goal>check</goal>
+							</goals>
+						</execution>
+					</executions>
+				</plugin>
+				<plugin>
 					<groupId>org.codehaus.mojo</groupId>
 					<artifactId>build-helper-maven-plugin</artifactId>
 					<version>${build-helper-maven-plugin.version}</version>
 				</plugin>
 				<plugin>
-					<groupId>org.eclipse.jetty</groupId>
-					<artifactId>jetty-maven-plugin</artifactId>
+					<groupId>org.eclipse.jetty.ee11</groupId>
+					<artifactId>jetty-ee11-maven-plugin</artifactId>
 					<version>${jetty.version}</version>
 					<configuration>
-						<scanIntervalSeconds>60</scanIntervalSeconds>
-						<webAppSourceDirectory>src/main/webapp</webAppSourceDirectory>
+						<scan>60</scan>
+						<baseResource>src/main/webapp</baseResource>
 					</configuration>
 				</plugin>
 				<plugin>
@@ -1184,11 +1398,12 @@
 							<pluginExecutions>
 								<pluginExecution>
 									<pluginExecutionFilter>
-										<groupId>org.primefaces.extensions</groupId>
-										<artifactId>resources-optimizer-maven-plugin</artifactId>
-										<versionRange>[1.3.0,)</versionRange>
+										<groupId>com.github.eirslett</groupId>
+										<artifactId>frontend-maven-plugin</artifactId>
+										<versionRange>[2.0.0,)</versionRange>
 										<goals>
-											<goal>optimize</goal>
+											<goal>install-node-and-npm</goal>
+											<goal>npm</goal>
 										</goals>
 									</pluginExecutionFilter>
 									<action>
@@ -1253,28 +1468,9 @@
 					</configuration>
 				</plugin>
 				<plugin>
-					<groupId>org.primefaces.extensions</groupId>
-					<artifactId>resources-optimizer-maven-plugin</artifactId>
-					<version>${resources-optimizer-maven-plugin.version}</version>
-					<configuration>
-						<suffix>.min</suffix>
-						<inputDir>${project.build.directory}/classes</inputDir>
-						<useDataUri>false</useDataUri>
-						<resourcesSets>
-							<resourcesSet>
-								<excludes>
-									<exclude>**/jquery*.js</exclude>
-								</excludes>
-							</resourcesSet>
-						</resourcesSets>
-					</configuration>
-					<executions>
-						<execution>
-							<goals>
-								<goal>optimize</goal>
-							</goals>
-						</execution>
-					</executions>
+					<groupId>org.jacoco</groupId>
+					<artifactId>jacoco-maven-plugin</artifactId>
+					<version>${jacoco.version}</version>
 				</plugin>
 			</plugins>
 		</pluginManagement>
@@ -1351,35 +1547,50 @@
 							<skip>true</skip>
 						</configuration>
 					</plugin>
+					<plugin>
+						<groupId>org.apache.rat</groupId>
+						<artifactId>apache-rat-plugin</artifactId>
+						<inherited>false</inherited>
+						<configuration>
+							<skip>true</skip>
+						</configuration>
+					</plugin>
 				</plugins>
 			</build>
 		</profile>
 
 		<profile>
+			<!--
+				Attaches the JaCoCo agent to every surefire fork by setting the
+				'jacoco.argLine' property, which surefire's <argLine> consumes as
+				@{jacoco.argLine}.
+
+				The aggregated report is produced by the wicket-coverage module, which
+				declares a profile with this same id. Deliberately NO per-module 'report'
+				goal: most tests live in a module other than the code they exercise
+				(wicket-core has no tests of its own, wicket-core-tests has ~500), so
+				per-module reports would show 0% for wicket-core.
+
+				Usage: mvn clean verify -Pcoverage
+				Result: wicket-coverage/target/site/jacoco-aggregate/{index.html,jacoco.xml}
+			-->
 			<id>coverage</id>
 			<build>
 				<plugins>
 					<plugin>
 						<groupId>org.jacoco</groupId>
 						<artifactId>jacoco-maven-plugin</artifactId>
-						<version>${jacoco.version}</version>
-
 						<executions>
 							<execution>
 								<id>jacoco-initialize</id>
 								<goals>
 									<goal>prepare-agent</goal>
 								</goals>
-							</execution>
-							<execution>
-								<id>jacoco-site</id>
-								<phase>package</phase>
-								<goals>
-									<goal>report</goal>
-								</goals>
+								<configuration>
+									<propertyName>jacoco.argLine</propertyName>
+								</configuration>
 							</execution>
 						</executions>
-
 					</plugin>
 				</plugins>
 			</build>
@@ -1471,15 +1682,6 @@
 				<javadoc.additionalJOption>--no-module-directories</javadoc.additionalJOption>
 			</properties>
 		</profile>
-		<profile>
-			<id>on-jdk-early-access</id>
-			<activation>
-				<jdk>[26,)</jdk>
-			</activation>
-			<properties>
-				<javadoc.jdk.apidocs.link>https://download.java.net/java/early_access/jdk${java.specification.version}/docs/api/</javadoc.jdk.apidocs.link>
-			</properties>
-		</profile>
 	</profiles>
 	<reporting>
 		<plugins>
@@ -1510,3 +1712,4 @@
 		</plugins>
 	</reporting>
 </project>
+

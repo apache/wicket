@@ -21,11 +21,15 @@ import static org.apache.wicket.csp.CSPDirective.CHILD_SRC;
 import static org.apache.wicket.csp.CSPDirective.CONNECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.DEFAULT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FONT_SRC;
+import static org.apache.wicket.csp.CSPDirective.FRAME_ANCESTORS;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
+import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
+import static org.apache.wicket.csp.CSPDirective.REQUIRE_TRUSTED_TYPES_FOR;
 import static org.apache.wicket.csp.CSPDirective.SCRIPT_SRC;
 import static org.apache.wicket.csp.CSPDirective.STYLE_SRC;
+import static org.apache.wicket.csp.CSPDirective.TRUSTED_TYPES;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONCE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.SELF;
@@ -57,11 +61,20 @@ public class CSPHeaderConfiguration
 {
 	public static final String CSP_VIOLATION_REPORTING_URI = "cspviolation";
 
+	/**
+	 * The name of the Trusted Types policy created by Wicket's JavaScript.
+	 *
+	 * @since 12.0.0
+	 */
+	public static final String TRUSTED_TYPES_POLICY = "wicket";
+
 	private final Map<CSPDirective, List<CSPRenderable>> directives = new EnumMap<>(CSPDirective.class);
 
 	private boolean addLegacyHeaders = false;
 
 	private boolean nonceEnabled = false;
+
+	private boolean trustedTypesEnabled = false;
 
 	private String reportUriMountPath = null;
 
@@ -132,6 +145,17 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
+	 * Hardens the CSP configuration by adding {@code frame-ancestors 'self'} to prevent embedding
+	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution.
+	 *
+	 * @return {@code this} for chaining.
+	 */
+	public CSPHeaderConfiguration enableStrictEmbeddingProtection()
+	{
+		return add(FRAME_ANCESTORS, SELF).add(OBJECT_SRC, NONE);
+	}
+
+	/**
 	 * Configures the CSP to report violations back at the application.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
@@ -167,6 +191,49 @@ public class CSPHeaderConfiguration
 	public CSPHeaderConfiguration reportBackAt(String mountPath)
 	{
 		return add(REPORT_URI, new RelativeURICSPValue(mountPath));
+	}
+
+	/**
+	 * Adds {@code require-trusted-types-for 'script'; trusted-types wicket} to the CSP, which makes
+	 * the browser reject strings at script injection sinks such as {@code innerHTML}. Wicket's own
+	 * JavaScript passes the markup and scripts of an Ajax response through the
+	 * {@value #TRUSTED_TYPES_POLICY} policy unchanged, so the response of the server stays
+	 * trusted as before. Other scripts on the page have to use a policy of their own, to be allowed
+	 * with {@link #add(CSPDirective, String...)}. No preset includes these directives. Values that
+	 * are already present are not added again, so this method can be called more than once.
+	 * <p>
+	 * The policy turns every string it is given into a trusted value, so with these directives
+	 * application JavaScript must only hand markup and scripts of the server to
+	 * {@code Wicket.DOM.replace}, {@code Wicket.DOM.add} and {@code Wicket.Xml.parse}.
+	 *
+	 * @return {@code this} for chaining
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration requireTrustedTypes()
+	{
+		if (!contains(REQUIRE_TRUSTED_TYPES_FOR, "'script'"))
+		{
+			add(REQUIRE_TRUSTED_TYPES_FOR, "'script'");
+		}
+		if (!trustedTypesEnabled)
+		{
+			add(TRUSTED_TYPES, TRUSTED_TYPES_POLICY);
+		}
+		return this;
+	}
+
+	/**
+	 * True when the {@code trusted-types} directive allows the {@value #TRUSTED_TYPES_POLICY}
+	 * policy, by its name or with {@code *}, which makes Wicket's JavaScript create and use that
+	 * policy.
+	 *
+	 * @return When the {@code trusted-types} directive contains {@value #TRUSTED_TYPES_POLICY} or
+	 *         {@code *}.
+	 * @since 12.0.0
+	 */
+	public boolean isTrustedTypesEnabled()
+	{
+		return trustedTypesEnabled;
 	}
 
 	/**
@@ -298,6 +365,9 @@ public class CSPHeaderConfiguration
 			.flatMap(List::stream)
 			.anyMatch(value -> value == CSPDirectiveSrcValue.NONCE);
 
+		trustedTypesEnabled = contains(TRUSTED_TYPES, TRUSTED_TYPES_POLICY)
+			|| contains(TRUSTED_TYPES, "*");
+
 		reportUriMountPath = null;
 		List<CSPRenderable> reportValues = directives.get(CSPDirective.REPORT_URI);
 		if (reportValues != null && !reportValues.isEmpty())
@@ -309,6 +379,14 @@ public class CSPHeaderConfiguration
 			}
 		}
 		return this;
+	}
+
+	private boolean contains(CSPDirective directive, String value)
+	{
+		return directives.getOrDefault(directive, List.of())
+			.stream()
+			.anyMatch(existing -> existing instanceof FixedCSPValue
+				&& value.equals(existing.toString()));
 	}
 
 	private void doAddDirective(CSPDirective directive, CSPRenderable value)

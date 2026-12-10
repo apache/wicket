@@ -1,16 +1,33 @@
-= Wicket 10.x Reference Guide
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+= Wicket {wicket_line} Reference Guide
 The Apache Software Foundation
 :description: Official User Guide for Apache Wicket framework. 
 :keywords: Apache Wicket, User Guide, examples, AJAX, stateless
 :toc: left
-:icons: font
 :sectlinks:
+:docinfo: shared
 
 :sectnums:
 
 //custom variables used inside the guide
-:wicket_examples_url: http://examples10x.wicket.apache.org
-:wicket_tutorial_examples_url: https://wicket-guide.herokuapp.com/
+:wicket_examples_url: https://examples10x.wicket.apache.org
+:wicket_tutorial_examples_url: https://github.com/bitstorm/Wicket-tutorial-examples
 
 == Introduction
 include::introduction.adoc[]
@@ -567,6 +584,10 @@ include::ajax/ajax_3.adoc[leveloffset=+1]
 
 include::ajax/ajax_4.adoc[leveloffset=+1]
 
+=== Blocking the page while an AJAX request is running
+
+include::ajax/ajax_12.adoc[leveloffset=+1]
+
 === AJAX request attributes and call listeners
 
 include::ajax/ajax_5.adoc[leveloffset=+1]
@@ -587,6 +608,10 @@ include::ajax/ajax_8.adoc[leveloffset=+1]
 
 include::ajax/ajax_9.adoc[leveloffset=+1]
 
+=== Choosing between the JQuery and the plain JavaScript AJAX implementation
+
+include::ajax/ajax_11.adoc[leveloffset=+1]
+
 === Summary
 
 include::ajax/ajax_10.adoc[leveloffset=+1]
@@ -603,13 +628,17 @@ include::jee/jee_1.adoc[leveloffset=+1]
 
 include::jee/jee_2.adoc[leveloffset=+1]
 
-=== JSR-330 annotations
+=== Integrating Wicket with CDI
 
 include::jee/jee_3.adoc[leveloffset=+1]
 
-=== Summary
+=== JSR-330 annotations
 
 include::jee/jee_4.adoc[leveloffset=+1]
+
+=== Summary
+
+include::jee/jee_5.adoc[leveloffset=+1]
 
 == Native WebSockets
 
@@ -714,6 +743,46 @@ include::testingspring/testingspring_2.adoc[leveloffset=+1]
 === Summary
 
 include::testingspring/testingspring_3.adoc[leveloffset=+1]
+
+== Accessibility
+
+include::accessibility.adoc[]
+
+=== What Wicket does and what the application does
+
+include::accessibility/accessibility_1.adoc[leveloffset=+1]
+
+=== WCAG 2.2 success criteria in Wicket
+
+include::accessibility/accessibility_2.adoc[leveloffset=+1]
+
+=== An accessible base page
+
+include::accessibility/accessibility_3.adoc[leveloffset=+1]
+
+=== Accessible form errors
+
+include::accessibility/accessibility_4.adoc[leveloffset=+1]
+
+=== Focus and announcements after AJAX updates
+
+include::accessibility/accessibility_5.adoc[leveloffset=+1]
+
+=== Keyboard-operable AJAX controls
+
+include::accessibility/accessibility_6.adoc[leveloffset=+1]
+
+=== Accessible data tables
+
+include::accessibility/accessibility_7.adoc[leveloffset=+1]
+
+=== Validating an application
+
+include::accessibility/accessibility_8.adoc[leveloffset=+1]
+
+=== Summary
+
+include::accessibility/accessibility_9.adoc[leveloffset=+1]
 
 == Wicket best practices
 
@@ -830,6 +899,50 @@ include::monitoring/monitoring_3.adoc[leveloffset=+1]
 === Write own measurements
 
 include::monitoring/monitoring_4.adoc[leveloffset=+1]
+
+== Wicket Islands (experimental)
+
+include::islands.adoc[]
+
+=== How islands work
+
+include::islands/islands_1.adoc[leveloffset=+1]
+
+=== Setting up a project
+
+include::islands/islands_2.adoc[leveloffset=+1]
+
+=== A first island
+
+include::islands/islands_3.adoc[leveloffset=+1]
+
+=== Calls
+
+include::islands/islands_4.adoc[leveloffset=+1]
+
+=== Islands working together
+
+include::islands/islands_5.adoc[leveloffset=+1]
+
+=== Form islands
+
+include::islands/islands_6.adoc[leveloffset=+1]
+
+=== Page-less endpoints
+
+include::islands/islands_7.adoc[leveloffset=+1]
+
+=== Svelte islands
+
+include::islands/islands_10.adoc[leveloffset=+1]
+
+=== Security
+
+include::islands/islands_8.adoc[leveloffset=+1]
+
+=== Examples and limitations
+
+include::islands/islands_9.adoc[leveloffset=+1]
 
 [appendix]
 == Working with Maven

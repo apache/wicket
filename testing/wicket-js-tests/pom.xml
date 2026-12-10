@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <!--
    Licensed to the Apache Software Foundation (ASF) under one or more
    contributor license agreements.  See the NOTICE file distributed with
@@ -20,7 +20,7 @@
 	<parent>
 		<groupId>org.apache.wicket</groupId>
 		<artifactId>wicket-parent</artifactId>
-		<version>11.0.0-SNAPSHOT</version>
+		<version>12.0.0-SNAPSHOT</version>
 		<relativePath>../../pom.xml</relativePath>
 	</parent>
 	<artifactId>wicket-js-tests</artifactId>
@@ -46,8 +46,8 @@
 			<artifactId>jetty-server</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>org.eclipse.jetty</groupId>
-			<artifactId>jetty-webapp</artifactId>
+			<groupId>org.eclipse.jetty.ee11</groupId>
+			<artifactId>jetty-ee11-webapp</artifactId>
 		</dependency>
 	</dependencies>
 
@@ -92,7 +92,6 @@
 					<plugin>
 						<groupId>com.github.eirslett</groupId>
 						<artifactId>frontend-maven-plugin</artifactId>
-						<version>2.0.0</version>
 						<executions>
 							<execution>
 								<id>install node and npm</id>
@@ -100,10 +99,6 @@
 									<goal>install-node-and-npm</goal>
 								</goals>
 								<phase>generate-resources</phase>
-								<configuration>
-									<npmVersion>9.6.1</npmVersion>
-									<nodeVersion>v18.15.0</nodeVersion>
-								</configuration>
 							</execution>
 							<execution>
 								<id>npm install</id>

@@ -1,5 +1,19 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
 
+        http://www.apache.org/licenses/LICENSE-2.0
 
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
 
 In addition to specific components, Wicket offers also a set of built in AJAX behaviors that can be used to easily add AJAX functionalities to existing components. As we will see in this paragraph AJAX behaviors can be used also to ajaxify components that weren't initially designed to work with this technology. All the following behaviors are inside package _org.apache.wicket.ajax_. 
 
@@ -85,9 +99,11 @@ NOTE: _AjaxFormSubmitBehavior_ does not prevent JavaScript default event handlin
 
 === AjaxFormComponentUpdatingBehavior
 
-This behavior updates the model of the form component it is attached to when a given event occurs. The standard form submitting process is skipped and the behavior validates only its form component. 
+This behavior updates the model of the form component it is attached to when a given event occurs. The standard form submitting process is skipped and the behavior validates only its form component.
 
 The behavior doesn't work with radio buttons and checkboxes. For these kinds of components we must use _AjaxFormChoiceComponentUpdatingBehavior_:
+
+From Wicket 11 it will also process the inner components of _FormComponentPanels_( regardless of the kind of descendant components). This ensures the model of the _FormComponentPanel_ has been updated before _onUpdate(...)_ is invoked. Note that this will force recursive serialization of the data of the inner components. To restore the pre-Wicket 11 behavior return _false_ from _updateInnerComponents()_.
 
 [source,java]
 ----
@@ -111,7 +127,7 @@ _AbstractAjaxTimerBehavior_ executes callback method _onTimer(AjaxRequestTarget 
 ----
 Label dynamicLabel = new Label("dynamicLabel");
 //trigger an AJAX request every three seconds		
-dynamicLabel.add(new AbstractAjaxTimerBehavior(Duration.seconds(3)) {			
+dynamicLabel.add(new AbstractAjaxTimerBehavior(Duration.ofSeconds(3)) {			
 	@Override
 	protected void onTimer(AjaxRequestTarget target) {
 		//...				
@@ -121,4 +137,3 @@ add(dynamicLabel);
 ----
 
 NOTE: By default AJAX components and behaviors are _stateful_, but as we will see very soon they can be easily turned to stateless if we need to use them in stateless pages.
-

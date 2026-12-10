@@ -17,6 +17,8 @@
 package org.apache.wicket.markup.html.form.upload.resource;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,13 +55,18 @@ import jakarta.servlet.http.HttpServletResponse;
  * <p>
  * The main difference is that there some JQuery plugin is used at client side (and it supports multiple uploads +
  * some UI allowing to delete/preview files and so on).
- * Here we are just using plain jQuery code at client side to upload a single file.
+ * Here {@link FileUploadToResourceField} sends all the files of its input in one request, with a
+ * plain {@code XMLHttpRequest}.
  */
 public abstract class AbstractFileUploadResource extends AbstractResource
 {
 	private static final Logger LOG = LoggerFactory.getLogger(AbstractFileUploadResource.class);
 
 	public static final String PARAM_NAME = "WICKET-FILE-UPLOAD";
+	public static final String MAX_SIZE = "maxSize";
+	public static final String FILE_MAX_SIZE = "fileMaxSize";
+	public static final String FILE_COUNT_MAX = "fileCountMax";
+	public static final String UPLOAD_TOKEN = "uploadToken";
 
 	/**
 	 * This resource is usually an application singleton. Thus, client side pass
@@ -79,6 +86,14 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	public AbstractFileUploadResource(IUploadsFileManager fileManager)
 	{
 		this.fileManager = fileManager;
+	}
+
+	static String createUploadToken(String uploadId, Bytes maxSize, Bytes fileMaxSize,
+		long fileCountMax)
+	{
+		String plainText = serializeUploadSettings(uploadId, maxSize, fileMaxSize, fileCountMax);
+		return Application.get().getSecuritySettings().getCryptFactory().newCrypt()
+			.encryptUrlSafe(plainText);
 	}
 
 	/**
@@ -101,6 +116,12 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 		Bytes maxSize = getMaxSize(webRequest);
 		Bytes fileMaxSize = getFileMaxSize(webRequest);
 		long fileCountMax = getFileCountMax(webRequest);
+		if (!hasValidUploadToken(webRequest, uploadId, maxSize, fileMaxSize, fileCountMax))
+		{
+			LOG.warn("Rejected upload for '{}' because the signed upload settings were invalid",
+				uploadId);
+			return createErrorResponse(resourceResponse, Form.UPLOAD_FAILED_RESOURCE_KEY);
+		}
 		try
 		{
 			MultipartServletWebRequest multiPartRequest = webRequest.newMultipartWebRequest(maxSize, uploadId);
@@ -114,75 +135,85 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 			Map<String, List<FileItem>> files = multiPartRequest.getFiles();
 			List<FileItem> fileItems = files.get(PARAM_NAME);
 
-			if (fileItems != null)
+			if (fileItems == null)
 			{
-				List<FileUpload> fileUploads = new ArrayList<>();
-				for (FileItem fileItem : fileItems)
-				{
-					fileUploads.add(new FileUpload(fileItem));
-				}
-				saveFiles(fileUploads, uploadId);
-				prepareResponse(resourceResponse, webRequest, fileUploads);
+				return createErrorResponse(resourceResponse, NO_FILE_SELECTED);
 			}
-			else
+			List<FileUpload> fileUploads = new ArrayList<>();
+			for (FileItem fileItem : fileItems)
 			{
-				resourceResponse.setContentType("application/json");
-				resourceResponse.setWriteCallback(new WriteCallback()
-				{
-					@Override
-					public void writeData(Attributes attributes) throws IOException
-					{
-						JSONObject json = new JSONObject();
-						json.put("error", true);
-						json.put("errorMessage", NO_FILE_SELECTED);
-						String error = json.toString();
-						attributes.getResponse().write(error);
-					}
-				});
+				fileUploads.add(new FileUpload(fileItem));
 			}
+			List<String> fileNames = saveFiles(fileUploads, uploadId);
+			prepareResponse(resourceResponse, webRequest, fileUploads, fileNames);
 			return resourceResponse;
-
 		}
 		catch (FileUploadException fux)
 		{
-			resourceResponse.setContentType("application/json");
-			// even when this is an exceptional situation we want the request to be successful
-			// as we are just sending back to the client some JSON with error messages,
-			// which will in turn be sent to wicket component (who will handle the errors)
-			resourceResponse.setStatusCode(HttpServletResponse.SC_OK);
-			JSONObject json = new JSONObject();
-			json.put("error", true);
-			String errorMessage = getFileUploadExceptionKey(fux);
-			json.put("errorMessage", errorMessage);
-			String error = json.toString();
-			resourceResponse.setWriteCallback(new WriteCallback()
-			{
-				@Override
-				public void writeData(Attributes attributes) throws IOException
-				{
-					attributes.getResponse().write(error);
-				}
-			});
-			return resourceResponse;
+			return createErrorResponse(resourceResponse, getFileUploadExceptionKey(fux));
 		}
-		catch (Exception fux)
+		catch (Exception e)
 		{
-			resourceResponse.setContentType("application/json");
-			JSONObject json = new JSONObject();
-			json.put("error", true);
-			String errorMessage = LOG.isDebugEnabled() ? fux.getMessage() :  Form.UPLOAD_FAILED_RESOURCE_KEY;
-			json.put("errorMessage", errorMessage);
-			String error = json.toString();
-			resourceResponse.setWriteCallback(new WriteCallback()
-			{
-				@Override
-				public void writeData(Attributes attributes) throws IOException
-				{
-					attributes.getResponse().write(error);
-				}
-			});
+			LOG.error("Upload to '{}' failed", uploadId, e);
+			return createErrorResponse(resourceResponse, Form.UPLOAD_FAILED_RESOURCE_KEY);
+		}
+	}
+
+	private static String serializeUploadSettings(String uploadId, Bytes maxSize, Bytes fileMaxSize,
+		long fileCountMax)
+	{
+		return uploadId + '\n' + bytesValue(maxSize) + '\n' + bytesValue(fileMaxSize) + '\n' +
+			fileCountMax;
+	}
+
+	private static String bytesValue(Bytes value)
+	{
+		return value != null ? Long.toString(value.bytes()) : "";
+	}
+
+	private boolean hasValidUploadToken(ServletWebRequest webRequest, String uploadId, Bytes maxSize,
+		Bytes fileMaxSize, long fileCountMax)
+	{
+		String actualToken = getParameterValue(webRequest, UPLOAD_TOKEN).toOptionalString();
+		if (actualToken == null)
+		{
+			return false;
 		}
 
+		// the token is authenticated but not deterministic - encryption uses a fresh nonce per
+		// message - so it cannot be validated by re-encrypting and comparing ciphertext. Decrypt
+		// it instead and compare the settings it carries; the authentication tag is what makes it
+		// unforgeable, and decryption fails on anything that was tampered with.
+		String decryptedToken = Application.get().getSecuritySettings().getCryptFactory().newCrypt()
+			.decryptUrlSafe(actualToken);
+		if (decryptedToken == null)
+		{
+			return false;
+		}
+
+		String expectedSettings = serializeUploadSettings(uploadId, maxSize, fileMaxSize,
+			fileCountMax);
+		return MessageDigest.isEqual(expectedSettings.getBytes(StandardCharsets.UTF_8),
+			decryptedToken.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private ResourceResponse createErrorResponse(ResourceResponse resourceResponse, String errorMessage)
+	{
+		resourceResponse.setContentType("application/json");
+		// the error goes to the field in the JSON, which it reads from successful answers only
+		resourceResponse.setStatusCode(HttpServletResponse.SC_OK);
+		JSONObject json = new JSONObject();
+		json.put("error", true);
+		json.put("errorMessage", errorMessage);
+		String error = json.toString();
+		resourceResponse.setWriteCallback(new WriteCallback()
+		{
+			@Override
+			public void writeData(Attributes attributes) throws IOException
+			{
+				attributes.getResponse().write(error);
+			}
+		});
 		return resourceResponse;
 	}
 
@@ -215,12 +246,16 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * @param webRequest
 	 *            ServletWebRequest
 	 * @param fileItems
-	 *            List<FileUpload>
+	 *            the uploaded files
+	 * @param fileNames
+	 *            the names the files were stored under, in the order of {@code fileItems}
 	 */
-	protected void prepareResponse(ResourceResponse resourceResponse, ServletWebRequest webRequest, List<FileUpload> fileItems)
+	protected void prepareResponse(ResourceResponse resourceResponse, ServletWebRequest webRequest,
+		List<FileUpload> fileItems, List<String> fileNames)
 	{
 		resourceResponse.setContentType("application/json");
-		final String responseContent = generateJsonResponse(resourceResponse, webRequest, fileItems);
+		final String responseContent = generateJsonResponse(resourceResponse, webRequest, fileItems,
+			fileNames);
 
 		resourceResponse.setWriteCallback(new WriteCallback()
 		{
@@ -236,14 +271,20 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * Delegates to FileManager to store the uploaded files
 	 *
 	 * @param fileItems
-	 *            List<FileUpload>
+	 *            the uploaded files
+	 * @param uploadId
+	 *            the unique ID of the upload field
+	 * @return the names the files were stored under, in the order of {@code fileItems}
+	 * @see IUploadsFileManager#store(FileUpload, String)
 	 */
-	protected void saveFiles(List<FileUpload> fileItems, String uploadId)
+	protected List<String> saveFiles(List<FileUpload> fileItems, String uploadId)
 	{
+		List<String> fileNames = new ArrayList<>();
 		for (FileUpload fileItem : fileItems)
 		{
-			fileManager.save(fileItem, uploadId);
+			fileNames.add(fileManager.store(fileItem, uploadId));
 		}
+		return fileNames;
 	}
 
 	// Use getQueryParameters() instead of getRequestParameters() to avoid reading POST parameters
@@ -263,7 +304,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	{
 		try
 		{
-			return Bytes.bytes(getParameterValue(webRequest, "maxSize").toLong());
+			return Bytes.bytes(getParameterValue(webRequest, MAX_SIZE).toLong());
 		}
 		catch (StringValueConversionException e)
 		{
@@ -279,7 +320,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 */
 	private Bytes getFileMaxSize(ServletWebRequest webRequest)
 	{
-		long fileMaxSize = getParameterValue(webRequest, "fileMaxSize").toLong(-1);
+		long fileMaxSize = getParameterValue(webRequest, FILE_MAX_SIZE).toLong(-1);
 		return fileMaxSize > 0 ? Bytes.bytes(fileMaxSize) : null;
 	}
 
@@ -300,7 +341,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 */
 	private long getFileCountMax(ServletWebRequest webRequest)
 	{
-		return getParameterValue(webRequest, "fileCountMax").toLong(-1);
+		return getParameterValue(webRequest, FILE_COUNT_MAX).toLong(-1);
 	}
 
 	/**
@@ -311,10 +352,13 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * @param webRequest
 	 *            ServletWebRequest
 	 * @param files
-	 *            List<FileUpload>
+	 *            the uploaded files
+	 * @param fileNames
+	 *            the names the files were stored under, in the order of {@code files}; the browser
+	 *            sends them back for {@link FileUploadToResourceField} to find the files
 	 * @return The generated JSON
 	 */
 	protected abstract String generateJsonResponse(ResourceResponse resourceResponse,
-			ServletWebRequest webRequest, List<FileUpload> files);
+			ServletWebRequest webRequest, List<FileUpload> files, List<String> fileNames);
 
 }

@@ -32,6 +32,7 @@ import org.apache.wicket.authorization.UnauthorizedActionException;
 import org.apache.wicket.authorization.strategies.page.SimplePageAuthorizationStrategy;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.core.request.handler.BookmarkableListenerRequestHandler;
+import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
 import org.apache.wicket.core.request.handler.ListenerRequestHandler;
 import org.apache.wicket.core.request.handler.PageAndComponentProvider;
 import org.apache.wicket.core.util.lang.WicketObjects;
@@ -80,6 +81,7 @@ import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.response.StringResponse;
 import org.apache.wicket.settings.DebugSettings;
 import org.apache.wicket.settings.ExceptionSettings;
+import org.apache.wicket.settings.MarkupSettings;
 import org.apache.wicket.util.IHierarchical;
 import org.apache.wicket.util.convert.IConverter;
 import org.apache.wicket.util.io.IClusterable;
@@ -382,11 +384,17 @@ public abstract class Component
 	/**
 	 * Flag that determines whether the model is set. This is necessary because of the way we
 	 * represent component state ({@link #data}). We can't distinguish between model and behavior
-	 * using instanceof, because one object can implement both interfaces. Thus we need this flag -
-	 * when the flag is set, first object in {@link #data} is always model.
+	 * using instanceof, because one object can implement both interfaces.
 	 */
 	private static final int FLAG_MODEL_SET = 0x100000;
 
+	/**
+	 * Flag that is set when {@link #getBehaviorId(Behavior)} is called on this component. Once this
+	 * flag is set, the indexes of all behaviors must remain fixed to keep the contract of
+	 * {@link #getBehaviorId(Behavior)}.
+	 */
+	private static final int FLAG_BEHAVIOR_IDS_FIXED = 0x200000;
+	
 	/**
 	 * Flag that restricts visibility of a component when set to true. This is usually used when a
 	 * component wants to restrict visibility of another component. Calling
@@ -399,6 +407,21 @@ public abstract class Component
 	 * The name of attribute that will hold markup id
 	 */
 	private static final String MARKUP_ID_ATTR_NAME = "id";
+
+	/**
+	 * Characters a markup id may contain besides letters and digits, see
+	 * {@link #isValidId(String, String)}
+	 */
+	private static final String VALID_ID_CHARS = "_-.";
+
+	/**
+	 * Characters a component id may contain besides letters and digits when
+	 * {@link MarkupSettings#isPropertyExpressionIdsAllowed()} is true, see
+	 * {@link #isValidId(String, String)}. Unlike a markup id, it may then contain {@code '('},
+	 * {@code ')'}, {@code '['} and {@code ']'}, so it can be a {@code map[key]} or
+	 * {@code method()} expression for a {@link org.apache.wicket.model.CompoundPropertyModel}.
+	 */
+	private static final String VALID_COMPONENT_ID_CHARS = "_-.()[]";
 
 	/**
 	 * Meta data key for line precise error logging for the moment of addition. Made package private
@@ -465,8 +488,7 @@ public abstract class Component
 
 	/**
 	 * Instead of remembering the whole markupId, we just remember the number for this component so
-	 * we can "reconstruct" the markupId on demand. While this could be part of {@link #data},
-	 * profiling showed that having it as separate property consumes less memory.
+	 * we can "reconstruct" the markupId on demand.
 	 */
 	int generatedMarkupId = -1;
 
@@ -489,170 +511,11 @@ public abstract class Component
 	 * <li>MetaDataEntry (optionally {@link MetaDataEntry}[] if more metadata entries are present) *
 	 * <li>{@link Behavior}(s) added to component. The behaviors are not stored in separate array,
 	 * they are part of the {@link #data} array (this is in order to save the space of the pointer
-	 * to an empty array as most components have no behaviours). - FIXME - explain why - is this
-	 * correct?
+	 * to an empty array as most components have no behaviours).
+	 * <li>A {@link ComponentState} if a combination of the attributes is set.
 	 * </ul>
-	 * If there is only one attribute set (i.e. model or MetaDataEntry([]) or one behavior), the
-	 * #data object points directly to value of that attribute. Otherwise the data is of type
-	 * Object[] where the attributes are ordered as specified above.
-	 * <p>
 	 */
-	Object data = null;
-
-	final int data_start()
-	{
-		return getFlag(FLAG_MODEL_SET) ? 1 : 0;
-	}
-
-	final int data_length()
-	{
-		if (data == null)
-		{
-			return 0;
-		}
-		else if (data instanceof Object[] && !(data instanceof MetaDataEntry<?>[]))
-		{
-			return ((Object[])data).length;
-		}
-		else
-		{
-			return 1;
-		}
-	}
-
-	final Object data_get(int index)
-	{
-		if (data == null)
-		{
-			return null;
-		}
-		else if (data instanceof Object[] && !(data instanceof MetaDataEntry<?>[]))
-		{
-			Object[] array = (Object[])data;
-			return index < array.length ? array[index] : null;
-		}
-		else if (index == 0)
-		{
-			return data;
-		}
-		else
-		{
-			return null;
-		}
-	}
-
-	final void data_set(int index, Object object)
-	{
-		if (index > data_length() - 1)
-		{
-			throw new IndexOutOfBoundsException("can not set data at " + index +
-				" when data_length() is " + data_length());
-		}
-		else if (index == 0 && !(data instanceof Object[] && !(data instanceof MetaDataEntry<?>[])))
-		{
-			data = object;
-		}
-		else
-		{
-			Object[] array = (Object[])data;
-			array[index] = object;
-		}
-	}
-
-	final void data_add(Object object)
-	{
-		data_insert(-1, object);
-	}
-
-	final void data_insert(int position, Object object)
-	{
-		int currentLength = data_length();
-		if (position == -1)
-		{
-			position = currentLength;
-		}
-		if (position > currentLength)
-		{
-			throw new IndexOutOfBoundsException("can not insert data at " + position +
-				" when data_length() is " + currentLength);
-		}
-		if (currentLength == 0)
-		{
-			data = object;
-		}
-		else if (currentLength == 1)
-		{
-			Object[] array = new Object[2];
-			if (position == 0)
-			{
-				array[0] = object;
-				array[1] = data;
-			}
-			else
-			{
-				array[0] = data;
-				array[1] = object;
-			}
-			data = array;
-		}
-		else
-		{
-			Object[] array = new Object[currentLength + 1];
-			Object[] current = (Object[])data;
-			int after = currentLength - position;
-			if (position > 0)
-			{
-				System.arraycopy(current, 0, array, 0, position);
-			}
-			array[position] = object;
-			if (after > 0)
-			{
-				System.arraycopy(current, position, array, position + 1, after);
-			}
-			data = array;
-		}
-	}
-
-	final void data_remove(int position)
-	{
-		int currentLength = data_length();
-
-		if (position > currentLength - 1)
-		{
-			throw new IndexOutOfBoundsException();
-		}
-		else if (currentLength == 1)
-		{
-			data = null;
-		}
-		else if (currentLength == 2)
-		{
-			Object[] current = (Object[])data;
-			if (position == 0)
-			{
-				data = current[1];
-			}
-			else
-			{
-				data = current[0];
-			}
-		}
-		else
-		{
-			Object[] current = (Object[])data;
-			data = new Object[currentLength - 1];
-
-			if (position > 0)
-			{
-				System.arraycopy(current, 0, data, 0, position);
-			}
-			if (position != currentLength - 1)
-			{
-				final int left = currentLength - position - 1;
-				System.arraycopy(current, position + 1, data, position, left);
-			}
-		}
-	}
+	private Object data = null;
 
 	/**
 	 * Constructor. All components have names. A component's id cannot be null. This is the minimal
@@ -762,6 +625,9 @@ public abstract class Component
 
 	/**
 	 * @return The 'id' attribute from the associated markup tag
+	 * @throws WicketRuntimeException
+	 *             if the id contains a character other than a letter, a digit, {@code '_'},
+	 *             {@code '-'} or {@code '.'}
 	 */
 	public final String getMarkupIdFromMarkup()
 	{
@@ -771,7 +637,7 @@ public abstract class Component
 			String id = tag.getAttribute("id");
 			if (Strings.isEmpty(id) == false)
 			{
-				return id.trim();
+				return checkMarkupIdFromMarkup(id.trim());
 			}
 		}
 
@@ -1099,7 +965,7 @@ public abstract class Component
 				getClass().getName() +
 				" has not called super.onRemove() in the override of onRemove() method");
 		}
-		Behaviors.onRemove(this);
+		ComponentState.onRemoveBehaviors(this, data, getFlag(FLAG_MODEL_SET));
 		removeChildren();
 	}
 
@@ -1127,8 +993,12 @@ public abstract class Component
 			// children component's getmodelobject is called
 			detachModels();
 
-			// detach any behaviors
-			Behaviors.detach(this);
+			// detach any behaviors. A behavior can replace this component's state while it is
+			// being detached (WICKET-6877), so the remaining behaviors are stored in the state as
+			// it is after detaching, not in the state as it was captured before.
+			Object detachedBehaviors = ComponentState.detachBehaviors(this, data,
+				getFlag(FLAG_MODEL_SET), getFlag(FLAG_BEHAVIOR_IDS_FIXED));
+			data = ComponentState.setBehaviors(data, getFlag(FLAG_MODEL_SET), detachedBehaviors);
 		}
 		catch (Exception x)
 		{
@@ -1480,7 +1350,7 @@ public abstract class Component
 	 * @param createIfDoesNotExist
 	 *            When there is no existing markup id, determines whether it should be generated or
 	 *            whether <code>null</code> should be returned.
-	 * 
+	 *
 	 * @return markup id of the component
 	 */
 	public String getMarkupId(boolean createIfDoesNotExist)
@@ -1521,39 +1391,20 @@ public abstract class Component
 	 * @see MetaDataKey
 	 */
 	@Override
+	@SuppressWarnings("unchecked")
 	public final <M extends Serializable> M getMetaData(final MetaDataKey<M> key)
 	{
-		return key.get(getMetaData());
-	}
-
-	/**
-	 * Gets the meta data entries for this component as an array of {@link MetaDataEntry} objects.
-         *
-	 * @return the meta data entries for this component
-	 */
-	private MetaDataEntry<?>[] getMetaData()
-	{
-		MetaDataEntry<?>[] metaData = null;
-
-		// index where we should expect the entry
-		int index = getFlag(FLAG_MODEL_SET) ? 1 : 0;
-
-		int length = data_length();
-
-		if (index < length)
+		Object metaData = ComponentState.getMetaData(data, getFlag(FLAG_MODEL_SET));
+		if (metaData == null)
 		{
-			Object object = data_get(index);
-			if (object instanceof MetaDataEntry<?>[])
-			{
-				metaData = (MetaDataEntry<?>[])object;
-			}
-			else if (object instanceof MetaDataEntry)
-			{
-				metaData = new MetaDataEntry[] { (MetaDataEntry<?>)object };
-			}
+			return null;
 		}
-
-		return metaData;
+		else if (metaData instanceof MetaDataEntry)
+		{
+			MetaDataEntry< ? > entry = (MetaDataEntry< ? >) metaData;
+			return entry.key.equals(key) ? (M) entry.object : null;
+		}
+		return key.get((MetaDataEntry< ? >[]) metaData);
 	}
 
 	/**
@@ -1569,7 +1420,10 @@ public abstract class Component
 		{
 			// give subclass a chance to lazy-init model
 			model = initModel();
-			setModelImpl(model);
+			if (model != null)
+			{
+				setModelImpl(model);
+			}
 		}
 
 		return model;
@@ -2276,6 +2130,33 @@ public abstract class Component
 		}
 	}
 
+	private String markupNotFoundMessage(String prefix)
+	{
+		StringBuilder message = new StringBuilder(prefix).append(toString());
+		Page page = findPage();
+		if (page != null)
+		{
+			message.append(", page: ")
+				.append(Classes.name(page.getPageClass()))
+				.append(", path: ")
+				.append(getPageRelativePath());
+		}
+		else
+		{
+			message.append(", path: ").append(getPath());
+		}
+		if (parent != null &&
+			getRequestCycle().find(IPartialPageRequestHandler.class).isPresent())
+		{
+			message.append(". It was added to an Ajax update, but the markup of its parent ")
+				.append(parent.getPageRelativePath())
+				.append(" has no tag with wicket:id=\"")
+				.append(getId())
+				.append("\"");
+		}
+		return message.toString();
+	}
+
 	/**
 	 * Performs a render of this component as part of a Page level render process.
 	 */
@@ -2285,7 +2166,8 @@ public abstract class Component
 		IMarkupFragment markup = getMarkup();
 		if (markup == null)
 		{
-			throw new MarkupNotFoundException("Markup not found for Component: " + toString());
+			throw new MarkupNotFoundException(
+				markupNotFoundMessage("Markup not found for Component: "));
 		}
 
 		// MarkupStream is an Iterator for the markup
@@ -2435,7 +2317,7 @@ public abstract class Component
 		final IMarkupFragment markup = getMarkup();
 		if (markup == null)
 		{
-			throw new MarkupException("Markup not found. Component: " + toString());
+			throw new MarkupException(markupNotFoundMessage("Markup not found. Component: "));
 		}
 
 		final MarkupStream markupStream = new MarkupStream(markup);
@@ -2806,7 +2688,8 @@ public abstract class Component
 	}
 
 	/**
-	 * Set markup ID, which must be String or Integer
+	 * Set markup ID, which must be String or Integer. A String may only contain letters, digits,
+	 * {@code '_'}, {@code '-'} and {@code '.'}.
 	 * 
 	 * @param markupId
 	 */
@@ -2815,6 +2698,11 @@ public abstract class Component
 		if (markupId != null && !(markupId instanceof String) && !(markupId instanceof Integer))
 		{
 			throw new IllegalArgumentException("markupId must be String or Integer");
+		}
+		if (markupId instanceof String && !isValidId((String)markupId, VALID_ID_CHARS))
+		{
+			throw new IllegalArgumentException("The markup id '" + markupId +
+				"' may only contain letters, digits, '_', '-' and '.' chars.");
 		}
 
 		setOutputMarkupId(true);
@@ -2860,7 +2748,9 @@ public abstract class Component
 	 * @see #getMarkupId()
 	 * 
 	 * @param markupId
-	 *            markup id value or null to clear any previous user defined value
+	 *            markup id value or null to clear any previous user defined value. It may only
+	 *            contain letters, digits, {@code '_'}, {@code '-'} and {@code '.'}, because Wicket
+	 *            writes it into the JavaScript it generates.
 	 * @return this for chaining
 	 */
 	public Component setMarkupId(String markupId)
@@ -2893,29 +2783,7 @@ public abstract class Component
 	@Override
 	public final <M extends Serializable> Component setMetaData(final MetaDataKey<M> key, final M object)
 	{
-		MetaDataEntry<?>[] old = getMetaData();
-
-		Object metaData = null;
-		MetaDataEntry<?>[] metaDataArray = key.set(old, object);
-		if (metaDataArray != null && metaDataArray.length > 0)
-		{
-			metaData = (metaDataArray.length > 1) ? metaDataArray : metaDataArray[0];
-		}
-
-		int index = getFlag(FLAG_MODEL_SET) ? 1 : 0;
-
-		if (old == null && metaData != null)
-		{
-			data_insert(index, metaData);
-		}
-		else if (old != null && metaData != null)
-		{
-			data_set(index, metaData);
-		}
-		else if (old != null && metaData == null)
-		{
-			data_remove(index);
-		}
+		data = ComponentState.setMetaData(data, getFlag(FLAG_MODEL_SET), key, object);
 		return this;
 	}
 
@@ -2965,11 +2833,7 @@ public abstract class Component
 	 */
 	IModel<?> getModelImpl()
 	{
-		if (getFlag(FLAG_MODEL_SET))
-		{
-			return (IModel<?>)data_get(0);
-		}
-		return null;
+		return ComponentState.getModel(data, getFlag(FLAG_MODEL_SET));
 	}
 
 	/**
@@ -2978,26 +2842,8 @@ public abstract class Component
 	 */
 	void setModelImpl(IModel<?> model)
 	{
-		if (getFlag(FLAG_MODEL_SET))
-		{
-			if (model != null)
-			{
-				data_set(0, model);
-			}
-			else
-			{
-				data_remove(0);
-				setFlag(FLAG_MODEL_SET, false);
-			}
-		}
-		else
-		{
-			if (model != null)
-			{
-				data_insert(0, model);
-				setFlag(FLAG_MODEL_SET, true);
-			}
-		}
+		data = ComponentState.setModel(model, data, getFlag(FLAG_MODEL_SET));
+		setFlag(FLAG_MODEL_SET, model != null);
 	}
 
 	/**
@@ -3648,7 +3494,7 @@ public abstract class Component
 	 */
 	public <M extends Behavior> List<M> getBehaviors(Class<M> type)
 	{
-		return Behaviors.getBehaviors(this, type);
+		return ComponentState.getBehaviors(type, data, getFlag(FLAG_MODEL_SET));
 	}
 
 	/**
@@ -4270,10 +4116,76 @@ public abstract class Component
 			}
 		}
 
-		if ((id != null) && (id.indexOf(':') != -1 || id.indexOf('~') != -1))
+		if (id != null)
 		{
-			throw new WicketRuntimeException("The component ID must not contain ':' or '~' chars.");
+			if (getApplication().getMarkupSettings().isPropertyExpressionIdsAllowed())
+			{
+				if (!isValidId(id, VALID_COMPONENT_ID_CHARS))
+				{
+					throw new WicketRuntimeException("The component ID '" + id +
+						"' may only contain letters, digits, '_', '-', '.', '(', ')', '[' and ']' chars.");
+				}
+			}
+			else if (!isValidId(id, VALID_ID_CHARS))
+			{
+				throw new WicketRuntimeException("The component ID '" + id +
+					"' may only contain letters, digits, '_', '-' and '.' chars" +
+					" (see MarkupSettings#setPropertyExpressionIdsAllowed for '(', ')', '[' and ']').");
+			}
 		}
+	}
+
+	/**
+	 * Checks the characters of a component id or a markup id. Wicket writes both into the
+	 * JavaScript it generates, so only characters that cannot change the meaning of that JavaScript
+	 * are allowed: letters, digits and the given characters.
+	 * <p>
+	 * A markup id is written into the JavaScript as it is, also outside a string literal, for
+	 * instance as {@code Wicket.Timer.<markupId>}, so besides letters and digits it may only contain
+	 * {@code '_'}, {@code '-'} and {@code '.'}, see {@link #VALID_ID_CHARS}. A component id is only
+	 * written into a string literal, as part of an input name, and when
+	 * {@link MarkupSettings#isPropertyExpressionIdsAllowed()} is true it may also contain
+	 * {@code '('}, {@code ')'}, {@code '['} and {@code ']'}, see {@link #VALID_COMPONENT_ID_CHARS}.
+	 *
+	 * @param id
+	 *            the id to check
+	 * @param validChars
+	 *            the characters the id may contain besides letters and digits
+	 * @return {@code true} if every character of the id is allowed
+	 */
+	private static boolean isValidId(final String id, final String validChars)
+	{
+		for (int i = 0; i < id.length();)
+		{
+			int c = id.codePointAt(i);
+			if (!Character.isLetterOrDigit(c) && validChars.indexOf(c) == -1)
+			{
+				return false;
+			}
+			i += Character.charCount(c);
+		}
+		return true;
+	}
+
+	/**
+	 * Checks the characters of the id attribute in the markup of this component.
+	 *
+	 * @param markupId
+	 *            the id attribute
+	 * @return the id attribute
+	 * @throws WicketRuntimeException
+	 *             if the id attribute contains a character that is not allowed
+	 * @see #isValidId(String, String)
+	 */
+	private String checkMarkupIdFromMarkup(final String markupId)
+	{
+		if (!isValidId(markupId, VALID_ID_CHARS))
+		{
+			throw new WicketRuntimeException("The id attribute '" + markupId +
+				"' in the markup of " + this +
+				" may only contain letters, digits, '_', '-' and '.' chars.");
+		}
+		return markupId;
 	}
 
 	/**
@@ -4418,6 +4330,14 @@ public abstract class Component
 	 * method so that image data can be streamed. Such a component would override this method and
 	 * return {@literal true}.
 	 * </p>
+	 * <p>
+	 * NOTE: the visibility half of this check reads {@link #isRenderAllowed()}, which holds the
+	 * outcome of the {@link #RENDER} authorization and is computed in {@link #configure()} alone. A
+	 * caller that consults this method outside the render phase - on a page instance that was
+	 * created for the current request, say - has to {@link #configure()} the component and its
+	 * parents first, or it reads the constructor default rather than the decision the
+	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} would make.
+	 * </p>
 	 * 
 	 * @return {@literal true} iff the listener method can be invoked on this component
 	 */
@@ -4466,10 +4386,12 @@ public abstract class Component
 	 */
 	public Component remove(final Behavior... behaviors)
 	{
-		for (Behavior behavior : behaviors)
-		{
-			Behaviors.remove(this, behavior);
-		}
+		// removing a behavior unbinds and detaches it, which can replace this component's state
+		// (WICKET-6877), so the remaining behaviors are stored in the state as it is after
+		// removal, not in the state as it was captured before.
+		Object remainingBehaviors = ComponentState.removeBehaviors(this, data,
+			getFlag(FLAG_MODEL_SET), behaviors);
+		data = ComponentState.setBehaviors(data, getFlag(FLAG_MODEL_SET), remainingBehaviors);
 		return this;
 	}
 
@@ -4477,7 +4399,10 @@ public abstract class Component
 	@Override
 	public final Behavior getBehaviorById(int id)
 	{
-		return Behaviors.getBehaviorById(this, id);
+		data = ComponentState.compactBehaviors(this, data, getFlag(FLAG_MODEL_SET),
+			getFlag(FLAG_BEHAVIOR_IDS_FIXED));
+		setFlag(FLAG_BEHAVIOR_IDS_FIXED, true);
+		return ComponentState.getBehaviorById(this, id, data, getFlag(FLAG_MODEL_SET));
 	}
 
 	/** {@inheritDoc} */
@@ -4489,7 +4414,10 @@ public abstract class Component
 			throw new IllegalArgumentException(
 				"Cannot get a stable id for temporary behavior " + behavior);
 		}
-		return Behaviors.getBehaviorId(this, behavior);
+		data = ComponentState.compactBehaviors(this, data, getFlag(FLAG_MODEL_SET),
+			getFlag(FLAG_BEHAVIOR_IDS_FIXED));
+		setFlag(FLAG_BEHAVIOR_IDS_FIXED, true);
+		return ComponentState.getBehaviorId(this, behavior, data, getFlag(FLAG_MODEL_SET));
 	}
 
 	/**
@@ -4498,10 +4426,24 @@ public abstract class Component
 	 * @param behaviors
 	 *            The behavior modifier(s) to be added
 	 * @return this (to allow method call chaining)
+	 * @throws IllegalArgumentException
+	 *             if the array or any behavior in it is {@code null}
 	 */
 	public Component add(final Behavior... behaviors)
 	{
-		Behaviors.add(this, behaviors);
+		// checked before anything is stored: a null found halfway through would leave the
+		// behaviors before it added, and the slot it took would shift every id handed out after
+		Args.notNull(behaviors, "behaviors");
+		for (Behavior curBehavior : behaviors)
+		{
+			Args.notNull(curBehavior, "behavior");
+		}
+
+		data = ComponentState.addBehaviors(this, data, getFlag(FLAG_MODEL_SET), behaviors);
+		for (Behavior curBehavior : behaviors)
+		{
+			ComponentState.bindBehavior(this, curBehavior);
+		}
 		return this;
 	}
 

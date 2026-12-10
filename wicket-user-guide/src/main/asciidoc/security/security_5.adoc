@@ -1,8 +1,24 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
 
+        http://www.apache.org/licenses/LICENSE-2.0
 
-_CryptoMapper_ helps preventing CSRF attacks by making the urls impossible to be guessed by an attacker but still there is some theoretical chance this to happen.
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
 
-To further help against this kind of vulnerability Wicket provides _ResourceIsolationRequestCycleListener_ - a _IRequestCycleListener_ that uses __IResourceIsolationPolicy__ objects to decide whether to allow or reject cross-origin requests. 
+Wicket protects an application against https://owasp.org/www-community/attacks/csrf[CSRF] with _ResourceIsolationRequestCycleListener_ - a _IRequestCycleListener_ that uses __IResourceIsolationPolicy__ objects to decide whether to allow or reject cross-origin requests. CSRF protection is guaranteed only by this listener with __FetchMetadataResourceIsolationPolicy__, which its default constructor installs. The listener is not registered by default: an application that needs CSRF protection has to register it.
+
+IMPORTANT: _CryptoMapper_ provides no CSRF protection and is not an alternative to _ResourceIsolationRequestCycleListener_. _CryptoMapper_ works on the text of the URL, on behalf of whatever request mappers it wraps, and has no knowledge of how those mappers select a listener, so it cannot guarantee that a request invokes only the listener its URL was issued for. _ResourceIsolationRequestCycleListener_ decides on the request handler the URL was mapped to, regardless of which mappers are installed and how they encode their URLs. _CryptoMapper_ only keeps the contents of URLs confidential, such as page classes, page ids and component paths; an application can add it on top of the listener for that purpose.
+
 Just like any RequestCycle listener _ResourceIsolationRequestCycleListener_ must be registered on application initialization:
 
 [source,java]
@@ -38,7 +54,7 @@ _ResourceIsolationRequestCycleListener_ is highly configurable. It allows to add
 
 An __IResourceIsolationPolicy__ returns a __ResourceIsolationOutcome__ after processing a request, which can be one of 3 values (__ALLOWED__, __DISALLOWED__, __UNKNOWN__). The __ResourceIsolationRequestCycleListener__ checks the __IResourceIsolationPolicy__ objects in order and uses the first outcome that is not __UNKNOWN__ to trigger the appropriate action. If all return __UNKNOWN__ __unknownOutcomeAction__ is applied. The actions can be configured through the listener.
 
-The default constructor uses the __FetchMetadataResourceIsolationPolicy__, which checks Fetch Metadata headers, and the __OriginResourceIsolationPolicy__ which uses the Origin and Referer headers to forbid requests made from a different origin, in order. The __OriginResourceIsolationPolicy__ contains the refactored logic of the now deprecated __CsrfPreventionRequestCycleListener__.
+The default constructor uses the __FetchMetadataResourceIsolationPolicy__, which checks Fetch Metadata headers, and the __OriginResourceIsolationPolicy__ which uses the Origin and Referer headers to forbid requests made from a different origin, in order. The __OriginResourceIsolationPolicy__ contains the refactored logic of the former __CsrfPreventionRequestCycleListener__, which was removed in Wicket 10.
 The listener can be configured to include custom __IResourceIsolationPolicy__ objects.
 
 For example:
@@ -48,7 +64,7 @@ For example:
  protected void init() {
   super.init();
   getRequestCycleListeners().add(
-	new ResourseIsolationRequestCycleListener(
+	new ResourceIsolationRequestCycleListener(
 		new FetchMetadataResourceIsolationPolicy(),
 		new OriginResourceIsolationPolicy(),
 		new MyCustomResourceIsolationPolicy()
@@ -57,23 +73,32 @@ For example:
  }
 ----
 
-_ResourceIsolationRequestCycleListener_ is not an alternative to _CryptoMapper_! Both of them could be used separately or in tandem to prevent CSRF attacks depending on the application requirements.
+The _Sec-Fetch-Site_ header tells __FetchMetadataResourceIsolationPolicy__ where a request came from. A value of _same-origin_ means it was made from the very same scheme, host and port. _cross-site_ means it came from a different site altogether. _same-site_ sits in between: the same registrable domain and scheme, but a *different* origin - another subdomain, or another port. A _same-site_ request is therefore always cross-origin.
 
-NOTE: In the next chapter we will cover unit testing with Wicket. If your application is protected with _ResourceIsolationRequestCycleListener_ you have to properly set request header _"sec-fetch-site"_ to make you unit tests pass. In <<testing.adoc#_setting_request_headers,paragraph 23.1.10>> you will learn how to do it.
+The policy allows _same-origin_ requests, and browser-initiated ones (_none_, such as a typed url or a bookmark). For a request from another origin it looks at what that request does with the page: rendering is allowed for a simple top-level navigation, so our pages stay linkable from anywhere, while invoking a listener is not.
 
-Wicket also provides the deprecated (since version 9.1.0) _CsrfPreventionRequestCycleListener_ - a _IRequestCycleListener_ that forbids requests made from a different origin. Similar to the __ResourceIsolationRequestCycleListener__ by default only actions are forbidden, i.e. a request coming from different origin cannot execute _Link.onClick()_ or submit forms (_Form.onSubmit()_). Any request to render pages are still allowed so Wicket pages could be easily embedded in other applications.
+Because a _same-site_ request is cross-origin, it is treated as one: by default a sibling origin such as _other.example.com_ cannot execute _Link.onClick()_ or submit a form on _app.example.com_, even though the browser does send our session cookie along with such a request.
 
-MyApplication.java
+Note that this decision rests entirely with the Fetch Metadata policy: __OriginResourceIsolationPolicy__ is only consulted for requests that carry no Fetch Metadata headers at all, which no current browser does.
+
+A request that is interrupted and resumed later is judged on where it originally came from. An application that refuses an unauthenticated visitor by throwing _RestartResponseAtInterceptPageException_ has the url that visitor asked for remembered, and _continueToOriginalDestination()_ returns them to it once they have signed in. That second request is a redirect from inside our own application, so it says _same-origin_ no matter which origin chose the url in the first place. The listener therefore records where every request came from, and when a remembered destination is resumed it asks the policies about both: the resume is allowed only where the request that chose the url would have been allowed as well. A client that sent no origin headers at all is settled by _setUnknownOutcomeAction()_, exactly as it is when it invokes a listener directly. If a policy of our own reads something else, _recordOrigin()_ decides what is recorded.
+
+If every origin on our site is trusted - for instance when all of our subdomains are part of the same application - we can allow sibling origins to invoke listeners as well with _setSameSiteAllowed(true)_:
+
 [source,java]
 ----
   @Override
  protected void init() {
   super.init();
-  getRequestCycleListeners().add(new CsrfPreventionRequestCycleListener());
+  getRequestCycleListeners().add(
+	new ResourceIsolationRequestCycleListener(
+		new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+		new OriginResourceIsolationPolicy()
+	));
   // ...
  }
 ----
 
-_CsrfPreventionRequestCycleListener_ is highly configurable. It allows to define a whitelist of allowed origins via _addAcceptedOrigin(String acceptedOrigin)_, to enable/disable it dynamically by overriding _isEnabled()_, to define different kind of actions when a request is rejected or allowed, to set custom error message and code for the rejected requests.
+WARNING: Enabling this trusts every origin on our site. A hostile sibling origin - obtained through a subdomain takeover, through delegated user content, or through an XSS somewhere else on the site - can then perform actions on behalf of an authenticated user.
 
-_CsrfPreventionRequestCycleListener_ is not an alternative to _CryptoMapper_! Both of them could be used separately or in tandem to prevent CSRF attacks depending on the application requirements.
+NOTE: In the next chapter we will cover unit testing with Wicket. If your application is protected with _ResourceIsolationRequestCycleListener_ you have to properly set request header _"sec-fetch-site"_ to make you unit tests pass. In <<testing.adoc#_setting_request_headers,paragraph 23.1.10>> you will learn how to do it.

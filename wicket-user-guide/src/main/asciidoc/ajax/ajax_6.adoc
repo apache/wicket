@@ -1,5 +1,19 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
 
+        http://www.apache.org/licenses/LICENSE-2.0
 
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
 
 Displaying an activity indicator is a nice way to notify user that an AJAX request is already running, but sometimes is not enough. In some situations we may need to completely disable a component during AJAX request processing, for example when we want to avoid that impatient users submit a form multiple times. In this paragraph we will see how to accomplish this goal building a custom and reusable _IAjaxCallListener_. The code used in this example is from project _CustomAjaxListenerExample_.
 
@@ -125,7 +139,7 @@ public class DisableComponentListener extends AjaxCallListener {
 
 As you can see in the code above we have created a function (_getIndicatorUrl_) to retrieve the URL of the indicator picture. This was done in order to make the picture customizable by overriding this method.
 
-Once we have our listener in place, we can finally use it in our example overwriting method _updateAjaxAttributes_ of the AJAX button that submits the form:
+Once we have our listener in place, we can finally use it in our example overriding method _updateAjaxAttributes_ of the AJAX button that submits the form:
 
 [source,java]
 ----
@@ -154,10 +168,15 @@ Global AJAX call events are handled with JavaScript. We can register a callback 
 * '/ajax/call/failure': called if the AJAX call has returned with a failure.
 * '/ajax/call/complete': called when the AJAX call has completed.
 * '/ajax/call/done': called when the AJAX call is done.
+* '/ajax/call/queued': called when the AJAX call has to wait in the queue of its channel because another call in the same channel is still running. The subscribers receive the name of the channel after attrs.
+* '/ajax/call/dropped': called when the AJAX call will never run: a later call replaced it in the queue of a dropping channel ('drop'), an active channel discarded it because another call was running ('active'), or a later call replaced it while it was throttled ('throttle'). The subscribers receive the reason after attrs.
+* '/ajax/call/data': called for every data entry added on the server with _addData(name, value)_ of _AjaxRequestTarget_, or of the handler of a web socket push, after the components have been replaced and the JavaScript evaluated, and before the success handlers run. Its callback receives jqEvent, attrs, name and value; for a web socket push, which belongs to no AJAX call, attrs is an empty object. Wicket delivers the value as text, without interpreting it, so the subscriber must treat it as data and never evaluate it. The value travels in the XML of the response, so its line breaks arrive as `\n`, and characters XML does not allow are rejected on the server: send arbitrary text, such as user input, as JSON, with an encoder that escapes those characters. JSON encoders escape the control characters, but not all of them escape U+FFFE, U+FFFF and unpaired surrogates.
 * '/dom/node/removing': called when a component is about to be removed via AJAX. This  happens when component markup is updated via AJAX (i.e. the component itself or one of its containers has been added to _AjaxRequestTarget_)
 * '/dom/node/added': called when a component has been added via AJAX. Just like '/dom/node/removing', this event is triggered when a component is added to _AjaxRequestTarget_.
 
-The callback function takes in input the following parameters:  attrs, jqXHR, textStatus, jqEvent and errorThrown. The first three parameters are the same seen before with _IAjaxCallListener_ while jqEvent is an event internally fired by Wicket. The last parameter errorThrown indicates if an error has occurred during the AJAX call.
+The callback function takes in input the following parameters:  attrs, jqXHR, textStatus, jqEvent and errorThrown. The first three parameters are the same seen before with _IAjaxCallListener_ while jqEvent is a lightweight event object internally fired by Wicket to notify subscribers (its shape depends on which `wicket-ajax.js` implementation is configured, see <<_choosing_between_the_jquery_and_the_plain_javascript_ajax_implementation>>). The last parameter errorThrown indicates if an error has occurred during the AJAX call.
+
+Every AJAX call that publishes '/ajax/call/init' or '/ajax/call/queued' ends with exactly one '/ajax/call/done' or '/ajax/call/dropped', which receive the same attrs object. '/ajax/call/init' is published by the calls bound to an event with _Wicket.Ajax.ajax_, which includes those made with _Wicket.Ajax.get_ and _Wicket.Ajax.post_; a call made directly with _new Wicket.Ajax.Call().ajax(attrs)_ does not publish it. A script that, for example, shows a busy indicator for every call can show it at '/ajax/call/init' or '/ajax/call/queued' and hide it at '/ajax/call/done' or '/ajax/call/dropped', keeping track of the calls by their attrs.
 
 To see a basic example of use of a global AJAX call listener, let's go back to our custom datepicker created in
 <<_an_example_of_integration_with_javascript,chapter 19>>. When we built it we didn't think about a possible use of the component with AJAX.  When a complex component like our datepicker is refreshed via AJAX, the following two side effects can occur:

@@ -17,6 +17,7 @@
 package org.apache.wicket.proxy.bytebuddy;
 
 import java.io.Serializable;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.util.function.Function;
@@ -101,7 +102,8 @@ public class ByteBuddyProxyFactory implements IProxyFactory
 	@SuppressWarnings("unchecked")
 	public static <T> Class<T> createOrGetProxyClass(Class<T> type)
 	{
-		ClassLoader classLoader = resolveClassLoader();
+		ClassLoader classLoader = resolveClassLoader(type);
+
 		return (Class<T>) DYNAMIC_CLASS_CACHE.findOrInsert(classLoader,
 				new TypeCache.SimpleKey(type),
 				() -> BYTE_BUDDY
@@ -116,8 +118,55 @@ public class ByteBuddyProxyFactory implements IProxyFactory
 						.implement(InterceptorMutator.class).intercept(FieldAccessor.ofBeanProperty())
 						.implement(Serializable.class, IWriteReplace.class, ILazyInitProxy.class).intercept(MethodDelegation.toField(INTERCEPTOR_FIELD_NAME))
 						.make()
-						.load(classLoader, ClassLoadingStrategy.Default.INJECTION.allowExistingTypes())
-						.getLoaded());
+						.load(classLoader, resolveLoadingStrategy(type))
+						.getLoaded(),
+				DYNAMIC_CLASS_CACHE);
+	}
+
+	/**
+	 * The JVM does not allow a class to be defined in a <em>java.**</em> package, so the proxy for
+	 * a type in one is renamed into another package.
+	 */
+	private static boolean isInJavaPackage(String typeName)
+	{
+		return typeName.startsWith("java.");
+	}
+
+	/**
+	 * The proxy has to be defined in the same runtime package as the type it proxies, or the
+	 * package private methods it overrides are not overridden at all. Only a proxy for a
+	 * <em>java.**</em> type is renamed into another package, and needs a class loader of its own.
+	 */
+	private static ClassLoadingStrategy<ClassLoader> resolveLoadingStrategy(Class<?> type)
+	{
+		if (isInJavaPackage(type.getName()))
+		{
+			return ClassLoadingStrategy.Default.WRAPPER.allowExistingTypes();
+		}
+
+		try
+		{
+			return ClassLoadingStrategy.UsingLookup
+				.of(MethodHandles.privateLookupIn(type, MethodHandles.lookup()));
+		}
+		catch (IllegalAccessException e)
+		{
+			throw new WicketRuntimeException("Cannot create a proxy for " + type.getName()
+				+ ", because its package is not open to " + ByteBuddyProxyFactory.class.getModule(), e);
+		}
+	}
+
+	/**
+	 * The class loader the proxy for the given type is defined in, and cached for.
+	 */
+	private static ClassLoader resolveClassLoader(Class<?> type)
+	{
+		if (isInJavaPackage(type.getName()))
+		{
+			return resolveClassLoader();
+		}
+
+		return type.getClassLoader();
 	}
 
 	private static ClassLoader resolveClassLoader()
@@ -177,7 +226,7 @@ public class ByteBuddyProxyFactory implements IProxyFactory
 			String packageName = prefix.substring(0, lastIdxOfDot);
 			String className = prefix.substring(lastIdxOfDot + 1);
 			String name = packageName + ".";
-			if (prefix.startsWith("java."))
+			if (isInJavaPackage(prefix))
 			{
 				name = "bytebuddy_generated_wicket_proxy." + name + className;
 			}

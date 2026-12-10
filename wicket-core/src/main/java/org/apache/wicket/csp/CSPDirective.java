@@ -19,6 +19,7 @@ package org.apache.wicket.csp;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.apache.wicket.util.string.Strings;
 
@@ -35,7 +36,11 @@ public enum CSPDirective
 {
 	DEFAULT_SRC("default-src"),
 	SCRIPT_SRC("script-src"),
+	SCRIPT_SRC_ATTR("script-src-attr"),
+	SCRIPT_SRC_ELEM("script-src-elem"),
 	STYLE_SRC("style-src"),
+	STYLE_SRC_ATTR("style-src-attr"),
+	STYLE_SRC_ELEM("style-src-elem"),
 	IMG_SRC("img-src"),
 	CONNECT_SRC("connect-src"),
 	FONT_SRC("font-src"),
@@ -119,9 +124,90 @@ public enum CSPDirective
 				throw new IllegalArgumentException("Illegal URI for report-uri directive", urise);
 			}
 		}
+	},
+	/**
+	 * Makes the browser reject strings at script injection sinks such as {@code innerHTML}. The
+	 * only value is {@code 'script'}.
+	 *
+	 * @since 12.0.0
+	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
+	 */
+	REQUIRE_TRUSTED_TYPES_FOR("require-trusted-types-for")
+	{
+		/**
+		 * Only allow {@code 'script'}, and only once.
+		 */
+		@Override
+		public void checkValueForDirective(CSPRenderable value,
+				List<CSPRenderable> existingDirectiveValues)
+		{
+			if (!existingDirectiveValues.isEmpty())
+			{
+				throw new IllegalArgumentException(
+					"A require-trusted-types-for directive can only contain one value, it already "
+						+ "contains " + existingDirectiveValues);
+			}
+			if (!(value instanceof FixedCSPValue) || !"'script'".equals(value.toString()))
+			{
+				throw new IllegalArgumentException(
+					"A require-trusted-types-for directive can only contain 'script', not "
+						+ value);
+			}
+		}
+	},
+	/**
+	 * Restricts the names of the Trusted Types policies a page may create. The values are policy
+	 * names, {@code 'allow-duplicates'}, {@code *} or a single {@code 'none'}.
+	 *
+	 * @since 12.0.0
+	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
+	 */
+	TRUSTED_TYPES("trusted-types")
+	{
+		/**
+		 * Only allow policy names and the keywords of the directive, and block {@code 'none'}
+		 * next to other values.
+		 */
+		@Override
+		public void checkValueForDirective(CSPRenderable value,
+				List<CSPRenderable> existingDirectiveValues)
+		{
+			boolean none = isNone(value);
+			if (!none && (!(value instanceof FixedCSPValue)
+				|| !TRUSTED_TYPES_EXPRESSION.matcher(value.toString()).matches()))
+			{
+				throw new IllegalArgumentException(
+					"A trusted-types directive can only contain policy names, 'allow-duplicates', "
+						+ "* or 'none', not " + value);
+			}
+			if (!existingDirectiveValues.isEmpty())
+			{
+				if (none)
+				{
+					throw new IllegalArgumentException(
+						"A trusted-types directive can't contain 'none' if it already contains "
+							+ "other values: " + existingDirectiveValues);
+				}
+				if (isNone(existingDirectiveValues.get(0)))
+				{
+					throw new IllegalArgumentException(
+						"A trusted-types directive can't contain other values if it already "
+							+ "contains 'none', can't add " + value);
+				}
+			}
+		}
 	};
 
-	private String value;
+	private static final Pattern TRUSTED_TYPES_EXPRESSION = Pattern
+		.compile("[A-Za-z0-9\\-#=_/@.%]+|'allow-duplicates'|'none'|\\*");
+
+	private static boolean isNone(CSPRenderable value)
+	{
+		return CSPDirectiveSrcValue.NONE.equals(value)
+			|| CSPDirectiveSrcValue.NONE.getValue().equals(value.toString());
+	}
+
+	private final String value;
 
 	CSPDirective(String value)
 	{
@@ -135,7 +221,7 @@ public enum CSPDirective
 
 	/**
 	 * Check if {@code value} can be added to the list of other values. By default, it checks for
-	 * conflicts with wildcards and none and it checks if values are valid uris.
+	 * conflicts with wildcards and none, and it checks if values are valid uris.
 	 *
 	 * @param value
 	 *            The value to add.
@@ -185,11 +271,11 @@ public enum CSPDirective
 		{
 			return null;
 		}
-		for (int i = 0; i < values().length; i++)
+		for (CSPDirective directive : values())
 		{
-			if (value.equals(values()[i].getValue()))
+			if (value.equals(directive.getValue()))
 			{
-				return values()[i];
+				return directive;
 			}
 		}
 		return null;
