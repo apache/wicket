@@ -105,7 +105,7 @@ public class PackageMapper extends AbstractBookmarkableMapper
 	 * decoding URLs.
 	 *
 	 * @return {@code true} if subpackages are included, {@code false} otherwise (default)
-	 * @since 12.0.0
+	 * @since 10.13.0
 	 */
 	public boolean isIncludeSubpackages()
 	{
@@ -125,7 +125,7 @@ public class PackageMapper extends AbstractBookmarkableMapper
 	 *            {@code true} to include subpackages, {@code false} to match only pages directly in
 	 *            the mounted package
 	 * @return {@code this} for chaining
-	 * @since 12.0.0
+	 * @since 10.13.0
 	 */
 	public PackageMapper setIncludeSubpackages(boolean includeSubpackages)
 	{
