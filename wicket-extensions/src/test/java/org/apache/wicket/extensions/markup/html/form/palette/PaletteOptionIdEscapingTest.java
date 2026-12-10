@@ -22,8 +22,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.extensions.markup.html.form.palette.component.AbstractOptions;
@@ -33,6 +34,7 @@ import org.apache.wicket.markup.html.form.IChoiceRenderer;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.util.ListModel;
 import org.apache.wicket.util.tester.FormTester;
+import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -127,10 +129,18 @@ class PaletteOptionIdEscapingTest extends WicketTestCase
 	{
 		OptionIdPage page = tester.startPage(new OptionIdPage());
 
+		String recorderValue = TagTester
+			.createTags(tester.getLastResponseAsString(),
+				tag -> "option".equalsIgnoreCase(tag.getName()), false)
+			.stream()
+			.map(option -> option.getAttribute("value"))
+			.collect(Collectors.joining(","));
+
 		FormTester formTester = tester.newFormTester("form");
-		formTester.setValue("palette:recorder", CHOICE_ID);
+		formTester.setValue("palette:recorder", recorderValue);
 		formTester.submit();
 
-		assertEquals(Collections.singletonList(CHOICE_ID), page.selected.getObject());
+		assertEquals(new HashSet<>(Arrays.asList(SELECTED_ID, CHOICE_ID)),
+			new HashSet<>(page.selected.getObject()));
 	}
 }
