@@ -25,6 +25,9 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.request.resource.ResourceReference.UrlAttributes;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 class ResourceUtilTest
@@ -126,6 +129,53 @@ class ResourceUtilTest
 		assertEquals(Locale.ENGLISH, attributes.getLocale());
 		assertEquals("my-style", attributes.getStyle());
 		assertEquals("my-variation", attributes.getVariation());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "style", "my-style", "single-e-inside", "a-b-c", "1-2-3",
+		"double--separator", "-leading", "trailing-", "-", "--", "---", "~", "~~", "a~b",
+		"tilde~-dash", "dash-~tilde", "~-", "-~", "dot-.after", "-.", "~.", "é-x", "a.-b",
+		"\uD83D\uDE00-x", "under_score-x" })
+	void attributesRoundTrip(String value) throws Exception
+	{
+		String escaped = ResourceUtil.escapeAttributesSeparator(value).toString();
+		assertEquals(-1, escaped.indexOf('-'), "escaped form of '" + value + "' contains '-'");
+		assertEquals(value, ResourceUtil.unescapeAttributesSeparator(escaped));
+
+		UrlAttributes attributes = new UrlAttributes(Locale.ENGLISH, value, value);
+		assertEquals(attributes, ResourceUtil.decodeResourceReferenceAttributes(
+			ResourceUtil.encodeResourceReferenceAttributes(attributes)));
+	}
+
+	/**
+	 * Values that already survived the escaping keep the URL they had, so existing links stay
+	 * valid.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "my-style,my~style", "a-b-c,a~b~c", "a~b,a~~b", "~,~~", "-x,~x", "x-,x~" })
+	void escapingIsUnchangedForWorkingValues(String value, String escaped) throws Exception
+	{
+		assertEquals(escaped, ResourceUtil.escapeAttributesSeparator(value).toString());
+		assertEquals(value, ResourceUtil.unescapeAttributesSeparator(escaped));
+	}
+
+	/**
+	 * URLs rendered before the escaping was fixed decode to the value that was meant.
+	 */
+	@Test
+	void unescapeOldUrls() throws Exception
+	{
+		assertEquals("single-e-inside", ResourceUtil.unescapeAttributesSeparator("single~e~inside"));
+		assertEquals("1-2-3", ResourceUtil.unescapeAttributesSeparator("1~2~3"));
+		assertEquals("é-x", ResourceUtil.unescapeAttributesSeparator("é~x"));
+		assertEquals("a.-b", ResourceUtil.unescapeAttributesSeparator("a.~b"));
+	}
+
+	@Test
+	void escapeNull() throws Exception
+	{
+		assertNull(ResourceUtil.escapeAttributesSeparator(null));
+		assertNull(ResourceUtil.unescapeAttributesSeparator(null));
 	}
 
 	@Test
