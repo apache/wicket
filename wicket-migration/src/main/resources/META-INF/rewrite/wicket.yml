@@ -23,7 +23,7 @@ recipeList:
   - org.openrewrite.staticanalysis.UseLambdaForFunctionalInterface
   - org.apache.wicket.MigrateToWicket10
 ---
-# https://cwiki.apache.org/confluence/display/WICKET/Migration+to+Wicket+10.0
+# Migration guide: https://github.com/apache/wicket/blob/wicket-10.x/migration-to-10.md
 type: specs.openrewrite.org/v1beta/recipe
 name: org.apache.wicket.MigrateToWicket10
 displayName: Migrate to Wicket 10.x
