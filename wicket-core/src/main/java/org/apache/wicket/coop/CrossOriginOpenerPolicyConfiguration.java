@@ -73,6 +73,15 @@ public class CrossOriginOpenerPolicyConfiguration
 	private final Set<String> exemptions = new HashSet<>();
 	private final CoopMode mode;
 
+	/**
+	 * Creates a configuration with the given mode and exempted paths.
+	 *
+	 * @param mode
+	 *            the COOP mode
+	 * @param exemptions
+	 *            the paths for which no COOP header is set, in the form described at
+	 *            {@link #addExemptedPath(String)}
+	 */
 	public CrossOriginOpenerPolicyConfiguration(CoopMode mode, String... exemptions)
 	{
 		this.exemptions.addAll(Arrays.asList(exemptions));
@@ -84,6 +93,20 @@ public class CrossOriginOpenerPolicyConfiguration
 		this.mode = Args.notNull(mode, "mode");
 	}
 
+	/**
+	 * Exempts a path from COOP: no COOP header is set on the response to a request for it.
+	 * <p>
+	 * The path is compared with the path of the request url relative to the Wicket filter path, as
+	 * {@link org.apache.wicket.request.Url#getPath()} gives it: without a leading slash, without the
+	 * query string and with its segments percent-encoded. The comparison is an exact string match,
+	 * so {@code "checkout"} exempts a page mounted at {@code "/checkout"}, but neither
+	 * {@code "/checkout"} nor {@code "checkout/"} does, and {@code "checkout"} does not exempt
+	 * {@code "checkout/"} or {@code "checkout/step2"}.
+	 *
+	 * @param path
+	 *            the path to exempt
+	 * @return {@code this}, for chaining
+	 */
 	public CrossOriginOpenerPolicyConfiguration addExemptedPath(String path)
 	{
 		exemptions.add(path);
