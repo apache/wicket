@@ -38,8 +38,7 @@ public class PlayerEntryField extends FormIsland<PlayerEntry, PlayerEntryField.E
 	 * @param palette
 	 *            the colours to choose from
 	 */
-	public record EntryProps(List<String> palette) implements Serializable
-	{
+	public record EntryProps(List<String> palette) implements Serializable {
 	}
 
 	public PlayerEntryField(String id, IModel<PlayerEntry> model)

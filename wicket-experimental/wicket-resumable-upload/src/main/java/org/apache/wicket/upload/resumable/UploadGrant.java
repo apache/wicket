@@ -45,8 +45,7 @@ import org.apache.wicket.util.string.StringValueConversionException;
  * @param expires
  *            when the grant expires, in milliseconds since the epoch, {@link #NEVER} for never
  */
-record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires)
-{
+record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires) {
 	/** The query parameter of when the grant expires. */
 	static final String EXPIRES = "grantExpires";
 

@@ -32,8 +32,7 @@ import org.apache.wicket.util.string.Strings;
  * @see <a href=
  *      "https://developer.mozilla.org/en-US/docs/Web/Security/CSP">https://developer.mozilla.org/en-US/docs/Web/Security/CSP</a>
  */
-public enum CSPDirective
-{
+public enum CSPDirective {
 	DEFAULT_SRC("default-src"),
 	SCRIPT_SRC("script-src"),
 	SCRIPT_SRC_ATTR("script-src-attr"),
@@ -58,15 +57,14 @@ public enum CSPDirective
 	 */
 	FRAME_SRC("frame-src"),
 	FORM_ACTION("form-action"),
-	SANDBOX("sandbox")
-	{
+	SANDBOX("sandbox") {
 		/**
 		 * Only allow {@link CSPDirectiveSandboxValue} for the {@code 'sandbox'} directive and block
 		 * conflicting options.
 		 */
 		@Override
 		public void checkValueForDirective(CSPRenderable value,
-				List<CSPRenderable> existingDirectiveValues)
+			List<CSPRenderable> existingDirectiveValues)
 		{
 			if (!existingDirectiveValues.isEmpty())
 			{
@@ -92,14 +90,13 @@ public enum CSPDirective
 			}
 		}
 	},
-	REPORT_URI("report-uri")
-	{
+	REPORT_URI("report-uri") {
 		/**
 		 * Only allow URI, and only one.
 		 */
 		@Override
 		public void checkValueForDirective(CSPRenderable value,
-				List<CSPRenderable> existingDirectiveValues)
+			List<CSPRenderable> existingDirectiveValues)
 		{
 			if (!existingDirectiveValues.isEmpty())
 			{
@@ -133,14 +130,13 @@ public enum CSPDirective
 	 * @since 12.0.0
 	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
 	 */
-	REQUIRE_TRUSTED_TYPES_FOR("require-trusted-types-for")
-	{
+	REQUIRE_TRUSTED_TYPES_FOR("require-trusted-types-for") {
 		/**
 		 * Only allow {@code 'script'}, and only once.
 		 */
 		@Override
 		public void checkValueForDirective(CSPRenderable value,
-				List<CSPRenderable> existingDirectiveValues)
+			List<CSPRenderable> existingDirectiveValues)
 		{
 			if (!existingDirectiveValues.isEmpty())
 			{
@@ -163,15 +159,14 @@ public enum CSPDirective
 	 * @since 12.0.0
 	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
 	 */
-	TRUSTED_TYPES("trusted-types")
-	{
+	TRUSTED_TYPES("trusted-types") {
 		/**
 		 * Only allow policy names and the keywords of the directive, and block {@code 'none'}
 		 * next to other values.
 		 */
 		@Override
 		public void checkValueForDirective(CSPRenderable value,
-				List<CSPRenderable> existingDirectiveValues)
+			List<CSPRenderable> existingDirectiveValues)
 		{
 			boolean none = isNone(value);
 			if (!none && (!(value instanceof FixedCSPValue)
@@ -232,7 +227,7 @@ public enum CSPDirective
 	 *             if the given value is invalid.
 	 */
 	public void checkValueForDirective(CSPRenderable value,
-			List<CSPRenderable> existingDirectiveValues)
+		List<CSPRenderable> existingDirectiveValues)
 	{
 		if (!existingDirectiveValues.isEmpty())
 		{
@@ -256,7 +251,7 @@ public enum CSPDirective
 		{
 			throw new IllegalArgumentException(
 				"A -src directive can't contain any of the sandbox directive values, like "
-						+ value);
+					+ value);
 		}
 
 		value.checkValidityForSrc();

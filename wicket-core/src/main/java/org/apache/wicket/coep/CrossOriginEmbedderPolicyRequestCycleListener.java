@@ -91,7 +91,7 @@ public class CrossOriginEmbedderPolicyRequestCycleListener implements IRequestCy
 
 		if (cycle.getResponse() instanceof WebResponse)
 		{
-			WebResponse webResponse = (WebResponse) cycle.getResponse();
+			WebResponse webResponse = (WebResponse)cycle.getResponse();
 			if (webResponse.isHeaderSupported())
 			{
 				webResponse.setHeader(coepHeaderName, REQUIRE_CORP);

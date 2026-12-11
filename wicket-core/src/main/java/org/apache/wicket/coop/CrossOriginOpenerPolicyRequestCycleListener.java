@@ -88,7 +88,7 @@ public class CrossOriginOpenerPolicyRequestCycleListener implements IRequestCycl
 
 		if (cycle.getResponse() instanceof WebResponse)
 		{
-			WebResponse webResponse = (WebResponse) cycle.getResponse();
+			WebResponse webResponse = (WebResponse)cycle.getResponse();
 			if (webResponse.isHeaderSupported())
 			{
 				webResponse.setHeader(COOP_HEADER, coopConfig.getHeaderValue());

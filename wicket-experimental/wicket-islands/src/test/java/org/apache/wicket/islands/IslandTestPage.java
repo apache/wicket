@@ -34,23 +34,19 @@ public class IslandTestPage extends WebPage
 	 */
 	public static final String TRICKY_NAME = "</script><!-- &     > \uD83D\uFFFE\uFFFF";
 
-	public record TestProps(String name, int count)
-	{
+	public record TestProps(String name, int count) {
 	}
 
-	public record Add(int amount)
-	{
+	public record Add(int amount) {
 	}
 
-	public record Sum(int total)
-	{
+	public record Sum(int total) {
 	}
 
 	/**
 	 * A result the serializer cannot write.
 	 */
-	public record Unwritable(int value)
-	{
+	public record Unwritable(int value) {
 		@Override
 		public int value()
 		{

@@ -44,8 +44,7 @@ public abstract class TaskBoard extends Island<BoardProps>
 	 * @param version
 	 *            the version of the board the browser showed
 	 */
-	public record Move(String cardId, Column column, int index, long version)
-	{
+	public record Move(String cardId, Column column, int index, long version) {
 	}
 
 	/**
@@ -54,8 +53,7 @@ public abstract class TaskBoard extends Island<BoardProps>
 	 * @param cardId
 	 *            the card
 	 */
-	public record Open(String cardId)
-	{
+	public record Open(String cardId) {
 	}
 
 	/**

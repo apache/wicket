@@ -57,7 +57,8 @@ public final class XmlReader extends Reader
 	private static final Pattern xmlDecl = Pattern.compile("[\\s\\n\\r]*<\\?xml(\\s+.*)?\\?>");
 
 	/** Regex to find <?xml encoding ... ?> */
-	private static final Pattern encodingPattern = Pattern.compile("\\s+encoding\\s*=\\s*([\"\'](.*?)[\"\']|(\\S*)).*\\?>");
+	private static final Pattern encodingPattern = Pattern.compile(
+		"\\s+encoding\\s*=\\s*([\"\'](.*?)[\"\']|(\\S*)).*\\?>");
 
 	/** The number of bytes browsers prescan for a meta charset, see the HTML Living Standard */
 	private static final int META_PRESCAN_LENGTH = 1024;

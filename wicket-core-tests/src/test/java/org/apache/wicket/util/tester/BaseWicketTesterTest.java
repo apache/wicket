@@ -29,17 +29,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class BaseWicketTesterTest {
+class BaseWicketTesterTest
+{
 
 	private BaseWicketTester tester;
 
 	@BeforeEach
-	public void before() {
+	public void before()
+	{
 		tester = new BaseWicketTester(new MockApplication());
 	}
 
 	@Test
-	void ggetFirstComponentFromLastRenderedPageByWicketId_whenCallPrematurely_returnEmptyOptional() {
+	void ggetFirstComponentFromLastRenderedPageByWicketId_whenCallPrematurely_returnEmptyOptional()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 
@@ -53,7 +56,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getFirstComponentFromLastRenderedPageByWicketId_whenComponentPresent_returnComponent() {
+	void getFirstComponentFromLastRenderedPageByWicketId_whenComponentPresent_returnComponent()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -69,7 +73,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getFirstComponentFromLastRenderedPageByWicketId_whenComponentNotPresent_returnEmptyOptional() {
+	void getFirstComponentFromLastRenderedPageByWicketId_whenComponentNotPresent_returnEmptyOptional()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -84,7 +89,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getFirstComponentFromLastRenderedPageByWicketId_whenWicketIdNull_returnEmptyOptional() {
+	void getFirstComponentFromLastRenderedPageByWicketId_whenWicketIdNull_returnEmptyOptional()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -99,7 +105,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getFirstComponentFromLastRenderedPageByWicketId_whenWicketIdBlank_returnEmptyOptional() {
+	void getFirstComponentFromLastRenderedPageByWicketId_whenWicketIdBlank_returnEmptyOptional()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -114,7 +121,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenCallPrematurely_returnEmptyList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenCallPrematurely_returnEmptyList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 
@@ -128,7 +136,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenMultipleComponentPresent_returnComponentList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenMultipleComponentPresent_returnComponentList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -140,12 +149,13 @@ class BaseWicketTesterTest {
 		SoftAssertions.assertSoftly(sa -> {
 			sa.assertThat(components).hasSize(2);
 			sa.assertThat(components).extracting(Component::getPath)
-					.containsExactly("0:id:label", "0:id:otherPanel:label");
+				.containsExactly("0:id:label", "0:id:otherPanel:label");
 		});
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenMultipleComponentPresent2_returnComponentList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenMultipleComponentPresent2_returnComponentList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -157,15 +167,16 @@ class BaseWicketTesterTest {
 		SoftAssertions.assertSoftly(sa -> {
 			sa.assertThat(components).hasSize(4);
 			sa.assertThat(components).extracting(Component::getPath).containsExactly(
-					"0:id:repeater:0:content",
-					"0:id:repeater:1:content",
-					"0:id:repeater:2:content",
-					"0:id:repeater:3:content");
+				"0:id:repeater:0:content",
+				"0:id:repeater:1:content",
+				"0:id:repeater:2:content",
+				"0:id:repeater:3:content");
 		});
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenNoComponentPresent2_returnEmptyList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenNoComponentPresent2_returnEmptyList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -180,7 +191,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenWicketIdNull_returnEmptyList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenWicketIdNull_returnEmptyList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -195,7 +207,8 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void getAllComponentsFromLastRenderedPageByWicketId_whenWicketIdBlank_returnEmptyList() {
+	void getAllComponentsFromLastRenderedPageByWicketId_whenWicketIdBlank_returnEmptyList()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
@@ -210,13 +223,16 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void executeBehavior_whenSingleMatchingBehavior_executesBehavior() {
+	void executeBehavior_whenSingleMatchingBehavior_executesBehavior()
+	{
 		// Arrange
 		var executed = new AtomicBoolean(false);
 		var cut = new DemoPanel("id");
-		cut.add(new AbstractDefaultAjaxBehavior() {
+		cut.add(new AbstractDefaultAjaxBehavior()
+		{
 			@Override
-			protected void respond(AjaxRequestTarget target) {
+			protected void respond(AjaxRequestTarget target)
+			{
 				executed.set(true);
 			}
 		});
@@ -230,52 +246,59 @@ class BaseWicketTesterTest {
 	}
 
 	@Test
-	void executeBehavior_whenNoMatchingBehavior_failsWithClearMessage() {
+	void executeBehavior_whenNoMatchingBehavior_failsWithClearMessage()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 		tester.startComponentInPage(cut);
 
 		// Act & Assert
 		assertThatThrownBy(() -> tester.executeBehavior(cut, AbstractDefaultAjaxBehavior.class))
-				.isInstanceOf(AssertionError.class)
-				.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
-				.hasMessageContaining(cut.getPageRelativePath());
+			.isInstanceOf(AssertionError.class)
+			.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
+			.hasMessageContaining(cut.getPageRelativePath());
 	}
 
 	@Test
-	void executeBehavior_whenMultipleMatchingBehaviors_failsWithClearMessage() {
+	void executeBehavior_whenMultipleMatchingBehaviors_failsWithClearMessage()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
-		cut.add(new AbstractDefaultAjaxBehavior() {
+		cut.add(new AbstractDefaultAjaxBehavior()
+		{
 			@Override
-			protected void respond(AjaxRequestTarget target) {
+			protected void respond(AjaxRequestTarget target)
+			{
 			}
 		});
-		cut.add(new AbstractDefaultAjaxBehavior() {
+		cut.add(new AbstractDefaultAjaxBehavior()
+		{
 			@Override
-			protected void respond(AjaxRequestTarget target) {
+			protected void respond(AjaxRequestTarget target)
+			{
 			}
 		});
 		tester.startComponentInPage(cut);
 
 		// Act & Assert
 		assertThatThrownBy(() -> tester.executeBehavior(cut, AbstractDefaultAjaxBehavior.class))
-				.isInstanceOf(AssertionError.class)
-				.hasMessageContaining("Multiple behaviors (2)")
-				.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
-				.hasMessageContaining(cut.getPageRelativePath());
+			.isInstanceOf(AssertionError.class)
+			.hasMessageContaining("Multiple behaviors (2)")
+			.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
+			.hasMessageContaining(cut.getPageRelativePath());
 	}
 
 	@Test
-	void executeBehavior_whenNullArguments_throwsIllegalArgumentException() {
+	void executeBehavior_whenNullArguments_throwsIllegalArgumentException()
+	{
 		// Arrange
 		var cut = new DemoPanel("id");
 
 		// Act & Assert
 		assertThatThrownBy(() -> tester.executeBehavior(null, AbstractDefaultAjaxBehavior.class))
-				.isInstanceOf(IllegalArgumentException.class);
+			.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> tester.executeBehavior(cut, null))
-				.isInstanceOf(IllegalArgumentException.class);
+			.isInstanceOf(IllegalArgumentException.class);
 	}
 
 }
