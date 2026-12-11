@@ -75,12 +75,8 @@ Whitespace inside quotes is now part of an attribute value, including Wicket's o
 
 The other changes:
 
-- An unquoted value runs up to the next whitespace. `<a href=foo/bar.html>` used to give `href="foo"` and a stray attribute `bar.html`; it now gives `href="foo/bar.html"`.
-- An attribute name keeps every character HTML allows, so `(click)`, `[value]`, `#ref`, `*ngIf` and `on:click|once` are rendered as written instead of stripped or split.
-- Text in a tag that is not an attribute is kept the way HTML recovers it: `<tag a="1" "junk">` gets an attribute named `"junk"`. A duplicate attribute is still an error.
 - A backslash no longer escapes a quote. `title="C:\dir\"` is the value `C:\dir\`; markup that used `\"` inside a quoted value now has the value end at that quote.
 - The body of a `<script>` with an empty type, a JavaScript MIME type such as `application/javascript`, or a JSON type such as `application/ld+json` is raw text and passed through untouched. Before, such a script was parsed as a template, so a Wicket component inside one is no longer found. Scripts of other types, such as `text/x-handlebars-template`, are still templates.
-- A custom element whose name only starts with `script` or `style`, such as `<script-loader>`, is parsed as markup. Before, its content was skipped up to the next `</script>` or `</style>`, Wicket components included.
 
 ## `ModalDialog` is accessible by default
 
@@ -90,7 +86,6 @@ These changes need nothing from you:
 
 - The dialog element, the one with the class `modal-dialog`, renders `role="dialog"`, `aria-modal="true"` and a markup id. A `role` or `aria-modal` that your markup sets, or an `AttributeModifier` that you add in `newDialog`, is kept, so the workaround of setting them yourself keeps working and can go. If your tests compare rendered pages with expected files, the dialog `<div>` of an open dialog has these attributes now.
 - When the dialog opens, the focus moves into it: to an element with `autofocus`, else to its first element that can be focused, else to the dialog itself. When it closes, the focus goes back to the element that had it before. A dialog's content that moves the focus itself, or a `focusComponent` on the `AjaxRequestTarget`, still decides where it goes.
-- `labelledBy(Component)` names the dialog after a component in it, such as the heading of its content, and `label(IModel<String>)` names a dialog without a visible title. Without either, the dialog has no accessible name, as before.
 
 These change what users see, and can be switched off:
 
@@ -131,14 +126,14 @@ BeanManager beanManager = BeanManagerLookup.lookup();
 new CdiConfiguration(beanManager != null ? beanManager : fallbackBeanManager).configure(this);
 ```
 
-Before, the `BeanManager` was looked up again for every injection, and the strategy that found it was kept in a static field shared by all applications in the class loader. Once one application had found its `BeanManager` through JNDI or the CDI provider, a `BeanManager` set on the configuration of another application was ignored. Code that set this private field by reflection to avoid the repeated lookups can be removed.
+The `BeanManager` is no longer looked up again for every injection. Code that set the private field `BeanManagerLookup.lastSuccessful` by reflection to avoid those lookups must be removed: the field no longer exists.
 
 The methods that remain changed as well:
 
 - `CdiConfiguration.get(Application)` throws an `IllegalStateException` for an application that is not configured for CDI, where it returned `null`.
 - `CdiConfiguration#getBeanManager()` throws an `IllegalStateException` when no `BeanManager` was passed to the constructor and `configure` has not run yet, where it returned `null`.
 - `BeanManagerLookup.lookup()` returns `null` when none of its strategies finds a `BeanManager`, where it threw an `IllegalStateException`. It no longer remembers the strategy that succeeded, so every call does the lookups again.
-- `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Before, that depended on which lookup strategy had succeeded last. Outside a request, bind the application with `ThreadContext.setApplication` first.
+- `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Outside a request, bind the application with `ThreadContext.setApplication` first.
 
 ## `PackageMapper` no longer serves subpackages by default
 
