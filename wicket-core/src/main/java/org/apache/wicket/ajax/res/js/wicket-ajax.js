@@ -145,6 +145,34 @@
 		}
 	};
 
+	const isForeignElement = function (node) {
+		return !!node && node.nodeType === 1 && node.namespaceURI !== 'http://www.w3.org/1999/xhtml';
+	};
+
+	/**
+	 * Parses markup that is to become content of the given element. Markup for an element that
+	 * is not HTML, such as SVG or MathML, is parsed in that element's context, so that it is
+	 * created in the same namespace.
+	 *
+	 * @param text {String} - the markup
+	 * @param context {Node} - the node the parsed markup will be inserted into
+	 * @return {DocumentFragment} the nodes to insert with the DOM API
+	 */
+	const parseMarkup = function (text, context) {
+		let fragment;
+		if (isForeignElement(context)) {
+			const range = document.createRange();
+			range.selectNodeContents(context);
+			fragment = range.createContextualFragment(Wicket.TrustedTypes.html(text));
+		} else {
+			const template = document.createElement('template');
+			template.innerHTML = Wicket.TrustedTypes.html(text);
+			fragment = template.content;
+		}
+		reviveScripts(fragment);
+		return fragment;
+	};
+
 	/**
 	 * Functions executer takes array of functions and executes them.
 	 * The functions are executed one by one as far as the return value is FunctionsExecuter.DONE.
@@ -1814,7 +1842,8 @@
 		 * Also this method takes care of replacing table elements (tbody, tr, td, thead)
 		 * by parsing the markup with a &lt;template&gt; element, which (unlike setting
 		 * innerHTML on a plain container) correctly parses such elements without needing
-		 * them to be wrapped in a &lt;table&gt;.
+		 * them to be wrapped in a &lt;table&gt;. The markup of an element inside SVG or MathML is
+		 * parsed in the context of the element's parent, so it becomes SVG or MathML as well.
 		 *
 		 * This method sends notifications to all subscribers for channels with names
 		 * '/dom/node/removing' with the element that is going to be replaced and
@@ -1837,11 +1866,7 @@
 			} else {
 				const cleanedText = text.trim();
 
-				const template = document.createElement('template');
-				template.innerHTML = Wicket.TrustedTypes.html(cleanedText);
-				reviveScripts(template.content);
-
-				element.replaceWith(template.content);
+				element.replaceWith(parseMarkup(cleanedText, element.parentNode));
 			}
 
 			const newElement = Wicket.$(element.id);
@@ -1856,11 +1881,7 @@
 
 			const cleanedText = text.trim();
 
-			const template = document.createElement('template');
-			template.innerHTML = Wicket.TrustedTypes.html(cleanedText);
-			reviveScripts(template.content);
-
-			element.append(template.content);
+			element.append(parseMarkup(cleanedText, element));
 
 			const newElement = Wicket.$(element.id);
 			if (newElement) {

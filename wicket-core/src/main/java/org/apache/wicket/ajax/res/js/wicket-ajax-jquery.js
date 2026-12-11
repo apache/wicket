@@ -344,18 +344,33 @@
 		}
 	};
 
+	const isForeignElement = function (node) {
+		return !!node && node.nodeType === 1 && node.namespaceURI !== 'http://www.w3.org/1999/xhtml';
+	};
+
 	/**
 	 * Parses markup as wicket-ajax.js does. jQuery would evaluate the scripts of the markup from
-	 * strings, which a page that requires Trusted Types rejects.
+	 * strings, which a page that requires Trusted Types rejects, and it parses all markup as HTML.
+	 * Markup for an element that is not HTML, such as SVG or MathML, is parsed in that element's
+	 * context, so that it is created in the same namespace.
 	 *
 	 * @param text {String} - the markup
+	 * @param context {Node} - the node the parsed markup will be inserted into
 	 * @return {DocumentFragment} the nodes to insert with the DOM API
 	 */
-	const parseMarkup = function (text) {
-		const template = document.createElement('template');
-		template.innerHTML = Wicket.TrustedTypes.html(text);
-		reviveScripts(template.content);
-		return template.content;
+	const parseMarkup = function (text, context) {
+		let fragment;
+		if (isForeignElement(context)) {
+			const range = document.createRange();
+			range.selectNodeContents(context);
+			fragment = range.createContextualFragment(Wicket.TrustedTypes.html(text));
+		} else {
+			const template = document.createElement('template');
+			template.innerHTML = Wicket.TrustedTypes.html(text);
+			fragment = template.content;
+		}
+		reviveScripts(fragment);
+		return fragment;
 	};
 
 	/**
@@ -1641,7 +1656,9 @@
 			 * this method also takes care of executing javascripts within the markup on
 			 * browsers that don't do that automatically.
 			 * Also this method takes care of replacing table elements (tbody, tr, td, thead)
-			 * on browser where it's not supported when using outerHTML (IE).
+			 * on browser where it's not supported when using outerHTML (IE). The markup of an
+			 * element inside SVG or MathML is parsed in the context of the element's parent, so it
+			 * becomes SVG or MathML as well.
 			 *
 			 * This method sends notifications to all subscribers for channels with names
 			 * '/dom/node/removing' with the element that is going to be replaced and
@@ -1665,8 +1682,8 @@
 					// jQuery 1.9+ expects '<' as the very first character in text
 					const cleanedText = text.trim();
 
-					if (isTrustedTypesEnabled()) {
-						element.replaceWith(parseMarkup(cleanedText));
+					if (isTrustedTypesEnabled() || isForeignElement(element.parentNode)) {
+						element.replaceWith(parseMarkup(cleanedText, element.parentNode));
 						// cleans up the data and the event handlers jQuery keeps for the old nodes
 						jQuery(element).remove();
 					} else {
@@ -1688,8 +1705,8 @@
 				// jQuery 1.9+ expects '<' as the very first character in text
 				const cleanedText = text.trim();
 
-				if (isTrustedTypesEnabled()) {
-					element.append(parseMarkup(cleanedText));
+				if (isTrustedTypesEnabled() || isForeignElement(element)) {
+					element.append(parseMarkup(cleanedText, element));
 				} else {
 					const $newElement = jQuery(cleanedText);
 					jQuery(element).append($newElement);

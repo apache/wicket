@@ -234,6 +234,64 @@ Wicket.Event.add(window, 'domready', function() {
 		Wicket.Event.unsubscribe();
 	});
 
+	var svgNamespace = 'http://www.w3.org/2000/svg',
+		mathmlNamespace = 'http://www.w3.org/1998/Math/MathML',
+		htmlNamespace = 'http://www.w3.org/1999/xhtml';
+
+	test("replace() an element inside SVG", assert => {
+		Wicket.DOM.replace(Wicket.$('svgCircleToReplace'), '<circle id="svgCircleToReplace" r="5"/>');
+
+		var circle = Wicket.$('svgCircleToReplace');
+		assert.equal(circle.namespaceURI, svgNamespace, "The new element is an SVG element.");
+		assert.equal(circle.getAttribute('r'), '5');
+	});
+
+	test("replace() an element inside SVG with nested elements", assert => {
+		Wicket.DOM.replace(Wicket.$('svgGroupToReplace'),
+			'<g id="svgGroupToReplace"><rect width="1" height="1"></rect><text>label</text></g>');
+
+		var group = Wicket.$('svgGroupToReplace');
+		assert.equal(group.namespaceURI, svgNamespace, "The new element is an SVG element.");
+		assert.equal(group.children.length, 2);
+		assert.equal(group.children[0].namespaceURI, svgNamespace, "Its children are SVG elements.");
+		assert.equal(group.children[1].namespaceURI, svgNamespace, "Its children are SVG elements.");
+	});
+
+	test("replace() an element inside SVG with a script", assert => {
+		var counter = 0;
+		Wicket.setCounter = function () { counter++; };
+
+		Wicket.DOM.replace(Wicket.$('svgGroupToReplace'),
+			'<g id="svgGroupToReplace"><scr' + 'ipt>Wicket.setCounter();</script></g>');
+
+		assert.equal(counter, 1, "The script is executed once.");
+	});
+
+	test("replace() an element inside MathML", assert => {
+		Wicket.DOM.replace(Wicket.$('mathRowToReplace'), '<mrow id="mathRowToReplace"><mn>2</mn><mo>+</mo><mn>3</mn></mrow>');
+
+		var row = Wicket.$('mathRowToReplace');
+		assert.equal(row.namespaceURI, mathmlNamespace, "The new element is a MathML element.");
+		assert.equal(row.children.length, 3);
+		assert.equal(row.children[0].namespaceURI, mathmlNamespace, "Its children are MathML elements.");
+	});
+
+	test("replace() an HTML element inside an SVG foreignObject", assert => {
+		Wicket.DOM.replace(Wicket.$('htmlInSvgToReplace'), '<p id="htmlInSvgToReplace">text</p>');
+
+		var paragraph = Wicket.$('htmlInSvgToReplace');
+		assert.equal(paragraph.namespaceURI, htmlNamespace, "The new element is an HTML element.");
+		assert.equal(paragraph.tagName.toLowerCase(), 'p');
+	});
+
+	test("add() to an element inside SVG", assert => {
+		Wicket.DOM.add(Wicket.$('svgGroupToAddTo'), '<rect id="svgAddedRect" width="1" height="1"/>');
+
+		var rect = Wicket.$('svgAddedRect');
+		assert.equal(rect.namespaceURI, svgNamespace, "The added element is an SVG element.");
+		assert.equal(rect.parentNode, Wicket.$('svgGroupToAddTo'));
+	});
+
 	test("text - read text from a node with single text type child", assert => {
 
 		var node = document.createElement("div");
