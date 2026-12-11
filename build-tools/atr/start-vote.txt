@@ -2,9 +2,6 @@ Hi all,
 
 This is a vote to release Apache {{PROJECT_NAME}} {{VERSION}}.
 
-The vote runs on a beta version of the Apache Trusted Releases (ATR)
-platform. Please report problems with ATR itself to the ASF Tooling team.
-
 The release candidate is ATR revision {{REVISION}}. Its source
 distributions, convenience binaries, changelog, signatures and checksums
 are at:
@@ -23,11 +20,11 @@ The release candidate is built from commit:
 
     https://github.com/apache/wicket/commit/{{COMMIT}}
 
-The Maven artifacts are in the Apache staging repository. Typically the
-vote is on the source, but should you find a problem with one of the
-binaries, please let me know, I can re-roll them some way or the other:
+The vote is on the source distributions. The convenience binaries and the
+Maven artifacts in the staging repository below are built from the same
+commit; report a problem with them on this thread:
 
-    https://repository.apache.org/content/groups/staging/
+    {{STAGING_REPOSITORIES}}
 
 How to check a release candidate:
 
