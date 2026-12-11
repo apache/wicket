@@ -267,9 +267,11 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Removes the given directive from the configuration. Removing {@code child-src} also removes
-	 * the {@code frame-src} value that was copied from it. Values of {@code frame-src} that were
-	 * added explicitly are kept.
+	 * Removes the given directive from the configuration. Every {@link ClonedCSPValue} of this
+	 * configuration that copies the directive is removed with it, such as the {@code frame-src}
+	 * value that is added along with {@code child-src}. A directive left without values by that is
+	 * removed as well. A copy of a directive that is removed only because it became empty is not
+	 * followed.
 	 *
 	 * @param directive
 	 *            The directive to remove.
@@ -278,19 +280,9 @@ public class CSPHeaderConfiguration
 	public CSPHeaderConfiguration remove(CSPDirective directive)
 	{
 		directives.remove(directive);
-		if (CSPDirective.CHILD_SRC.equals(directive))
-		{
-			List<CSPRenderable> frameValues = directives.get(CSPDirective.FRAME_SRC);
-			if (frameValues != null)
-			{
-				frameValues.removeIf(value -> value instanceof ClonedCSPValue clone
-					&& clone.isCloneOf(this, CSPDirective.CHILD_SRC));
-				if (frameValues.isEmpty())
-				{
-					directives.remove(CSPDirective.FRAME_SRC);
-				}
-			}
-		}
+		directives.values()
+			.removeIf(values -> values.removeIf(value -> value instanceof ClonedCSPValue clone
+				&& clone.isCloneOf(this, directive)) && values.isEmpty());
 		return recalculateState();
 	}
 
