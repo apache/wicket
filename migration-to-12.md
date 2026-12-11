@@ -134,3 +134,17 @@ The methods that remain changed as well:
 - `CdiConfiguration#getBeanManager()` throws an `IllegalStateException` when no `BeanManager` was passed to the constructor and `configure` has not run yet, where it returned `null`.
 - `BeanManagerLookup.lookup()` returns `null` when none of its strategies finds a `BeanManager`, where it threw an `IllegalStateException`. It no longer remembers the strategy that succeeded, so every call does the lookups again.
 - `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Outside a request, bind the application with `ThreadContext.setApplication` first.
+
+## `PackageMapper` no longer serves subpackages by default
+
+A package mount now serves only the pages directly in the mounted package ([#2089](https://github.com/apache/wicket/pull/2089)). Before, it also served the pages in its subpackages: after `mountPackage("/app", HomePage.class)` with `HomePage` in `com.example`, the URL `/app/admin.UsersPage` rendered `com.example.admin.UsersPage`, although the mapper never generated that URL itself. Such a URL now gets a 404, whether it is bookmarkable, carries a page instance (`?15`) or is a listener URL.
+
+This affects:
+
+- links or bookmarks pointing into a subpackage of a mounted package;
+- subclasses of `PackageMapper` whose `transformFromUrl()` maps a name into a subpackage;
+- subclasses of `PackageMapper` overriding `checkPageClass()`, which now also decides which URLs the mapper accepts, not only which ones it generates.
+
+To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.
+
+Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
