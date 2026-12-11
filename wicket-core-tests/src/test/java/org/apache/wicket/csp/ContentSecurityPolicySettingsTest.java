@@ -22,6 +22,7 @@ import static org.apache.wicket.csp.CSPDirective.FRAME_SRC;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.SANDBOX;
+import static org.apache.wicket.csp.CSPDirective.WORKER_SRC;
 import static org.apache.wicket.csp.CSPDirectiveSandboxValue.ALLOW_FORMS;
 import static org.apache.wicket.csp.CSPDirectiveSandboxValue.EMPTY;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONE;
@@ -454,6 +455,33 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 		String header = blockingHeader();
 		assertEquals("https://wicket.apache.org", headerDirective(header, "child-src"));
 		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testChildSrcAddedAfterRemoveIsNotCopiedIntoExplicitFrameSrc()
+	{
+		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		settings.blocking()
+			.strict()
+			.add(FRAME_SRC, "https://wicket.apache.org")
+			.remove(CHILD_SRC)
+			.add(CHILD_SRC, "https://www.apache.org");
+
+		String header = blockingHeader();
+		assertEquals("https://www.apache.org", headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveDirectiveRemovesItsCopiesFromOtherDirectives()
+	{
+		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		CSPHeaderConfiguration blocking = settings.blocking();
+		blocking.strict().add(WORKER_SRC, new ClonedCSPValue(blocking, IMG_SRC)).remove(IMG_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "img-src"));
+		assertNull(headerDirective(header, "worker-src"));
 	}
 
 	@ParameterizedTest
