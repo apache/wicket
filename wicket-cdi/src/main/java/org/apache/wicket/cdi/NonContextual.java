@@ -16,10 +16,6 @@
  */
 package org.apache.wicket.cdi;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
-
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.spi.CreationalContext;
@@ -28,6 +24,7 @@ import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.enterprise.inject.spi.InjectionTarget;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.util.collections.ClassMetaCache;
 
 /**
@@ -38,29 +35,22 @@ import org.apache.wicket.util.collections.ClassMetaCache;
  */
 public class NonContextual<T>
 {
-	private static final Object lock = new Object();
-	private static volatile Map<BeanManager, ClassMetaCache<NonContextual<?>>> cache = Collections
-			.emptyMap();
+	private static final MetaDataKey<ClassMetaCache<NonContextual<?>>> CACHE = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
 
 	final InjectionTarget<T> it;
 
 	/**
-	 * Removes the BeanManager of the current application from the cache
+	 * Does nothing.
+	 * 
+	 * @deprecated the non-contextual instances are cached in the application's metadata and go
+	 *             away with the application, so there is nothing to remove
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public static void undeploy()
 	{
-		BeanManager manager = currentBeanManager();
-		if (cache.containsKey(manager))
-		{
-			synchronized (lock)
-			{
-				// copy-on-write the cache
-				Map<BeanManager, ClassMetaCache<NonContextual<?>>> newCache = new WeakHashMap<BeanManager, ClassMetaCache<NonContextual<?>>>(
-						cache);
-				newCache.remove(manager);
-				cache = Collections.unmodifiableMap(newCache);
-			}
-		}
 	}
 
 	/**
@@ -105,26 +95,21 @@ public class NonContextual<T>
 
 	private static ClassMetaCache<NonContextual<?>> getCache()
 	{
-		BeanManager manager = currentBeanManager();
-		ClassMetaCache<NonContextual<?>> meta = cache.get(manager);
-		if (meta == null)
+		Application application = Application.get();
+		ClassMetaCache<NonContextual<?>> cache = application.getMetaData(CACHE);
+		if (cache == null)
 		{
-			synchronized (lock)
+			synchronized (CACHE)
 			{
-				meta = cache.get(manager);
-				if (meta == null)
+				cache = application.getMetaData(CACHE);
+				if (cache == null)
 				{
-					meta = new ClassMetaCache<NonContextual<?>>();
-
-					// copy-on-write the cache
-					Map<BeanManager, ClassMetaCache<NonContextual<?>>> newCache = new WeakHashMap<BeanManager, ClassMetaCache<NonContextual<?>>>(
-							cache);
-					newCache.put(manager, meta);
-					cache = Collections.unmodifiableMap(newCache);
+					cache = new ClassMetaCache<>();
+					application.setMetaData(CACHE, cache);
 				}
 			}
 		}
-		return meta;
+		return cache;
 	}
 
 	@SuppressWarnings("unchecked")

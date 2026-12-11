@@ -60,7 +60,7 @@ class CdiConfigurationTest extends WicketCdiTestCase
 	void testUsesBeanManagerPassedToConstructor()
 	{
 		AtomicInteger calls = new AtomicInteger();
-		configure(new CdiConfiguration(countingBeanManager(calls)));
+		configure(new CdiConfiguration(countingBeanManager("createCreationalContext", calls)));
 		tester.startPage(TestPage.class);
 		tester.assertLabel("appscope", "Test ok");
 		assertTrue(calls.get() > 0);
@@ -76,8 +76,31 @@ class CdiConfigurationTest extends WicketCdiTestCase
 		CdiWicketTester otherTester = newWicketTester(new MockApplication());
 		try
 		{
-			new CdiConfiguration(countingBeanManager(calls)).configure(
+			new CdiConfiguration(countingBeanManager("createCreationalContext", calls)).configure(
 				otherTester.getApplication());
+			otherTester.startPage(TestPage.class);
+			otherTester.assertLabel("appscope", "Test ok");
+			assertTrue(calls.get() > 0);
+		}
+		finally
+		{
+			otherTester.destroy();
+		}
+	}
+
+	@Test
+	void testInjectionTargetsAreKeptPerApplication()
+	{
+		configure(new CdiConfiguration(beanManager));
+		tester.startPage(TestPage.class);
+
+		AtomicInteger calls = new AtomicInteger();
+		BeanManager equalBeanManager = countingBeanManager("getInjectionTargetFactory", calls);
+		assertEquals(equalBeanManager, beanManager);
+		CdiWicketTester otherTester = newWicketTester(new MockApplication());
+		try
+		{
+			new CdiConfiguration(equalBeanManager).configure(otherTester.getApplication());
 			otherTester.startPage(TestPage.class);
 			otherTester.assertLabel("appscope", "Test ok");
 			assertTrue(calls.get() > 0);
@@ -151,11 +174,11 @@ class CdiConfigurationTest extends WicketCdiTestCase
 		configure(config);
 	}
 
-	private BeanManager countingBeanManager(AtomicInteger calls)
+	private BeanManager countingBeanManager(String methodName, AtomicInteger calls)
 	{
 		return (BeanManager)Proxy.newProxyInstance(getClass().getClassLoader(),
 			new Class<?>[] { BeanManager.class }, (proxy, method, args) -> {
-				if (method.getName().equals("createCreationalContext"))
+				if (method.getName().equals(methodName))
 				{
 					calls.incrementAndGet();
 				}
