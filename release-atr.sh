@@ -195,6 +195,12 @@ function atr_record_commit {
         | atr_api release/commit --header "Content-Type: application/json" --data @-
 }
 
+# Records the closed Nexus staging repository of the candidate, which the vote email links to.
+function atr_record_staging_repository {
+    printf '{"project": "wicket", "version": "%s", "repositories": ["%s"]}' "$version" "$1" \
+        | atr_api distribution/stage/repository --header "Content-Type: application/json" --data @-
+}
+
 # Uploads the file given to the release in ATR, under the path given second.
 function atr_upload {
     echo "  $2"
@@ -290,14 +296,24 @@ stage_release_candidate
 atr_sign_in || fail "ATR refused to sign in $ATR_USERNAME, see its answer above.
 The candidate is staged in origin and Nexus, so don't run release-atr.sh again: upload
 the files of target/dist on $atr_url/upload/wicket/$version instead, with
-$(git rev-parse "$tag^{commit}") as the source commit."
+$(git rev-parse "$tag^{commit}") as the source commit, and record
+https://repository.apache.org/content/repositories/$stagingrepoid on
+$atr_url/distribution/stage/repository/wicket/$version."
 
 echo "Recording the release commit in ATR"
 release_commit=$(git rev-parse "$tag^{commit}")
-commit_warning=
-atr_record_commit "$release_commit" || commit_warning="
+atr_warnings=
+atr_record_commit "$release_commit" || atr_warnings+="
 WARNING: Unable to record the release commit in ATR. Enter $release_commit as the
 source commit on $atr_url/upload/wicket/$version before you start the vote.
+"
+
+echo "Recording the staging repository in ATR"
+staging_url=https://repository.apache.org/content/repositories/$stagingrepoid
+atr_record_staging_repository "$staging_url" || atr_warnings+="
+WARNING: Unable to record the staging repository in ATR, which the vote email links
+to. Record $staging_url on
+$atr_url/distribution/stage/repository/wicket/$version before you start the vote.
 "
 
 echo "Uploading the release candidate to ATR"
@@ -309,8 +325,8 @@ The candidate is staged in origin and Nexus, so don't run release-atr.sh again: 
 would stage a new candidate. Upload the remaining files of target/dist on
 
     $atr_url/upload/wicket/$version
-$commit_warning"
+$atr_warnings"
 done
 
 cat release.txt
-[ -z "$commit_warning" ] || >&2 echo "$commit_warning"
+[ -z "$atr_warnings" ] || >&2 echo "$atr_warnings"
