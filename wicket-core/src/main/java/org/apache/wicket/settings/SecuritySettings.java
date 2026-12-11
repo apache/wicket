@@ -313,7 +313,8 @@ public class SecuritySettings
 	 * @param mode
 	 *            CoopMode, one of the 4 values: UNSAFE_NONE, SAME_ORIGIN, SAME_ORIGIN_ALLOW_POPUPS, DISABLED
 	 * @param exemptions
-	 *            exempted paths for which COOP will be disabled
+	 *            exempted paths for which COOP will be disabled, in the form described at
+	 *            {@link CrossOriginOpenerPolicyConfiguration#addExemptedPath(String)}
 	 * @return
 	 */
 	public SecuritySettings setCrossOriginOpenerPolicyConfiguration(
@@ -337,7 +338,8 @@ public class SecuritySettings
 	 * @param mode
 	 *            CoepMode, one of the 3 values: ENFORCING, REPORTING, DISABLED
 	 * @param exemptions
-	 *            exempted paths for which COEP will be disabled
+	 *            exempted paths for which COEP will be disabled, in the form described at
+	 *            {@link CrossOriginEmbedderPolicyConfiguration#addExemptedPath(String)}
 	 * @return
 	 */
 	public SecuritySettings setCrossOriginEmbedderPolicyConfiguration(CoepMode mode,
