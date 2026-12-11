@@ -1,3 +1,19 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
 
 * *Classpath dependency*
 
@@ -84,6 +100,10 @@ public class MyPage extends WebPage {
 
 Use _message.getText()_ to read the message sent by the client and use _handler.push(String)_ to push a text message to the connected client. Additionally you can use _handler.add(Component...)_ to add Wicket components for re-render, _handler.prependJavaScript(CharSequence)_ and _handler.appendJavaScript(CharSequence)_ as you do with _AjaxRequestTarget_.
 
+A page has a single WebSocket connection, whichever of its behaviors opened it, and a message sent by the client over it is delivered to every _WebSocketBehavior_ of the page. Like an Ajax behavior, a _WebSocketBehavior_ is passed the messages of the client only when _canCallListener(Component)_ allows it for the component it is attached to, so by default a behavior of a component that is not visible or not enabled - including one the _IAuthorizationStrategy_ does not allow to render or to be enabled - does not receive them. Override _canCallListener(Component)_ to receive them regardless. The other callbacks, such as _onPush()_ and _onConnect()_, are always called.
+
+The messages are also sent as an event to every component of the page, as a _WebSocketTextPayload_ or a _WebSocketBinaryPayload_, and like any other event broadcast this reaches components that are not visible or not enabled too. A component that handles these payloads in its own _onEvent()_ receives what the client sent and has to make any checks itself.
+
 * *WebSocketResource*
 
 Wicket allows one thread at a time to use a page instance to simplify the usage of the pages in multithreaded environment. When a WebSocket message is sent to a page Wicket needs to acquire the lock to that page to be able to pass the _IWebSocketMessage_ to the _WebSocketBehavior_. This may be problematic when the application needs to send many messages from the client to the server.
@@ -102,6 +122,10 @@ and
 ----
 to any page. This will prepare the JavaScript connection for you.
 
+A _WebSocketResource_ is a shared resource like any other, so the application's _IAuthorizationStrategy_ decides who may use it: _isResourceAuthorized()_ is asked when a client opens a connection to it, and an _@AuthorizeResource_ annotation on the resource class applies. A client that is refused is disconnected with WebSocket close code 1008 and reaches none of the callbacks - there is no 403 to send, because an HTTP status code cannot be delivered over this transport. The decision is taken for the connection, once, and is not repeated for each message, so close the connection yourself when the privileges it was opened with are withdrawn. This is unrelated to _WebSocketSettings#setConnectionFilter()_, which is the application's own policy over the handshake (the _Origin_ header, for instance) and does not replace the authorization above.
+
+A connection to a page is subject to the application's _ResourceIsolationRequestCycleListener_, when one is registered, because every message sent over it invokes the _WebSocketBehavior_ of the page as the user. The handshake never passes through a request cycle, so the listener is asked about it when the connection is opened, with the _Origin_ and _Sec-Fetch-*_ headers the browser sent with the handshake. A connection the listener refuses is closed with WebSocket close code 1008 before any message reaches the page. A connection to a page the session does not have is not asked about: it is closed with the reason "Page expired", with or without the listener. _WebSocketAwareResourceIsolationRequestCycleListener_ and the plain listener behave the same here. A connection to a shared _WebSocketResource_ is not a listener invocation on a page and is not checked.
+
 * *WebSocket connection registry*
 
 To push data to one or more clients the application can use the _IWebSocketConnectionRegistry_ to find all registered connections and send data to all/any of them:
@@ -113,4 +137,6 @@ WebSocketSettings webSocketSettings = WebSocketSettings.Holder.get(application);
 IWebSocketConnectionRegistry webSocketConnectionRegistry = webSocketSettings.getConnectionRegistry();
 IWebSocketConnection connection = webSocketConnectionRegistry.getConnection(application, sessionId, key);
 ----
+
+A connection is registered only once it has been accepted - by the connection filter, by the _IAuthorizationStrategy_ for a _WebSocketResource_ and by a _ResourceIsolationRequestCycleListener_ for a page - just before _onConnect()_ is called. A connection that is refused is never registered: a push cannot reach it, and it does not take the place of a connection that is already registered under the same key. When an accepted connection closes, it is removed from the registry only if it is still the one registered under its key, so a newer connection that has taken the key stays registered.
 

@@ -19,15 +19,19 @@ package org.apache.wicket.protocol.ws.javax;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import jakarta.servlet.AsyncContext;
@@ -49,6 +53,7 @@ import jakarta.websocket.EndpointConfig;
 import jakarta.websocket.Session;
 
 import org.apache.wicket.util.string.StringValue;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,6 +72,9 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	private final String queryString;
 	private final Principal userPrincipal;
 	private final String requestUri;
+	private final String scheme;
+	private final String serverName;
+	private final int serverPort;
 	private final Map<String, String[]> parametersMap;
 	private final Map<String, List<String>> headers;
     private final String contextPath;
@@ -83,11 +91,17 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 		}
 
 		this.httpSession = (HttpSession) userProperties.get(SESSION);
-		this.headers = (Map<String, List<String>>) userProperties.get(HEADERS);
+		this.headers = copyHeaders((Map<String, List<String>>) userProperties.get(HEADERS));
 		this.queryString = session.getQueryString();
 		this.userPrincipal = session.getUserPrincipal();
-		Object requestURI = session.getRequestURI();
+		URI requestURI = session.getRequestURI();
 		this.requestUri = requestURI != null ? requestURI.toString() : "";
+		this.scheme = requestURI != null && requestURI.getScheme() != null
+			? toHttpScheme(requestURI.getScheme()) : session.isSecure() ? "https" : "http";
+		URI authority = requestURI != null && requestURI.getHost() != null ? requestURI
+			: parseHostHeader(getHeader("Host"));
+		this.serverName = authority != null ? authority.getHost() : null;
+		this.serverPort = authority != null ? toServerPort(authority.getPort(), scheme) : 0;
 		this.contextPath = (String)userProperties.get(CONTEXT_PATH);
 		this.parametersMap = new HashMap<>();
 
@@ -102,6 +116,26 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 			}
 		}
 		requestId = UUID.randomUUID().toString();
+	}
+
+	private static Map<String, List<String>> copyHeaders(Map<String, List<String>> headers)
+	{
+		Map<String, List<String>> copy = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		if (headers != null)
+		{
+			for (Map.Entry<String, List<String>> header : headers.entrySet())
+			{
+				copy.computeIfAbsent(header.getKey(), name -> new ArrayList<>())
+					.addAll(header.getValue());
+			}
+		}
+		return copy;
+	}
+
+	private List<String> getHeaderValues(String name)
+	{
+		return name != null ? headers.getOrDefault(name, Collections.emptyList())
+			: Collections.emptyList();
 	}
 
 	@Override
@@ -126,74 +160,20 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getHeader(String name)
 	{
-		String value = null;
-		if (headers != null)
-		{
-			List<String> headerValues = headers.get(name);
-			if (headerValues != null && !headerValues.isEmpty())
-			{
-				value = headerValues.get(0);
-			}
-		}
-		return value;
+		List<String> values = getHeaderValues(name);
+		return values.isEmpty() ? null : values.get(0);
 	}
 
 	@Override
 	public Enumeration<String> getHeaders(String name)
 	{
-		Enumeration<String> values = null;
-		if (headers != null)
-		{
-			List<String> headerValues = headers.get(name);
-			if (headerValues != null && !headerValues.isEmpty())
-			{
-				final Iterator<String> iterator = headerValues.iterator();
-				values = new Enumeration<String>()
-				{
-					@Override
-					public boolean hasMoreElements()
-					{
-						return iterator.hasNext();
-					}
-
-					@Override
-					public String nextElement()
-					{
-						return iterator.next();
-					}
-				};
-			}
-		}
-		return values;
+		return Collections.enumeration(getHeaderValues(name));
 	}
 
 	@Override
 	public Enumeration<String> getHeaderNames()
 	{
-		Enumeration<String> names = null;
-		if (headers != null)
-		{
-			Set<String> headerNames = headers.keySet();
-			if (!headerNames.isEmpty())
-			{
-				final Iterator<String> iterator = headerNames.iterator();
-				names = new Enumeration<String>()
-				{
-					@Override
-					public boolean hasMoreElements()
-					{
-						return iterator.hasNext();
-					}
-
-					@Override
-					public String nextElement()
-					{
-						return iterator.next();
-					}
-				};
-			}
-		}
-		return names;
+		return Collections.enumeration(headers.keySet());
 	}
 
 	@Override
@@ -453,18 +433,68 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getScheme()
 	{
-		return null;
+		return scheme;
 	}
 
 	@Override
 	public String getServerName()
 	{
-		return null;
+		return serverName;
 	}
 
 	@Override
 	public int getServerPort()
 	{
+		return serverPort;
+	}
+
+	/**
+	 * @return the HTTP scheme of the handshake for the given WebSocket scheme
+	 */
+	private static String toHttpScheme(String scheme)
+	{
+		if ("wss".equalsIgnoreCase(scheme))
+		{
+			return "https";
+		}
+		if ("ws".equalsIgnoreCase(scheme))
+		{
+			return "http";
+		}
+		return scheme;
+	}
+
+	private static URI parseHostHeader(String host)
+	{
+		if (Strings.isEmpty(host))
+		{
+			return null;
+		}
+		try
+		{
+			URI uri = new URI(null, host, null, null, null).parseServerAuthority();
+			return uri.getHost() != null ? uri : null;
+		}
+		catch (URISyntaxException x)
+		{
+			return null;
+		}
+	}
+
+	private static int toServerPort(int port, String scheme)
+	{
+		if (port != -1)
+		{
+			return port;
+		}
+		if ("https".equalsIgnoreCase(scheme))
+		{
+			return 443;
+		}
+		if ("http".equalsIgnoreCase(scheme))
+		{
+			return 80;
+		}
 		return 0;
 	}
 
@@ -511,7 +541,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public boolean isSecure()
 	{
-		return false;
+		return "https".equals(scheme);
 	}
 
 	@Override

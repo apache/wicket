@@ -20,7 +20,7 @@
 	<parent>
 		<groupId>org.apache.wicket</groupId>
 		<artifactId>wicket-parent</artifactId>
-		<version>11.0.0-SNAPSHOT</version>
+		<version>12.0.0-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<artifactId>wicket-coverage</artifactId>
@@ -33,9 +33,9 @@
 
 		The dependency list below IS the configuration. jacoco:report-aggregate reads
 		the scope of each dependency:
-		  compile -> the module's classes and sources appear in the report, and its
+		  compile -&gt; the module's classes and sources appear in the report, and its
 		             own target/jacoco.exec is read;
-		  test    -> only the module's target/jacoco.exec is read. Used for the
+		  test    -&gt; only the module's target/jacoco.exec is read. Used for the
 		             test-only modules that hold the tests of a *different* module.
 	</description>
 	<properties>
@@ -137,6 +137,18 @@
 		<dependency>
 			<groupId>org.apache.wicket</groupId>
 			<artifactId>wicket-velocity</artifactId>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<!-- experimental, but with tests of its own -->
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-dbsc</artifactId>
+			<scope>compile</scope>
+		</dependency>
+		<dependency>
+			<!-- experimental, but with tests of its own -->
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-resumable-upload</artifactId>
 			<scope>compile</scope>
 		</dependency>
 		<!--

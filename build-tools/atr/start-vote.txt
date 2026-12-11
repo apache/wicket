@@ -1,0 +1,45 @@
+Hi all,
+
+This is a vote to release Apache {{PROJECT_NAME}} {{VERSION}}.
+
+The vote runs on a beta version of the Apache Trusted Releases (ATR)
+platform. Please report problems with ATR itself to the ASF Tooling team.
+
+The release candidate is ATR revision {{REVISION}}. Its source
+distributions, convenience binaries, changelog, signatures and checksums
+are at:
+
+    {{REVIEW_URL}}
+
+The file manifest of revision {{REVISION}}, with the file digests:
+
+    {{MANIFEST_URL}}
+
+The artifacts are signed with a key from:
+
+    {{KEYS_FILE}}
+
+The release candidate is built from commit:
+
+    https://github.com/apache/wicket/commit/{{COMMIT}}
+
+The Maven artifacts are in the Apache staging repository. Typically the
+vote is on the source, but should you find a problem with one of the
+binaries, please let me know, I can re-roll them some way or the other:
+
+    https://repository.apache.org/content/groups/staging/
+
+How to check a release candidate:
+
+    {{CHECKLIST_URL}}
+
+The vote is open for {{DURATION}} hours.
+
+[ ] +1 Release Apache {{PROJECT_NAME}} {{VERSION}}
+[ ] +0 Abstain
+[ ] -1 Don't release Apache {{PROJECT_NAME}} {{VERSION}}, because ...
+
+{{VOTE_INSTRUCTIONS}}
+
+Thanks,
+{{YOUR_FULL_NAME}} ({{YOUR_ASF_ID}})

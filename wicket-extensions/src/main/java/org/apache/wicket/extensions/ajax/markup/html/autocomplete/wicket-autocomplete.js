@@ -271,8 +271,24 @@
 		}
 
 		function handleSelection(input) {
-			const attr = getSelectableElement(selected).attributes.onselect;
-			return attr ? eval(attr.value) : input;
+			const item = getSelectableElement(selected);
+			const onselect = item.attributes.onselect;
+			const selectEvent = new CustomEvent('wicket-autocomplete-select', {
+				bubbles: true,
+				cancelable: true,
+				detail: { item: item, value: onselect ? evalOnSelect(input, onselect.value) : input }
+			});
+			return Wicket.$(ajaxAttributes.c).dispatchEvent(selectEvent) ? selectEvent.detail.value : null;
+		}
+
+		// deprecated AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression, needs 'unsafe-eval'
+		function evalOnSelect(input, expression) {
+			try {
+				return eval(expression);
+			} catch (e) {
+				Wicket.Log.error("Wicket.AutoComplete: the onselect expression failed, the text value is used instead:", e);
+				return input;
+			}
 		}
 
 		function getSelectableElements() {
@@ -372,7 +388,7 @@
 
 			attrs.c = undefined;
 
-			attrs.pre = attrs.pre || [];
+			attrs.pre = [...(attrs.pre || [])];
 			attrs.pre.push(function (attributes) {
 				const input = Wicket.$(ajaxAttributes.c);
 				if (!input) {
@@ -392,10 +408,10 @@
 				return result;
 			});
 
-			attrs.sh = attrs.sh || [];
+			attrs.sh = [...(attrs.sh || [])];
 			attrs.sh.push(successHandler);
 
-			attrs.ep = attrs.ep || [];
+			attrs.ep = [...(attrs.ep || [])];
 			attrs.ep.push({'name' : cfg.parameterName, 'value' : currentInput});
 
 			Wicket.Ajax.ajax(attrs);
@@ -618,7 +634,7 @@
 				element.parentNode.style.width = "auto"; // let browser auto-set width again as displayed elements may change
 				selChSinceLastRender = true; // selected item will not have selected style until rendrered
 			}
-			element.innerHTML=resp;
+			element.innerHTML=Wicket.TrustedTypes.html(resp);
 			element.firstChild.role = "listbox";
 			const selectableElements = getSelectableElements();
 			if (selectableElements) {

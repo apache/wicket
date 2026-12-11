@@ -22,6 +22,7 @@ import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.http.WebResponse;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -237,7 +238,9 @@ public class WebSocketResponse extends WebResponse
 		isRedirect = true;
 		url = encodeRedirectURL(url);
 
-		String ajaxRedirect = "<ajax-response><redirect><![CDATA[" + url + "]]></redirect></ajax-response>";
+		// a CDATA end delimiter in the url is split across two CDATA sections, as XmlPartialPageUpdate does
+		String ajaxRedirect = "<ajax-response><redirect><![CDATA[" +
+			Strings.replaceAll(url, "]]>", "]]]]><![CDATA[>") + "]]></redirect></ajax-response>";
 		write(ajaxRedirect);
 	}
 

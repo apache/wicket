@@ -56,6 +56,10 @@ public abstract class AuthenticatedWebSession extends AbstractAuthenticatedWebSe
 	/**
 	 * Try to sign in the user. It'll call {@link #authenticate(String, String)} to do the real work
 	 * and that is what you need to subclass to provide your own authentication mechanism.
+	 * <p>
+	 * Every successful authentication renews the session id through
+	 * {@link Session#changeSessionId()}, not only the first one, so that an id that was known
+	 * before the authentication is never carried into the authenticated session.
 	 * 
 	 * @param username
 	 * @param password
@@ -69,10 +73,14 @@ public abstract class AuthenticatedWebSession extends AbstractAuthenticatedWebSe
 		{
 			signOut();
 		}
-		else if (authenticated && signedIn.compareAndSet(false, true))
+		else if (authenticated)
 		{
 			changeSessionId();
-			bind();
+
+			if (signedIn.compareAndSet(false, true))
+			{
+				bind();
+			}
 		}
 		return authenticated;
 	}
@@ -89,21 +97,44 @@ public abstract class AuthenticatedWebSession extends AbstractAuthenticatedWebSe
 	protected abstract boolean authenticate(final String username, final String password);
 
 	/**
-	 * Cookie based logins (remember me) may not rely on putting username and password into the
-	 * cookie but something else that safely identifies the user. This method is meant to support
-	 * these use cases.
-	 * 
-	 * It is protected (and not public) to enforce that cookie based authentication gets implemented
-	 * in a subclass (like you need to implement {@link #authenticate(String, String)} for 'normal'
+	 * Signs the session in or out without passing credentials to
+	 * {@link #authenticate(String, String)}. This supports sign ins where the user was identified by
+	 * other means, such as a persistent login (remember me) token, an external single sign on, or a
+	 * client certificate.
+	 * <p>
+	 * Signing in ({@code value} is {@code true}) is treated like a successful
+	 * {@link #signIn(String, String)}: the session id is renewed through
+	 * {@link Session#changeSessionId()} on every call, not only the first one, and the session is
+	 * bound, so that an id that was known before the sign in is never carried into the signed in
+	 * session.
+	 * <p>
+	 * Signing out ({@code value} is {@code false}) only clears the signed in flag. The session and its
+	 * id are kept. Use {@link #signOut()} to end the session as well.
+	 * <p>
+	 * It is protected (and not public) to enforce that such authentication gets implemented in a
+	 * subclass (like you need to implement {@link #authenticate(String, String)} for 'normal'
 	 * authentication).
 	 * 
 	 * @see #authenticate(String, String)
 	 * 
 	 * @param value
+	 *            {@code true} to sign the session in, {@code false} to clear the signed in flag
 	 */
 	protected final void signIn(boolean value)
 	{
-		signedIn.set(value);
+		if (value)
+		{
+			changeSessionId();
+
+			if (signedIn.compareAndSet(false, true))
+			{
+				bind();
+			}
+		}
+		else
+		{
+			signedIn.set(false);
+		}
 	}
 
 	/**
