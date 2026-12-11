@@ -255,11 +255,11 @@ public class DeviceBoundSessions
 	 * has presented a valid one or the grace period has passed. A copied session cookie is one
 	 * reason, but not the only one. The browser holding the key sends such a request too:
 	 * <ul>
-	 * <li>for a request another site started, for instance a link in a webmail, after the bound
-	 * cookie has expired. The browser only refreshes the cookie first for requests from the
-	 * application's own origin and from the hosts in
+	 * <li>for a request another origin started, for instance a link in a webmail or on a sibling
+	 * subdomain, after the bound cookie has expired. The browser only refreshes the cookie first
+	 * for requests from the application's own origin and from the hosts in
 	 * {@link #setAllowedRefreshInitiators(String...)}, see
-	 * {@link MissingCredential#isCrossSite()};</li>
+	 * {@link MissingCredential#isCrossOrigin()};</li>
 	 * <li>when it skipped a refresh, because the refresh endpoint failed or it ran out of signing
 	 * operations, see {@link MissingCredential#getSkippedRefresh()};</li>
 	 * <li>when it has given up its DBSC session while the server still holds the binding, after a
@@ -381,9 +381,10 @@ public class DeviceBoundSessions
 	}
 
 	/**
-	 * Lists the other sites whose requests the browser holds back until it has refreshed the bound
+	 * Lists the other hosts whose requests the browser holds back until it has refreshed the bound
 	 * cookie, as {@code allowed_refresh_initiators} of the session instructions. A request another
-	 * site started after the bound cookie has expired otherwise arrives without it, and goes to
+	 * origin started after the bound cookie has expired, a sibling subdomain's as well as another
+	 * site's, otherwise arrives without it, and goes to
 	 * {@link #onMissingCredential(RequestCycle, MissingCredential)}. Requests from the
 	 * application's own origin are always refreshed.
 	 * <p>
@@ -520,9 +521,10 @@ public class DeviceBoundSessions
 			accept(servletRequest, sessionIdentifier);
 			return;
 		}
+		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
 		onMissingCredential(cycle,
 			new MissingCredential(value != null,
-				"cross-site".equals(request.getHeader(FETCH_SITE_HEADER)),
+				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
 	}
