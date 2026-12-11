@@ -14,62 +14,74 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-
-import org.apache.wicket.markup.html.form.upload.resource.AbstractFileUploadResource;
-import org.apache.wicket.request.IRequestParameters;
-import org.apache.wicket.util.lang.Bytes;
-import org.apache.wicket.util.string.StringValueConversionException;
+import java.util.function.UnaryOperator;
 
 /**
  * The id of an upload field, the context of its uploads and the size of each of its files at most,
- * which the field signs and its script sends along with every request, the only limit of the field
- * the server holds each request to: every file is an upload of its own, so the size of the files
- * chosen at once and their number are checked in the browser only. The signature also covers when
- * the grant expires, which is sent along, and who it was made for,
- * {@link ResumableUploadResourceReference#getCurrentOwner()}, which is not: the server puts in the
- * owner of each request when it checks the signature, so the grant of one owner never works for
- * another, and no id of a session ends up in the page.
+ * which the page signs and the client sends along with every request in its query, the only limit
+ * of the field the server holds each request to: every file is an upload of its own, so the size of
+ * the files chosen at once and their number are checked in the client only. The signature also
+ * covers when the grant expires, which is sent along, and who it was made for, the owner of the
+ * uploads, which is not: the server puts in the owner of each request when it checks the signature,
+ * so the grant of one owner never works for another, and no id of a session ends up in the page.
  *
  * @param uploadFieldId
- *            the unique id of the field
+ *            the unique id of the field, which the complete files are handed over for
  * @param context
- *            the part of the application the uploads belong to, see
- *            {@link ResumableUploadToResourceField#setUploadContext(String)}, {@code null} for none
+ *            the part of the application the uploads belong to, {@code null} for none
  * @param fileMaxSize
  *            the size of a file at most, in bytes
  * @param expires
  *            when the grant expires, in milliseconds since the epoch, {@link #NEVER} for never
+ * @since 12.0.0
  */
-record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires)
+public record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires)
 {
+	/** The query parameter of the id of the field. */
+	public static final String UPLOAD_ID = "uploadId";
+
+	/** The query parameter of the size of a file at most. */
+	public static final String FILE_MAX_SIZE = "fileMaxSize";
+
+	/** The query parameter of the signature of the grant. */
+	public static final String UPLOAD_TOKEN = "uploadToken";
+
 	/** The query parameter of when the grant expires. */
-	static final String EXPIRES = "grantExpires";
+	public static final String EXPIRES = "grantExpires";
 
 	/** The query parameter of the context of the uploads. */
-	static final String CONTEXT = "uploadContext";
+	public static final String CONTEXT = "uploadContext";
 
 	/** When a grant that does not expire expires. */
-	static final long NEVER = -1;
+	public static final long NEVER = -1;
 
 	/** Keeps the tokens of these fields apart from those of other uploads. */
 	private static final String PURPOSE = "resumable-upload";
 
 	/** The largest number a script holds exactly, {@code Number.MAX_SAFE_INTEGER}. */
-	static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
+	public static final long MAX_SAFE_INTEGER = (1L << 53) - 1;
 
 	/**
+	 * @param uploadFieldId
+	 *            the unique id of the field
+	 * @param context
+	 *            the part of the application the uploads belong to, {@code null} for none
+	 * @param fileMaxSize
+	 *            the size of a file at most, in bytes
+	 * @param expires
+	 *            when the grant expires, {@code null} for never
 	 * @return the grant of a field, its size no larger than a script holds exactly: it sends it
 	 *         back as it got it
 	 */
-	static UploadGrant of(String uploadFieldId, String context, Bytes fileMaxSize, Instant expires)
+	public static UploadGrant of(String uploadFieldId, String context, long fileMaxSize,
+		Instant expires)
 	{
-		return new UploadGrant(uploadFieldId, context,
-			Math.min(fileMaxSize.bytes(), MAX_SAFE_INTEGER),
+		return new UploadGrant(uploadFieldId, context, Math.min(fileMaxSize, MAX_SAFE_INTEGER),
 			expires != null ? expires.toEpochMilli() : NEVER);
 	}
 
@@ -78,7 +90,7 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 	 *            the current time
 	 * @return whether the grant has expired
 	 */
-	boolean isExpired(Instant now)
+	public boolean isExpired(Instant now)
 	{
 		return expires != NEVER && now.toEpochMilli() >= expires;
 	}
@@ -90,7 +102,7 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 	 *            whom the grant is for, {@code null} for nobody
 	 * @return the grant signed, for the browser to send it back
 	 */
-	String token(IUploadGrantSigner signer, String owner)
+	public String token(IUploadGrantSigner signer, String owner)
 	{
 		return signer.sign(serialized(owner));
 	}
@@ -100,21 +112,23 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 	 *            the signer of the grants
 	 * @param owner
 	 *            whom the grant is for, {@code null} for nobody
-	 * @return the query of the grant, as the script of the field writes it
+	 * @return the query of the grant, without its {@code ?}, as a client adds it to its requests
 	 */
-	String query(IUploadGrantSigner signer, String owner)
+	public String query(IUploadGrantSigner signer, String owner)
 	{
-		return AbstractFileUploadResource.UPLOAD_ID + '=' + encoded(uploadFieldId) + '&' +
-			AbstractFileUploadResource.FILE_MAX_SIZE + '=' + fileMaxSize + '&' +
-			AbstractFileUploadResource.UPLOAD_TOKEN + '=' + encoded(token(signer, owner)) + '&' +
+		return UPLOAD_ID + '=' + encoded(uploadFieldId) + '&' +
+			FILE_MAX_SIZE + '=' + fileMaxSize + '&' +
+			UPLOAD_TOKEN + '=' + encoded(token(signer, owner)) + '&' +
 			EXPIRES + '=' + expires + (context != null ? '&' + CONTEXT + '=' + encoded(context) : "");
 	}
 
 	/**
+	 * @param text
+	 *            an id of a field or a context
 	 * @return whether a text can be a line of the signed grant: one with a line break could stand
 	 *         for others
 	 */
-	static boolean isLine(String text)
+	public static boolean isLine(String text)
 	{
 		return text == null || (text.indexOf('\n') < 0 && text.indexOf('\r') < 0);
 	}
@@ -132,7 +146,7 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 
 	/**
 	 * @param parameters
-	 *            the query parameters of a request
+	 *            gives the value of a query parameter of a request, {@code null} for none
 	 * @param signer
 	 *            the signer of the grants
 	 * @param owner
@@ -141,13 +155,12 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 	 *         token was not made for them and the owner with the signer's key; whether it expired
 	 *         is not checked
 	 */
-	static UploadGrant of(IRequestParameters parameters, IUploadGrantSigner signer, String owner)
+	public static UploadGrant of(UnaryOperator<String> parameters, IUploadGrantSigner signer,
+		String owner)
 	{
-		String token = parameters.getParameterValue(AbstractFileUploadResource.UPLOAD_TOKEN)
-			.toOptionalString();
-		String uploadFieldId = parameters.getParameterValue(AbstractFileUploadResource.UPLOAD_ID)
-			.toOptionalString();
-		String context = parameters.getParameterValue(CONTEXT).toOptionalString();
+		String token = optional(parameters.apply(UPLOAD_TOKEN));
+		String uploadFieldId = optional(parameters.apply(UPLOAD_ID));
+		String context = optional(parameters.apply(CONTEXT));
 		if (token == null || uploadFieldId == null || !isLine(uploadFieldId) || !isLine(context))
 		{
 			return null;
@@ -156,13 +169,18 @@ record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long 
 		try
 		{
 			grant = new UploadGrant(uploadFieldId, context,
-				parameters.getParameterValue(AbstractFileUploadResource.FILE_MAX_SIZE).toLong(),
-				parameters.getParameterValue(EXPIRES).toLong());
+				Long.parseLong(String.valueOf(parameters.apply(FILE_MAX_SIZE)).trim()),
+				Long.parseLong(String.valueOf(parameters.apply(EXPIRES)).trim()));
 		}
-		catch (StringValueConversionException e)
+		catch (NumberFormatException e)
 		{
 			return null;
 		}
 		return signer.verify(grant.serialized(owner), token) ? grant : null;
+	}
+
+	private static String optional(String value)
+	{
+		return value == null || value.isEmpty() ? null : value;
 	}
 }

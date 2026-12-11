@@ -14,11 +14,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
+import java.io.Serializable;
 import java.time.Instant;
-
-import org.apache.wicket.util.io.IClusterable;
 
 /**
  * What an {@link IUploadsTracker} knows of an upload: the state of a {@link ResumableUpload} at an
@@ -30,18 +29,15 @@ import org.apache.wicket.util.io.IClusterable;
  * @param id
  *            the random name of the upload, the last segment of its URL
  * @param owner
- *            who the upload belongs to, see
- *            {@link ResumableUploadResourceReference#getCurrentOwner()}
+ *            who the upload belongs to
  * @param context
- *            the part of the application the upload belongs to, see
- *            {@link ResumableUploadToResourceField#setUploadContext(String)}, {@code null} for none;
- *            signed with the grant of the field, unlike the place
+ *            the part of the application the upload belongs to, {@code null} for none; signed
+ *            with the grant of the field, unlike the place
  * @param uploadFieldId
  *            the id of the upload field the upload was created for
  * @param place
- *            the place of the field that created it, see
- *            {@link ResumableUploadToResourceField#getRememberedAs()}, {@code null} when the
- *            client did not tell
+ *            the place of the field that created it, the metadata {@value #PLACE} the client
+ *            sends, {@code null} when it did not tell
  * @param clientFileName
  *            the name of the file, see {@link ResumableUpload#getClientFileName()}
  * @param contentType
@@ -60,20 +56,20 @@ import org.apache.wicket.util.io.IClusterable;
  * @param storedFieldId
  *            the id of the upload field the whole file was stored for, {@code null} before
  * @param storedName
- *            the name the file manager stored the whole file under, {@code null} before
+ *            the name the receiver stored the whole file under, {@code null} before
  * @since 12.0.0
  */
 public record TrackedUpload(String id, String owner, String context, String uploadFieldId,
 	String place,
 	String clientFileName, String contentType, long lastModified, long length, long offset,
 	Instant created, Instant touched, String storedFieldId, String storedName)
-	implements IClusterable
+	implements Serializable
 {
 	/** The tus metadata the field sends the place of its upload in. */
-	static final String PLACE = "place";
+	public static final String PLACE = "place";
 
 	/** The tus metadata the field sends the date of the file in. */
-	static final String LAST_MODIFIED = "lastmodified";
+	public static final String LAST_MODIFIED = "lastmodified";
 
 	/** The longest place kept. */
 	static final int LONGEST_PLACE = 1024;
@@ -87,7 +83,7 @@ public record TrackedUpload(String id, String owner, String context, String uplo
 	}
 
 	/**
-	 * @return whether the whole file went to the file manager, under {@link #storedName()}
+	 * @return whether the whole file went to the receiver, under {@link #storedName()}
 	 */
 	public boolean isStored()
 	{
@@ -114,7 +110,7 @@ public record TrackedUpload(String id, String owner, String context, String uplo
 
 	private static long lastModifiedOf(String value)
 	{
-		long number = ResumableUploadResource.number(value);
+		long number = TusHandler.number(value);
 		return Math.max(number, 0);
 	}
 }

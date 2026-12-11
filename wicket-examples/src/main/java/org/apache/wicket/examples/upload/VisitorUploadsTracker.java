@@ -21,8 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.wicket.upload.resumable.IUploadsTracker;
-import org.apache.wicket.upload.resumable.TrackedUpload;
+import org.apache.wicket.tus.IUploadsTracker;
+import org.apache.wicket.tus.TrackedUpload;
 
 /**
  * Keeps track of the resumable uploads of each visitor, in memory, one for the whole application: an

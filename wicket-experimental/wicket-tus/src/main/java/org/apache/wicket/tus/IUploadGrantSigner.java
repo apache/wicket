@@ -14,24 +14,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
-import org.apache.wicket.util.io.IClusterable;
+import java.io.Serializable;
 
 /**
  * Signs the grants of the resumable uploads, the id of an upload field and the limits of its
  * uploads that the browser sends back with every request, and checks what the browser sends.
  * <p>
  * Where its key lives decides how long a page can go on with its uploads: a key in the HTTP session
- * ends with the session, so an upload that outlives it, see
- * {@link ResumableUploadResourceReference#getCurrentOwner()}, is continued from a page rendered
- * afterwards; a key of the application, see {@link HmacGrantSigner}, lets a page rendered in an
- * earlier session go on with the uploads of the same owner.
+ * ends with the session, so an upload that outlives it, one that belongs to the signed-in user for
+ * example, is continued from a page rendered afterwards; a key of the application, see
+ * {@link HmacGrantSigner}, lets a page rendered in an earlier session go on with the uploads of the
+ * same owner.
  *
- * @see ResumableUploadResourceReference#setGrantSigner(IUploadGrantSigner)
+ * @see UploadRegistry#setGrantSigner(IUploadGrantSigner)
  * @since 12.0.0
  */
-public interface IUploadGrantSigner extends IClusterable
+public interface IUploadGrantSigner extends Serializable
 {
 	/**
 	 * Signs a text.
@@ -56,8 +56,7 @@ public interface IUploadGrantSigner extends IClusterable
 
 	/**
 	 * Tells whether the key ends with the HTTP session: then a grant holds as long as the session
-	 * that rendered it, and does not expire by default, see
-	 * {@link ResumableUploadResourceReference#getGrantExpiry()}.
+	 * that rendered it, and does not expire by default, see {@link UploadRegistry#getGrantExpiry()}.
 	 *
 	 * @return whether the key ends with the session, {@code false} by default
 	 */

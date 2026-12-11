@@ -20,25 +20,11 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantReadWriteLock;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.IApplicationListener;
@@ -49,6 +35,15 @@ import org.apache.wicket.markup.html.form.upload.resource.IUploadsFileManager;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.ResourceReference;
+import org.apache.wicket.tus.HmacGrantSigner;
+import org.apache.wicket.tus.IUploadGrantSigner;
+import org.apache.wicket.tus.IUploadReceiver;
+import org.apache.wicket.tus.IUploadsTracker;
+import org.apache.wicket.tus.ResumableUpload;
+import org.apache.wicket.tus.TrackedUpload;
+import org.apache.wicket.tus.TusHandler;
+import org.apache.wicket.tus.UploadGrant;
+import org.apache.wicket.tus.UploadRegistry;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.slf4j.Logger;
@@ -124,6 +119,10 @@ import org.slf4j.LoggerFactory;
  * which the field sends when it is
  * {@link ResumableUploadToResourceField#setOverridingMethod(boolean) overriding the method}.
  * <p>
+ * The protocol, the uploads and their limits are those of the module {@code wicket-tus}, which
+ * needs no Wicket: the reference adapts its {@link TusHandler} and {@link UploadRegistry} to the
+ * application, its sessions and its {@link IUploadsFileManager}.
+ * <p>
  * It belongs to the experimental module {@code wicket-resumable-upload}, whose API may still change.
  *
  * @see ResumableUploadToResourceField
@@ -143,45 +142,46 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * The header of the answer that completes an upload, and of a {@code HEAD} after it: the name
 	 * the file manager stored the file under.
 	 */
-	public static final String FILE_NAME_HEADER = "Wicket-Upload-File-Name";
+	public static final String FILE_NAME_HEADER = TusHandler.FILE_NAME_HEADER;
 
 	/** The header of a refusal: the resource key of its error. */
-	public static final String ERROR_HEADER = "Wicket-Upload-Error";
+	public static final String ERROR_HEADER = TusHandler.ERROR_HEADER;
 
 	/** The size of a file at most, by default. */
-	public static final Bytes DEFAULT_MAX_FILE_SIZE = Bytes.gigabytes(1);
+	public static final Bytes DEFAULT_MAX_FILE_SIZE = Bytes.bytes(
+		UploadRegistry.DEFAULT_MAX_FILE_SIZE);
 
 	/** The size of a request at most, by default. */
-	public static final Bytes DEFAULT_MAX_CHUNK_SIZE = Bytes.megabytes(16);
+	public static final Bytes DEFAULT_MAX_CHUNK_SIZE = Bytes.bytes(
+		UploadRegistry.DEFAULT_MAX_CHUNK_SIZE);
 
 	/** How long an upload is kept without news of the browser, by default. */
-	public static final Duration DEFAULT_EXPIRY = Duration.ofMinutes(30);
+	public static final Duration DEFAULT_EXPIRY = UploadRegistry.DEFAULT_EXPIRY;
 
 	/**
 	 * How long an upload that received no bytes yet is kept without news of the browser, by
 	 * default.
 	 */
-	public static final Duration DEFAULT_EMPTY_EXPIRY = Duration.ofMinutes(5);
+	public static final Duration DEFAULT_EMPTY_EXPIRY = UploadRegistry.DEFAULT_EMPTY_EXPIRY;
 
 	/** The number of uploads an owner has running at once at most, by default. */
-	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER = 10;
+	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER =
+		UploadRegistry.DEFAULT_MAX_UPLOADS_PER_OWNER;
 
 	/** The space left free on the disk, by default. */
-	public static final Bytes DEFAULT_MIN_FREE_SPACE = Bytes.megabytes(512);
+	public static final Bytes DEFAULT_MIN_FREE_SPACE = Bytes.bytes(
+		UploadRegistry.DEFAULT_MIN_FREE_SPACE);
 
 	/** How often, at most, the requests look for uploads that expired, by default. */
-	public static final Duration DEFAULT_EXPIRY_CHECK_INTERVAL = Duration.ofMinutes(1);
+	public static final Duration DEFAULT_EXPIRY_CHECK_INTERVAL =
+		UploadRegistry.DEFAULT_EXPIRY_CHECK_INTERVAL;
 
 	/** How long a request waits for another one writing the same upload, by default. */
-	public static final Duration DEFAULT_LOCK_TIMEOUT = Duration.ofSeconds(3);
+	public static final Duration DEFAULT_LOCK_TIMEOUT = UploadRegistry.DEFAULT_LOCK_TIMEOUT;
 
 	/** The length of the header {@code Upload-Metadata} at most, by default. */
-	public static final int DEFAULT_MAX_METADATA_LENGTH = 4096;
-
-	/** The names of the uploads, and of their files: 32 hexadecimal digits. */
-	private static final Pattern NAME_PATTERN = Pattern.compile("[0-9a-f]{32}");
-
-	private static final SecureRandom RANDOM = new SecureRandom();
+	public static final int DEFAULT_MAX_METADATA_LENGTH =
+		UploadRegistry.DEFAULT_MAX_METADATA_LENGTH;
 
 	private final IUploadsFileManager fileManager;
 
@@ -189,23 +189,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	private final boolean ownFolder;
 
-	private final transient Map<String, ResumableUpload> uploads = new ConcurrentHashMap<>();
-
-	private final transient Map<String, Set<ResumableUpload>> uploadsByOwner =
-		new ConcurrentHashMap<>();
-
-	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
-	private final AtomicLong heldBytes = new AtomicLong();
+	private final Registry registry;
 
 	private final AtomicBoolean listening = new AtomicBoolean();
-
-	/**
-	 * Held, shared, to tell the tracker of an event, and alone to mark it destroyed, once every
-	 * request telling it something is done.
-	 */
-	private final transient ReentrantReadWriteLock tracking = new ReentrantReadWriteLock();
-
-	private volatile boolean destroyed;
 
 	private Bytes maxFileSize = DEFAULT_MAX_FILE_SIZE;
 
@@ -237,11 +223,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	private Duration grantExpiry;
 
-	private IUploadsTracker uploadsTracker = new HeldUploads();
-
-	private Clock clock = Clock.systemUTC();
-
-	private volatile Instant swept = Instant.EPOCH;
+	private IUploadsTracker uploadsTracker;
 
 	/**
 	 * Creates the reference, keeping the bytes of unfinished uploads in a new folder in the
@@ -278,7 +260,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 		this.fileManager = Args.notNull(fileManager, "fileManager");
 		this.folder = Args.notNull(folder, "folder");
 		this.ownFolder = ownFolder;
-		deleteFiles();
+		registry = new Registry();
 	}
 
 	private static File newTemporaryFolder()
@@ -316,6 +298,14 @@ public class ResumableUploadResourceReference extends ResourceReference
 	public IResource getResource()
 	{
 		return new ResumableUploadResource(this);
+	}
+
+	/**
+	 * @return the protocol over the uploads of the reference
+	 */
+	TusHandler getHandler()
+	{
+		return new TusHandler(registry);
 	}
 
 	/**
@@ -360,8 +350,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	{
 		Args.notEmpty(uploadFieldId, "uploadFieldId");
 		Args.notNull(fileMaxSize, "fileMaxSize");
-		return newGrant(uploadFieldId, context, fileMaxSize).query(getGrantSigner(),
-			getCurrentOwner());
+		return registry.newQuery(uploadFieldId, context, fileMaxSize.bytes(), getCurrentOwner());
 	}
 
 	/**
@@ -698,7 +687,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public IUploadsTracker getUploadsTracker()
 	{
-		return uploadsTracker;
+		return uploadsTracker != null ? uploadsTracker : registry.heldUploads();
 	}
 
 	/**
@@ -740,12 +729,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	public List<TrackedUpload> getUploads(String context, String owner)
 	{
 		Args.notNull(owner, "owner");
-		return uploadsOf(owner).stream()
-			.filter(upload -> !upload.isStored() &&
-				(context == null || context.equals(upload.getContext())))
-			.sorted(Comparator.comparing(ResumableUpload::getCreated))
-			.map(TrackedUpload::of)
-			.toList();
+		return registry.getUploads(context, owner);
 	}
 
 	/**
@@ -762,43 +746,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public boolean deleteUpload(String owner, String uploadId)
 	{
-		ResumableUpload upload = find(uploadId, owner);
-		return upload != null && delete(upload);
-	}
-
-	/**
-	 * An event of an upload, for the tracker.
-	 */
-	@FunctionalInterface
-	interface UploadEvent
-	{
-		void tell(IUploadsTracker tracker, String context, TrackedUpload upload);
-	}
-
-	/**
-	 * Tells the tracker of an event of an upload, logging what it throws, unless the tracker is
-	 * destroyed or being destroyed.
-	 */
-	void track(ResumableUpload upload, UploadEvent event)
-	{
-		Lock telling = tracking.readLock();
-		telling.lock();
-		try
-		{
-			if (destroyed)
-			{
-				return;
-			}
-			event.tell(getUploadsTracker(), upload.getContext(), TrackedUpload.of(upload));
-		}
-		catch (RuntimeException e)
-		{
-			LOG.warn("The tracker of the uploads failed on {}", upload, e);
-		}
-		finally
-		{
-			telling.unlock();
-		}
+		return registry.deleteUpload(owner, uploadId);
 	}
 
 	/**
@@ -892,13 +840,13 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	ResumableUploadResourceReference setClock(Clock clock)
 	{
-		this.clock = Args.notNull(clock, "clock");
+		registry.setClock(clock);
 		return this;
 	}
 
 	Instant now()
 	{
-		return clock.instant();
+		return registry.now();
 	}
 
 	/**
@@ -952,11 +900,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	UploadGrant newGrant(String uploadFieldId, String context, Bytes fileMaxSize)
 	{
-		Args.isTrue(UploadGrant.isLine(uploadFieldId), "uploadFieldId must be a single line");
-		Args.isTrue(UploadGrant.isLine(context), "context must be a single line");
-		Duration expiry = getGrantExpiry();
-		return UploadGrant.of(uploadFieldId, context, fileMaxSize,
-			expiry != null ? now().plus(expiry) : null);
+		return registry.newGrant(uploadFieldId, context, fileMaxSize.bytes());
 	}
 
 	/**
@@ -964,125 +908,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	ResumableUpload find(String id, String owner)
 	{
-		if (id == null || owner == null || !NAME_PATTERN.matcher(id).matches())
-		{
-			return null;
-		}
-		ResumableUpload upload = uploads.get(id);
-		return upload != null && upload.getOwner().equals(owner) ? upload : null;
-	}
-
-	/**
-	 * @return the uploads of an owner, finished or not
-	 */
-	private List<ResumableUpload> uploadsOf(String owner)
-	{
-		Set<ResumableUpload> own = uploadsByOwner.get(owner);
-		return own != null ? List.copyOf(own) : List.of();
-	}
-
-	/**
-	 * Creates an upload, unless it breaks a limit.
-	 *
-	 * @return the upload, whose lock the current thread holds from before other requests and the
-	 *         end of its session could find it: it is to tell the tracker and let go of it
-	 * @throws Refusal
-	 *             when it breaks a limit
-	 */
-	synchronized ResumableUpload create(String owner, UploadGrant grant, long length,
-		Map<String, String> metadata) throws Refusal
-	{
-		listen();
-		if (length > Math.min(getMaxFileSize().bytes(), grant.fileMaxSize()))
-		{
-			throw new Refusal(413, ResumableUploadToResourceField.UPLOAD_TOO_LARGE_RESOURCE_KEY);
-		}
-		List<ResumableUpload> own = uploadsOf(owner).stream()
-			.filter(upload -> !upload.isStored())
-			.toList();
-		if (own.size() >= getMaxUploadsPerOwner())
-		{
-			throw new Refusal(403, ResumableUploadToResourceField.TOO_MANY_UPLOADS_RESOURCE_KEY);
-		}
-		long ownBytes = own.stream().mapToLong(ResumableUpload::getLength).sum();
-		if (ownBytes + length > getMaxBytesPerOwner().bytes())
-		{
-			throw new Refusal(413, ResumableUploadToResourceField.TOO_MUCH_RESOURCE_KEY);
-		}
-		if (heldBytes.get() + length > getMaxTotalBytes().bytes() || !hasRoom(length))
-		{
-			throw new Refusal(507, ResumableUploadToResourceField.NO_ROOM_RESOURCE_KEY);
-		}
-		byte[] random = new byte[16];
-		RANDOM.nextBytes(random);
-		String id = HexFormat.of().formatHex(random);
-		try
-		{
-			Path file = Files.createFile(folder.toPath().resolve(id));
-			ResumableUpload upload = new ResumableUpload(id, owner, grant.context(),
-				owner.equals(currentSessionId()), grant.uploadFieldId(), length, metadata, file,
-				now());
-			upload.lock.lock();
-			uploads.put(id, upload);
-			uploadsByOwner.compute(owner, (key, known) -> {
-				Set<ResumableUpload> all = known != null ? known : ConcurrentHashMap.newKeySet();
-				all.add(upload);
-				return all;
-			});
-			return upload;
-		}
-		catch (IOException e)
-		{
-			LOG.warn("Could not create the file of an upload in {}", folder, e);
-			throw new Refusal(507, ResumableUploadToResourceField.NO_ROOM_RESOURCE_KEY);
-		}
-	}
-
-	/**
-	 * @return whether the disk of the folder has room for more bytes, leaving free the space it
-	 *         has to
-	 */
-	private boolean hasRoom(long bytes)
-	{
-		try
-		{
-			Files.createDirectories(folder.toPath());
-			long usable = Files.getFileStore(folder.toPath()).getUsableSpace();
-			return usable - bytes >= getMinFreeSpace().bytes();
-		}
-		catch (IOException e)
-		{
-			return false;
-		}
-	}
-
-	/**
-	 * Reserves room for bytes of an upload about to arrive, unless they would break the limit of
-	 * all owners together or leave too little space on the disk.
-	 *
-	 * @param bytes
-	 *            the number of bytes
-	 * @return whether there is room for them
-	 */
-	boolean reserve(long bytes)
-	{
-		if (heldBytes.addAndGet(bytes) > getMaxTotalBytes().bytes() || !hasRoom(bytes))
-		{
-			heldBytes.addAndGet(-bytes);
-			return false;
-		}
-		return true;
-	}
-
-	/**
-	 * Gives back room reserved for bytes that did not arrive.
-	 *
-	 * @param bytes
-	 *            the number of bytes
-	 */
-	void release(long bytes)
-	{
-		heldBytes.addAndGet(-bytes);
+		return registry.find(id, owner);
 	}
 
 	/**
@@ -1090,179 +916,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	long heldBytes()
 	{
-		return heldBytes.get();
-	}
-
-	/**
-	 * Hands the whole file of an upload to the file manager, for an upload field.
-	 *
-	 * @param upload
-	 *            the upload, whose lock the current thread holds
-	 * @param uploadFieldId
-	 *            the id of the field
-	 */
-	void store(ResumableUpload upload, String uploadFieldId)
-	{
-		FileUpload file = new FileUpload(new ReceivedFileItem(upload));
-		String name = fileManager.store(file, uploadFieldId);
-		upload.deleteFile();
-		upload.stored(uploadFieldId, name, now());
-		heldBytes.addAndGet(-upload.getOffset());
-		track(upload, IUploadsTracker::onStored);
-		forgetOldStored(upload.getOwner());
-	}
-
-	/**
-	 * Forgets the oldest uploads of an owner whose file went to the file manager, beyond as many as
-	 * the owner has unfinished ones at most.
-	 */
-	private void forgetOldStored(String owner)
-	{
-		List<ResumableUpload> stored = uploadsOf(owner).stream()
-			.filter(ResumableUpload::isStored)
-			.sorted(Comparator.comparing(ResumableUpload::getTouched))
-			.toList();
-		for (int index = 0; index < stored.size() - getMaxUploadsPerOwner(); index++)
-		{
-			forgetUnlessWritten(stored.get(index));
-		}
-	}
-
-	/**
-	 * Deletes an upload and its bytes, waiting a moment for a request writing them.
-	 *
-	 * @return whether it was deleted: not while a request keeps writing it
-	 */
-	boolean delete(ResumableUpload upload)
-	{
-		try
-		{
-			if (!upload.lock.tryLock(getLockTimeout().toMillis(),
-				TimeUnit.MILLISECONDS))
-			{
-				return false;
-			}
-		}
-		catch (InterruptedException e)
-		{
-			Thread.currentThread().interrupt();
-			return false;
-		}
-		try
-		{
-			forget(upload);
-			return true;
-		}
-		finally
-		{
-			upload.lock.unlock();
-		}
-	}
-
-	/**
-	 * Forgets an upload and deletes its bytes.
-	 *
-	 * @param upload
-	 *            the upload, whose lock the current thread holds
-	 */
-	private void forget(ResumableUpload upload)
-	{
-		if (uploads.remove(upload.getId(), upload))
-		{
-			upload.forget();
-			uploadsByOwner.computeIfPresent(upload.getOwner(), (key, own) -> {
-				own.remove(upload);
-				return own.isEmpty() ? null : own;
-			});
-			if (!upload.isStored())
-			{
-				heldBytes.addAndGet(-upload.getOffset());
-			}
-			track(upload, IUploadsTracker::onDeleted);
-		}
-		upload.deleteFile();
-	}
-
-	/**
-	 * Forgets an upload unless a request writes it.
-	 */
-	private void forgetUnlessWritten(ResumableUpload upload)
-	{
-		if (upload.lock.tryLock())
-		{
-			try
-			{
-				forget(upload);
-			}
-			finally
-			{
-				upload.lock.unlock();
-			}
-		}
-	}
-
-	/**
-	 * Deletes an upload whose owner ended, or all of them as the application stops: at once, or
-	 * once the request writing it is done, see {@link #endIfEnding(ResumableUpload)}.
-	 */
-	private void end(ResumableUpload upload)
-	{
-		upload.end();
-		forgetUnlessWritten(upload);
-	}
-
-	/**
-	 * Deletes an upload that ended while a request wrote it, once that request let go of it.
-	 *
-	 * @param upload
-	 *            the upload, whose lock the current thread no longer holds
-	 */
-	void endIfEnding(ResumableUpload upload)
-	{
-		if (upload.isEnding())
-		{
-			forgetUnlessWritten(upload);
-		}
-	}
-
-	/**
-	 * Deletes the uploads the browser sent nothing to for longer than the expiry, and those that
-	 * ended while a request wrote them, at most once a minute unless forced, but not those a
-	 * request is writing.
-	 *
-	 * @param force
-	 *            whether to look now, however recently it looked
-	 */
-	void deleteExpired(boolean force)
-	{
-		Instant now = now();
-		if (!force && swept.plus(getExpiryCheckInterval()).isAfter(now))
-		{
-			return;
-		}
-		swept = now;
-		for (ResumableUpload upload : new ArrayList<>(uploads.values()))
-		{
-			if (upload.isEnding() || !expiresAt(upload).isAfter(now))
-			{
-				forgetUnlessWritten(upload);
-			}
-		}
-	}
-
-	/**
-	 * @return when an upload expires, unless the browser sends something
-	 */
-	Instant expiresAt(ResumableUpload upload)
-	{
-		Duration kept = upload.isEndingWithSession() ? getExpiry() : getOwnerExpiry();
-		Duration shorter = upload.isStored() ? getStoredExpiry()
-			: upload.receivedNothing() ? getEmptyExpiry() : null;
-		if (shorter != null && shorter.compareTo(kept) < 0)
-		{
-			kept = shorter;
-		}
-		return upload.getTouched().plus(kept);
+		return registry.getHeldBytes();
 	}
 
 	/**
@@ -1270,126 +924,175 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	int size()
 	{
-		return uploads.size();
+		return registry.size();
+	}
+
+	/**
+	 * Deletes the uploads that expired, and those that ended while a request wrote them.
+	 */
+	void deleteExpired()
+	{
+		registry.deleteExpired();
 	}
 
 	/**
 	 * Deletes the uploads the sessions that end own, and all of them when the application stops.
 	 */
-	private void listen()
+	void listen()
 	{
 		if (!listening.compareAndSet(false, true))
 		{
 			return;
 		}
 		Application application = Application.get();
-		application.getSessionStore().registerUnboundListener(sessionId -> {
-			for (ResumableUpload upload : uploadsOf(sessionId))
-			{
-				if (upload.isEndingWithSession())
-				{
-					end(upload);
-				}
-			}
-		});
+		application.getSessionStore().registerUnboundListener(registry::endSession);
 		application.getApplicationListeners().add(new IApplicationListener()
 		{
 			@Override
 			public void onBeforeDestroyed(Application stopping)
 			{
-				new ArrayList<>(uploads.values()).forEach(upload -> end(upload));
-				deleteFiles();
+				registry.destroy();
 				if (ownFolder && !folder.delete())
 				{
 					LOG.debug("Could not delete the folder of resumable uploads {}", folder);
-				}
-				// once the requests telling the tracker something are done, none tells it more
-				Lock destroying = tracking.writeLock();
-				destroying.lock();
-				try
-				{
-					destroyed = true;
-				}
-				finally
-				{
-					destroying.unlock();
-				}
-				try
-				{
-					getUploadsTracker().destroy();
-				}
-				catch (RuntimeException e)
-				{
-					LOG.warn("The tracker of the uploads failed as the application stopped", e);
 				}
 			}
 		});
 	}
 
 	/**
-	 * Deletes the files of uploads in the folder, but not those of the uploads a request still
-	 * writes: the request deletes them once it is done.
+	 * The uploads of the reference, held to the limits its getters return, and stored with its
+	 * file manager.
 	 */
-	private void deleteFiles()
+	private final class Registry extends UploadRegistry
 	{
-		if (!folder.isDirectory())
+		private static final long serialVersionUID = 1L;
+
+		Registry()
 		{
-			return;
+			super(folder.toPath(), new Receiver(fileManager));
 		}
-		try (Stream<Path> files = Files.list(folder.toPath()))
+
+		/**
+		 * @return the tracker of the registry by default, which lists the uploads it holds
+		 */
+		IUploadsTracker heldUploads()
 		{
-			for (Path file : files.filter(path -> {
-				String name = path.getFileName().toString();
-				return NAME_PATTERN.matcher(name).matches() && !uploads.containsKey(name);
-			}).toList())
-			{
-				Files.deleteIfExists(file);
-			}
+			return super.getUploadsTracker();
 		}
-		catch (IOException e)
+
+		@Override
+		public long getMaxFileSize()
 		{
-			LOG.warn("Could not delete the files of resumable uploads in {}", folder, e);
+			return ResumableUploadResourceReference.this.getMaxFileSize().bytes();
+		}
+
+		@Override
+		public long getMaxChunkSize()
+		{
+			return ResumableUploadResourceReference.this.getMaxChunkSize().bytes();
+		}
+
+		@Override
+		public int getMaxUploadsPerOwner()
+		{
+			return ResumableUploadResourceReference.this.getMaxUploadsPerOwner();
+		}
+
+		@Override
+		public long getMaxBytesPerOwner()
+		{
+			return ResumableUploadResourceReference.this.getMaxBytesPerOwner().bytes();
+		}
+
+		@Override
+		public long getMaxTotalBytes()
+		{
+			return ResumableUploadResourceReference.this.getMaxTotalBytes().bytes();
+		}
+
+		@Override
+		public long getMinFreeSpace()
+		{
+			return ResumableUploadResourceReference.this.getMinFreeSpace().bytes();
+		}
+
+		@Override
+		public Duration getExpiry()
+		{
+			return ResumableUploadResourceReference.this.getExpiry();
+		}
+
+		@Override
+		public Duration getOwnerExpiry()
+		{
+			return ResumableUploadResourceReference.this.getOwnerExpiry();
+		}
+
+		@Override
+		public Duration getEmptyExpiry()
+		{
+			return ResumableUploadResourceReference.this.getEmptyExpiry();
+		}
+
+		@Override
+		public Duration getStoredExpiry()
+		{
+			return ResumableUploadResourceReference.this.getStoredExpiry();
+		}
+
+		@Override
+		public IUploadGrantSigner getGrantSigner()
+		{
+			return ResumableUploadResourceReference.this.getGrantSigner();
+		}
+
+		@Override
+		public Duration getGrantExpiry()
+		{
+			return ResumableUploadResourceReference.this.getGrantExpiry();
+		}
+
+		@Override
+		public IUploadsTracker getUploadsTracker()
+		{
+			return ResumableUploadResourceReference.this.getUploadsTracker();
+		}
+
+		@Override
+		public Duration getExpiryCheckInterval()
+		{
+			return ResumableUploadResourceReference.this.getExpiryCheckInterval();
+		}
+
+		@Override
+		public Duration getLockTimeout()
+		{
+			return ResumableUploadResourceReference.this.getLockTimeout();
+		}
+
+		@Override
+		public int getMaxMetadataLength()
+		{
+			return ResumableUploadResourceReference.this.getMaxMetadataLength();
+		}
+
+		@Override
+		protected InputStream wrapBody(InputStream body, ResumableUpload upload)
+		{
+			return ResumableUploadResourceReference.this.wrapBody(body, upload);
 		}
 	}
 
 	/**
-	 * The tracker by default: it keeps nothing, and lists the unfinished uploads the reference holds
-	 * and deletes them.
+	 * Hands a whole file to the file manager, as the {@link FileUpload} of a field.
 	 */
-	private final class HeldUploads implements IUploadsTracker
+	private record Receiver(IUploadsFileManager fileManager) implements IUploadReceiver
 	{
-		private static final long serialVersionUID = 1L;
-
 		@Override
-		public List<TrackedUpload> getUploads(String context, String owner)
+		public String receive(ResumableUpload upload, String uploadFieldId)
 		{
-			return ResumableUploadResourceReference.this.getUploads(context, owner);
-		}
-
-		@Override
-		public void delete(String context, String owner, String uploadId)
-		{
-			deleteUpload(owner, uploadId);
-		}
-	}
-
-	/**
-	 * A limit an upload breaks: the status the browser is told, and the resource key of the
-	 * error its field reports.
-	 */
-	static final class Refusal extends Exception
-	{
-		private static final long serialVersionUID = 1L;
-
-		final int status;
-
-		final String key;
-
-		Refusal(int status, String key)
-		{
-			super(key, null, false, false);
-			this.status = status;
-			this.key = key;
+			return fileManager.store(new FileUpload(new ReceivedFileItem(upload)), uploadFieldId);
 		}
 	}
 }
