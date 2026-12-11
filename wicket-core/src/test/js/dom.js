@@ -267,6 +267,17 @@ Wicket.Event.add(window, 'domready', function() {
 		assert.equal(counter, 1, "The script is executed once.");
 	});
 
+	test("replace() the title of an SVG element", assert => {
+		var documentTitle = document.title;
+
+		Wicket.DOM.replace(Wicket.$('svgTitleToReplace'), '<title id="svgTitleToReplace">new tooltip</title>');
+
+		var title = Wicket.$('svgTitleToReplace');
+		assert.equal(title.namespaceURI, svgNamespace, "The new element is an SVG element.");
+		assert.equal(title.textContent, 'new tooltip');
+		assert.equal(document.title, documentTitle, "The title of the document is unchanged.");
+	});
+
 	test("replace() an element inside MathML", assert => {
 		Wicket.DOM.replace(Wicket.$('mathRowToReplace'), '<mrow id="mathRowToReplace"><mn>2</mn><mo>+</mo><mn>3</mn></mrow>');
 

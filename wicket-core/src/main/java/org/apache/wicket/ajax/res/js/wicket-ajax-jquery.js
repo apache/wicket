@@ -1673,7 +1673,7 @@
 
 				we.publish(topic.DOM_NODE_REMOVING, element);
 
-				if (element.tagName.toLowerCase() === "title") {
+				if (element.tagName.toLowerCase() === "title" && !isForeignElement(element)) {
 					// match the text between the tags
 					const titleText = />(.*?)</.exec(text)[1];
 					document.title = titleText;
