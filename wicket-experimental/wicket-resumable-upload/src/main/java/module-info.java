@@ -15,17 +15,18 @@
  * limitations under the License.
  */
 
-module org.apache.wicket.upload.resumable {
-    requires static jakarta.servlet;
-    requires org.slf4j;
-    requires com.github.openjson;
-    requires org.apache.commons.fileupload2.core;
-    requires org.apache.wicket.util;
-    requires org.apache.wicket.request;
-    requires org.apache.wicket.core;
-    requires org.danekja.jdk.serializable.functional;
+module org.apache.wicket.upload.resumable
+{
+	requires static jakarta.servlet;
+	requires org.slf4j;
+	requires com.github.openjson;
+	requires org.apache.commons.fileupload2.core;
+	requires org.apache.wicket.util;
+	requires org.apache.wicket.request;
+	requires org.apache.wicket.core;
+	requires org.danekja.jdk.serializable.functional;
 
-    exports org.apache.wicket.upload.resumable;
+	exports org.apache.wicket.upload.resumable;
 
-    opens org.apache.wicket.upload.resumable;
+	opens org.apache.wicket.upload.resumable;
 }

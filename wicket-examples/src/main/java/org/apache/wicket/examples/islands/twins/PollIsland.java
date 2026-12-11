@@ -35,15 +35,13 @@ public class PollIsland extends Island<PollIsland.PollProps>
 	/**
 	 * An option as the browser sees it.
 	 */
-	public record OptionProps(int id, String label, int votes)
-	{
+	public record OptionProps(int id, String label, int votes) {
 	}
 
 	/**
 	 * The props of the island.
 	 */
-	public record PollProps(String question, List<OptionProps> options, int total)
-	{
+	public record PollProps(String question, List<OptionProps> options, int total) {
 		static PollProps of(Poll poll)
 		{
 			return new PollProps(poll.getQuestion(),
@@ -59,15 +57,13 @@ public class PollIsland extends Island<PollIsland.PollProps>
 	/**
 	 * The payload of the <code>vote</code> call.
 	 */
-	public record Vote(int id)
-	{
+	public record Vote(int id) {
 	}
 
 	/**
 	 * The payload of the <code>add</code> call.
 	 */
-	public record NewOption(String label)
-	{
+	public record NewOption(String label) {
 	}
 
 	/**

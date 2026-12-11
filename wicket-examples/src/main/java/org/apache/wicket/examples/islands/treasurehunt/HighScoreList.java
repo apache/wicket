@@ -32,8 +32,7 @@ public class HighScoreList extends Island<HighScoreList.ListProps>
 	 * @param size
 	 *            the board size to list the scores of
 	 */
-	public record ListProps(BoardSize size)
-	{
+	public record ListProps(BoardSize size) {
 	}
 
 	public HighScoreList(String id, IModel<BoardSize> size)

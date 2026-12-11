@@ -46,7 +46,8 @@ import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class ListenerLogDataTest extends WicketTestCase {
+class ListenerLogDataTest extends WicketTestCase
+{
 
 	private ListenerRequestHandler executedListenerHandler;
 

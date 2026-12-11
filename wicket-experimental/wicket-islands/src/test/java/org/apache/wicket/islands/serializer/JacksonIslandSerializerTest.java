@@ -35,12 +35,10 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class JacksonIslandSerializerTest
 {
-	public record Point(int x, int y)
-	{
+	public record Point(int x, int y) {
 	}
 
-	public enum Color
-	{
+	public enum Color {
 		RED
 	}
 
@@ -60,8 +58,7 @@ class JacksonIslandSerializerTest
 		}
 	}
 
-	public record Order(Customer customer)
-	{
+	public record Order(Customer customer) {
 	}
 
 	public record Everything(List<Point> points, Map<String, Integer> counts, Color color,

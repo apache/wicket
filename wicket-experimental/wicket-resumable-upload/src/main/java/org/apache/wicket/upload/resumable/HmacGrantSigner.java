@@ -183,8 +183,7 @@ public class HmacGrantSigner implements IUploadGrantSigner
 	/**
 	 * The key a supplier gives.
 	 */
-	private record SuppliedKeys(SerializableSupplier<byte[]> key) implements IKeys
-	{
+	private record SuppliedKeys(SerializableSupplier<byte[]> key) implements IKeys {
 		@Override
 		public byte[] toSign()
 		{
