@@ -14,41 +14,34 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
+import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Objects;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-
-import org.apache.wicket.MetaDataKey;
-import org.apache.wicket.Session;
-import org.apache.wicket.WicketRuntimeException;
-import org.apache.wicket.util.io.IClusterable;
-import org.apache.wicket.util.lang.Args;
-import org.danekja.java.util.function.serializable.SerializableSupplier;
 
 /**
  * Signs the grants of the resumable uploads with HMAC-SHA256, the signature in URL-safe Base64,
  * and checks them in constant time.
  * <p>
  * The key decides how long a grant holds. One the application keeps, from a file, a property or
- * a vault for example, lets a page go on with the uploads of its owner, see
- * {@link ResumableUploadResourceReference#getCurrentOwner()}, after the session that rendered it
- * ended, and after a restart of the application or on another node of a cluster too:
+ * a vault for example, lets a page go on with the uploads of its owner after the session that
+ * rendered it ended, and after a restart of the application or on another node of a cluster too:
  *
  * <pre>
- * new ResumableUploadResourceReference(fileManager)
- * 	.setGrantSigner(new HmacGrantSigner(() -&gt; key));
+ * registry.setGrantSigner(new HmacGrantSigner(() -&gt; key));
  * </pre>
  *
  * {@link #random()} makes a key of its own, which the application keeps in memory: it holds beyond
- * the sessions, but not beyond a restart. {@link #inSession()} keeps a key in each HTTP session,
- * which ends with it.
+ * the sessions, but not beyond a restart. A subclass may keep a key in each HTTP session, which
+ * ends with it, see {@link #HmacGrantSigner(KeySource, KeySource)}.
  *
  * @since 12.0.0
  */
@@ -61,21 +54,46 @@ public class HmacGrantSigner implements IUploadGrantSigner
 
 	private static final String ALGORITHM = "HmacSHA256";
 
-	private final IKeys keys;
+	private final KeySource signingKey;
+
+	private final KeySource verifyingKey;
+
+	/**
+	 * Gives a key whenever a grant is signed or checked.
+	 */
+	@FunctionalInterface
+	public interface KeySource extends Serializable
+	{
+		/**
+		 * @return the key, {@code null} for none
+		 */
+		byte[] get();
+	}
 
 	/**
 	 * @param key
 	 *            gives the key, of {@link #MIN_KEY_LENGTH} bytes at least, whenever a grant is
 	 *            signed or checked
 	 */
-	public HmacGrantSigner(SerializableSupplier<byte[]> key)
+	public HmacGrantSigner(KeySource key)
 	{
-		this(new SuppliedKeys(Args.notNull(key, "key")));
+		this(Objects.requireNonNull(key, "key"), key);
 	}
 
-	private HmacGrantSigner(IKeys keys)
+	/**
+	 * Creates a signer whose key to check with may be missing: one made for the HTTP session when
+	 * it first signs a grant, for example, which a session that never rendered a grant has not.
+	 *
+	 * @param signingKey
+	 *            gives the key to sign with, of {@link #MIN_KEY_LENGTH} bytes at least
+	 * @param verifyingKey
+	 *            gives the key to check with, {@code null} when there is none, and then no grant
+	 *            holds
+	 */
+	protected HmacGrantSigner(KeySource signingKey, KeySource verifyingKey)
 	{
-		this.keys = keys;
+		this.signingKey = Objects.requireNonNull(signingKey, "signingKey");
+		this.verifyingKey = Objects.requireNonNull(verifyingKey, "verifyingKey");
 	}
 
 	/**
@@ -89,20 +107,13 @@ public class HmacGrantSigner implements IUploadGrantSigner
 		return new HmacGrantSigner(() -> key.clone());
 	}
 
-	/**
-	 * @return a signer whose key is a random one of the HTTP session, made once the session signs
-	 *         a grant: its grants end with the session
-	 */
-	public static HmacGrantSigner inSession()
-	{
-		return new HmacGrantSigner(new SessionKeys());
-	}
-
 	@Override
 	public String sign(String text)
 	{
-		Args.notNull(text, "text");
-		return Base64.getUrlEncoder().withoutPadding().encodeToString(mac(keys.toSign(), text));
+		Objects.requireNonNull(text, "text");
+		return Base64.getUrlEncoder()
+			.withoutPadding()
+			.encodeToString(mac(signingKey.get(), text));
 	}
 
 	@Override
@@ -112,7 +123,7 @@ public class HmacGrantSigner implements IUploadGrantSigner
 		{
 			return false;
 		}
-		byte[] key = keys.toVerify();
+		byte[] key = verifyingKey.get();
 		if (key == null)
 		{
 			return false;
@@ -127,15 +138,6 @@ public class HmacGrantSigner implements IUploadGrantSigner
 			return false;
 		}
 		return MessageDigest.isEqual(mac(key, text), given);
-	}
-
-	/**
-	 * @return whether the key is one of the HTTP session, {@link #inSession()}
-	 */
-	@Override
-	public boolean isBoundToSession()
-	{
-		return keys instanceof SessionKeys;
 	}
 
 	private static byte[] mac(byte[] key, String text)
@@ -153,85 +155,17 @@ public class HmacGrantSigner implements IUploadGrantSigner
 		}
 		catch (GeneralSecurityException e)
 		{
-			throw new WicketRuntimeException("Unable to sign the grant of an upload", e);
+			throw new IllegalStateException("Unable to sign the grant of an upload", e);
 		}
 	}
 
-	private static byte[] newKey()
+	/**
+	 * @return a new random key of {@link #MIN_KEY_LENGTH} bytes
+	 */
+	public static byte[] newKey()
 	{
 		byte[] key = new byte[MIN_KEY_LENGTH];
 		new SecureRandom().nextBytes(key);
 		return key;
-	}
-
-	/**
-	 * Where the keys come from.
-	 */
-	private interface IKeys extends IClusterable
-	{
-		/**
-		 * @return the key to sign with
-		 */
-		byte[] toSign();
-
-		/**
-		 * @return the key to check with, {@code null} for none
-		 */
-		byte[] toVerify();
-	}
-
-	/**
-	 * The key a supplier gives.
-	 */
-	private record SuppliedKeys(SerializableSupplier<byte[]> key) implements IKeys
-	{
-		@Override
-		public byte[] toSign()
-		{
-			return key.get();
-		}
-
-		@Override
-		public byte[] toVerify()
-		{
-			return key.get();
-		}
-	}
-
-	/**
-	 * The key of the current session, made when it first signs: a session that never rendered a
-	 * grant has none to check one with.
-	 */
-	private static final class SessionKeys implements IKeys
-	{
-		private static final long serialVersionUID = 1L;
-
-		private static final MetaDataKey<byte[]> KEY = new MetaDataKey<>()
-		{
-			private static final long serialVersionUID = 1L;
-		};
-
-		@Override
-		public byte[] toSign()
-		{
-			Session session = Session.get();
-			// two pages rendered at once make one key, else the second would refuse the first
-			synchronized (session)
-			{
-				byte[] key = session.getMetaData(KEY);
-				if (key == null)
-				{
-					key = newKey();
-					session.setMetaData(KEY, key);
-				}
-				return key;
-			}
-		}
-
-		@Override
-		public byte[] toVerify()
-		{
-			return Session.get().getMetaData(KEY);
-		}
 	}
 }

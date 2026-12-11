@@ -39,7 +39,7 @@ EXPECTED_MODULES = {
     'wicket-guice', 'wicket-ioc', 'wicket-jmx', 'wicket-native-websocket-core',
     'wicket-native-websocket-javax', 'wicket-native-websocket-tester',
     'wicket-request', 'wicket-resumable-upload', 'wicket-spring', 'wicket-tester',
-    'wicket-util', 'wicket-velocity',
+    'wicket-tus', 'wicket-util', 'wicket-velocity',
 }
 
 # Modules whose tests live elsewhere. Zero here means cross-module attribution

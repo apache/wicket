@@ -14,46 +14,40 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
+import java.io.Serializable;
 import java.util.List;
-
-import org.apache.wicket.util.io.IClusterable;
 
 /**
  * Keeps track of the resumable uploads, so that a later session can list those of its owner and go
  * on with them, or take the files they stored, wherever it is: on a page of its own, in a step of a
  * wizard, from another browser. The owner is the key: one that outlives the session, the
- * signed-in user for example, see {@link ResumableUploadResourceReference#getCurrentOwner()},
- * finds its uploads again in the next session.
+ * signed-in user for example, finds its uploads again in the next session.
  * <p>
- * One tracker serves the whole application:
- * {@link ResumableUploadResourceReference#setUploadsTracker(IUploadsTracker)} registers it. Each
- * call names the context of the upload, the part of the application it belongs to, which the field
- * sets, see {@link ResumableUploadToResourceField#setUploadContext(String)}: the attachments of a
- * process, videos, and so on, {@code null} for none. A tracker keeps the uploads of each context
- * apart, or not, as the application wants.
+ * One tracker serves the whole registry: {@link UploadRegistry#setUploadsTracker(IUploadsTracker)}
+ * registers it. Each call names the context of the upload, the part of the application it belongs
+ * to, which the grant of its field carries: the attachments of a process, videos, and so on,
+ * {@code null} for none. A tracker keeps the uploads of each context apart, or not, as the
+ * application wants.
  * <p>
- * The reference tells the tracker of each upload created, of the bytes of each request that
- * arrived, of each file stored and of each upload the server no longer has; a
- * {@link ResumableUploadToResourceField} lists, from {@link #getUploads(String, String)}, those it
- * offers to go on with, see {@link ResumableUploadToResourceField#getRecalledUploads()}. The
- * application deletes an upload the user discards, or whose file it took, with
- * {@link #delete(String, String, String)}. The tracker the reference has by default keeps nothing
- * and lists the uploads the reference holds in memory. One that keeps them in a database lists them
- * after a restart too, though the server then no longer has their bytes: the field forgets those
- * once the server says so.
+ * The registry tells the tracker of each upload created, of the bytes of each request that
+ * arrived, of each file stored and of each upload the server no longer has; a field lists, from
+ * {@link #getUploads(String, String)}, those it offers to go on with. The application deletes an
+ * upload the user discards, or whose file it took, with {@link #delete(String, String, String)}.
+ * The tracker the registry has by default keeps nothing and lists the uploads the registry holds in
+ * memory. One that keeps them in a database lists them after a restart too, though the server then
+ * no longer has their bytes: the field forgets those once the server says so.
  * <p>
  * The requests of the uploads call it at the same time, from threads of their own: an
- * implementation is thread safe. The reference logs what it throws, and goes on. Once the
- * application stops, the reference tells the tracker of the uploads it deletes, and then
+ * implementation is thread safe. The registry logs what it throws, and goes on. Once the registry
+ * is destroyed, as the application stops, it tells the tracker of the uploads it deletes, and then
  * {@link #destroy()}s it.
  *
  * @see TrackedUpload
  * @since 12.0.0
-
  */
-public interface IUploadsTracker extends IClusterable
+public interface IUploadsTracker extends Serializable
 {
 	/**
 	 * An upload was created.
@@ -80,10 +74,8 @@ public interface IUploadsTracker extends IClusterable
 	}
 
 	/**
-	 * The whole file of an upload went to the file manager, under
-	 * {@link TrackedUpload#storedName()} for {@link TrackedUpload#storedFieldId()}: until the
-	 * application takes it, the file manager finds it with
-	 * {@code getFile(storedFieldId, storedName)}.
+	 * The whole file of an upload went to the {@link IUploadReceiver receiver}, under
+	 * {@link TrackedUpload#storedName()} for {@link TrackedUpload#storedFieldId()}.
 	 *
 	 * @param context
 	 *            the context of the upload, {@code null} for none
@@ -96,8 +88,8 @@ public interface IUploadsTracker extends IClusterable
 
 	/**
 	 * The server no longer has an upload: it was canceled, it expired, it ended with its session,
-	 * storing its file failed, the application deleted it or the application stopped. A file it
-	 * stored stays with the file manager.
+	 * storing its file failed, the application deleted it or the registry was destroyed. A file it
+	 * stored stays with the receiver.
 	 *
 	 * @param context
 	 *            the context of the upload, {@code null} for none
@@ -119,8 +111,8 @@ public interface IUploadsTracker extends IClusterable
 
 	/**
 	 * Deletes what the tracker keeps of an upload: the user discarded it, or the application took
-	 * the file it stored. The tracker the reference has by default deletes the upload the reference
-	 * holds, {@link ResumableUploadResourceReference#deleteUpload(String, String)}.
+	 * the file it stored. The tracker the registry has by default deletes the upload the registry
+	 * holds, {@link UploadRegistry#deleteUpload(String, String)}.
 	 *
 	 * @param context
 	 *            the context of the upload, {@code null} for none
@@ -132,11 +124,10 @@ public interface IUploadsTracker extends IClusterable
 	void delete(String context, String owner, String uploadId);
 
 	/**
-	 * The application stops: the reference told the tracker of the uploads it deleted, and the
-	 * tracker lets go of what it holds, the connections to its database for example. The reference
-	 * calls it from
-	 * {@link org.apache.wicket.IApplicationListener#onBeforeDestroyed(org.apache.wicket.Application)}
-	 * of the application it is mounted in, and does not call it for a tracker another one replaced.
+	 * The registry is destroyed, as the application stops: it told the tracker of the uploads it
+	 * deleted, and the tracker lets go of what it holds, the connections to its database for
+	 * example. The registry calls it from {@link UploadRegistry#destroy()}, and does not call it for
+	 * a tracker another one replaced.
 	 */
 	default void destroy()
 	{

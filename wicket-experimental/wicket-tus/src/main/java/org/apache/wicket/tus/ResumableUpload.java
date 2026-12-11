@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.wicket.upload.resumable;
+package org.apache.wicket.tus;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -26,11 +26,10 @@ import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * A file a browser sends to a {@link ResumableUploadResourceReference} in chunks: its name and type
- * as the browser reported them, its length, and how many of its bytes the server holds. Once the
- * server holds all of them, the file goes to the
- * {@link org.apache.wicket.markup.html.form.upload.resource.IUploadsFileManager} of the reference
- * and the upload only remembers the name it was stored under.
+ * A file a client sends to an {@link UploadRegistry} in chunks: its name and type as the client
+ * reported them, its length, and how many of its bytes the server holds. Once the server holds all
+ * of them, the file goes to the {@link IUploadReceiver} of the registry and the upload only
+ * remembers the name it was stored under.
  * <p>
  * The name, the type and the other metadata are reported by the browser and must not be trusted.
  *
@@ -100,8 +99,8 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * @return who the upload belongs to, see
-	 *         {@link ResumableUploadResourceReference#getCurrentOwner()}
+	 * @return who the upload belongs to, see {@link TusHandler#answer(TusRequest, String, String,
+	 *         String)}
 	 */
 	String getOwner()
 	{
@@ -112,13 +111,13 @@ public final class ResumableUpload
 	 * @return the part of the application the upload belongs to, as the grant of its field tells,
 	 *         {@code null} for none
 	 */
-	String getContext()
+	public String getContext()
 	{
 		return context;
 	}
 
 	/**
-	 * @return whether the upload belongs to the HTTP session that created it, and ends with it
+	 * @return whether the upload belongs to the session that created it, and ends with it
 	 */
 	boolean isEndingWithSession()
 	{
@@ -164,17 +163,17 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * @return whether the file went to the file manager
+	 * @return whether the file went to the receiver of the registry
 	 */
-	boolean isStored()
+	public boolean isStored()
 	{
 		return storedName != null;
 	}
 
 	/**
-	 * @return the name the file manager stored the file under, {@code null} before
+	 * @return the name the receiver stored the file under, {@code null} before
 	 */
-	String getStoredName()
+	public String getStoredName()
 	{
 		return storedName;
 	}
@@ -182,7 +181,7 @@ public final class ResumableUpload
 	/**
 	 * @return the id of the upload field the file was stored for, {@code null} before
 	 */
-	String getStoredFieldId()
+	public String getStoredFieldId()
 	{
 		return storedFieldId;
 	}
@@ -204,7 +203,7 @@ public final class ResumableUpload
 
 	/**
 	 * Marks the upload to be deleted as soon as no request writes it: its session ended, or the
-	 * application stops.
+	 * registry is destroyed.
 	 */
 	void end()
 	{
@@ -220,7 +219,7 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * Marks the upload as forgotten by the reference: no request goes on with it.
+	 * Marks the upload as forgotten by the registry: no request goes on with it.
 	 */
 	void forget()
 	{
@@ -228,7 +227,7 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * @return whether the reference forgot the upload
+	 * @return whether the registry forgot the upload
 	 */
 	boolean isForgotten()
 	{
@@ -265,9 +264,10 @@ public final class ResumableUpload
 	}
 
 	/**
-	 * @return the file holding the bytes received so far, until it goes to the file manager
+	 * @return the file holding the bytes received so far, until it goes to the receiver, which may
+	 *         move it away
 	 */
-	Path getFile()
+	public Path getFile()
 	{
 		return file;
 	}
