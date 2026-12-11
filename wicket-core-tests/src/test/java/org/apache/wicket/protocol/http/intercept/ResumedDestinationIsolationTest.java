@@ -143,6 +143,7 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	@BeforeEach
 	void before()
 	{
+		tester.setFetchMetadataEnabled(false);
 		SecureLinkPage.invoked = false;
 		SecureFormPage.submitted = null;
 		withListener(new ResourceIsolationRequestCycleListener());

@@ -49,6 +49,7 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 	@BeforeEach
 	void before()
 	{
+		tester.setFetchMetadataEnabled(false);
 		withCustomListener(new ResourceIsolationRequestCycleListener());
 	}
 
