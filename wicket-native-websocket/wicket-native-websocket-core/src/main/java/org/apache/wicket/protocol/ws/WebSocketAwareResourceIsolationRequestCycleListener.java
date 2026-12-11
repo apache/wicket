@@ -34,7 +34,15 @@ import org.apache.wicket.request.IRequestHandler;
  * socket frames that follow bring no headers of their own, so {@link WebSocketRequestHandler} and
  * {@link WebSocketMessageBroadcastHandler} are not checked again.</p>
  * <p>{@link ResourceIsolationRequestCycleListener} checks the connection in the same way.</p>
+ *
+ * @deprecated {@link ResourceIsolationRequestCycleListener} skips these handlers itself, because
+ *             they are {@link org.apache.wicket.protocol.http.IResourceIsolationExempt}, and
+ *             {@link org.apache.wicket.protocol.http.WebApplication} registers it by default. Use
+ *             it, configured through
+ *             {@link org.apache.wicket.settings.SecuritySettings#getResourceIsolationConfiguration()}.
  */
+@Deprecated(since = "12.0.0", forRemoval = true)
+@SuppressWarnings("removal")
 public class WebSocketAwareResourceIsolationRequestCycleListener extends ResourceIsolationRequestCycleListener
 {
 	@Override

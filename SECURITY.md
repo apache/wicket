@@ -139,7 +139,9 @@ says which of the two applies, so it is clear before reporting.
 
 Wicket ships two `IResourceIsolationPolicy` implementations, and only one of them
 carries the boundary described in
-[Another origin may not invoke a listener](#another-origin-may-not-invoke-a-listener).
+[Another origin may not invoke a listener](#another-origin-may-not-invoke-a-listener),
+apart from one use of the other on WebSocket handshakes, described at the end of
+this section.
 
 `FetchMetadataResourceIsolationPolicy`, added in 9.1.0, is the supported one. It
 reads the `Sec-Fetch-*` request headers, which the browser sets and which page
@@ -174,22 +176,32 @@ headers rather than in the implementation:
 
 We therefore do not assess a report that a request can get past this policy, and
 we will not harden it. The remedy is `FetchMetadataResourceIsolationPolicy`, which
-is what the framework claims; a deployment that does not want the fallback at all
-can construct the listener without it:
+is what the framework claims. From Wicket 12 on it is the only policy the listener
+consults by default. In Wicket 10 and 11 the default policy list is
+`FetchMetadataResourceIsolationPolicy` followed by `OriginResourceIsolationPolicy`,
+and a deployment that does not want the fallback can construct the listener
+without it:
 `new ResourceIsolationRequestCycleListener(new FetchMetadataResourceIsolationPolicy())`.
-The class is not marked `@Deprecated` only because it remains a reasonable
-fallback for a legacy client, where the alternative is to refuse the request
-outright.
 
-What this exclusion does not cover is the chain around it. The default policy list
-is `FetchMetadataResourceIsolationPolicy` followed by
-`OriginResourceIsolationPolicy`, checked in order, and the first policy to return
-an outcome other than `UNKNOWN` decides. A request carrying `Sec-Fetch-Site` is
-consequently always settled by the fetch-metadata policy and never reaches the
-origin policy, and another document cannot make a browser omit that header. So a
-report showing that a request *with* `Sec-Fetch-Site` present is nonetheless
-decided by the origin policy is in scope, as is anything else in
-`ResourceIsolationRequestCycleListener` itself.
+What this exclusion does not cover is the chain around it. Policies are checked in
+order, and the first policy to return an outcome other than `UNKNOWN` decides. A
+request carrying `Sec-Fetch-Site` is consequently always settled by the
+fetch-metadata policy and never reaches the origin policy, and another document
+cannot make a browser omit that header. So a report showing that a request *with*
+`Sec-Fetch-Site` present is nonetheless decided by the origin policy is in scope,
+as is anything else in `ResourceIsolationRequestCycleListener` itself.
+
+Nor does it cover the WebSocket handshake. From Wicket 12 on,
+`wicket-native-websocket` adds `OriginResourceIsolationPolicy` as a fallback
+policy, wrapped in a `WebSocketHandshakePolicy` that consults it only for a
+request carrying `Upgrade: websocket`, `Sec-WebSocket-Key` and
+`Sec-WebSocket-Version`. Chromium sends no Fetch Metadata with a WebSocket
+handshake, so this is what decides its handshakes. The limits listed above do not
+apply there: a browser always sends `Origin` with a handshake, a page can neither
+change nor suppress it, and a page cannot set the headers that make a request a
+handshake. A report that a browser's handshake from another origin gets past the
+policy in this position is in scope, as is a report that a request a page can
+make is taken for a handshake.
 
 ### `wicket-examples` is sample code, not production code
 
@@ -314,9 +326,10 @@ knows its own canonical hostnames; the framework cannot infer them. Note in
 particular that the third item means the container-reported host is a trusted
 input to a request-forgery defence — a deployment that lets arbitrary `Host`
 values through weakens more than URL rendering. That policy is the legacy one and
-is [out of scope](#originresourceisolationpolicy-is-out-of-scope);
-`FetchMetadataResourceIsolationPolicy`, the supported one, does not consult the
-host at all.
+is [out of scope](#originresourceisolationpolicy-is-out-of-scope) except on a
+WebSocket handshake, where `wicket-native-websocket` relies on it from Wicket 12
+on; `FetchMetadataResourceIsolationPolicy`, the supported one, does not consult
+the host at all.
 
 **Therefore the deployment is responsible for ensuring that only expected
 `Host` values reach the application.** Concretely:
@@ -484,13 +497,18 @@ Two things sit deliberately outside that boundary:
   origin on its own site can allow it; sibling-origin actions are then that
   deployment's decision rather than a framework vulnerability.
 
-The boundary is `FetchMetadataResourceIsolationPolicy`'s. The listener also
-consults `OriginResourceIsolationPolicy` by default, for clients that send no
-`Sec-Fetch-*` headers, and that policy is
+The boundary is `FetchMetadataResourceIsolationPolicy`'s, and on a WebSocket
+handshake without Fetch Metadata that of `OriginResourceIsolationPolicy` behind
+`WebSocketHandshakePolicy`. In Wicket 10 and 11 the listener also consults
+`OriginResourceIsolationPolicy` by default for every request that carries no
+`Sec-Fetch-*` headers, and that use of it is
 [out of scope](#originresourceisolationpolicy-is-out-of-scope).
 
-This listener is opt-in and is not registered by default. Without it Wicket
-enforces no cross-origin boundary on listener invocation at all.
+From Wicket 12 on, `WebApplication` registers this listener by default, configured
+through `SecuritySettings#getResourceIsolationConfiguration()`, and a deployment
+that disables it there enforces no cross-origin boundary on listener invocation.
+In Wicket 10 and 11 the listener is opt-in and is not registered by default.
+Without it Wicket enforces no cross-origin boundary on listener invocation at all.
 
 CSRF protection is guaranteed only by `ResourceIsolationRequestCycleListener`
 with `FetchMetadataResourceIsolationPolicy`. `CryptoMapper` provides none, and

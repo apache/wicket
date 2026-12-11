@@ -148,3 +148,40 @@ This affects:
 To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.
 
 Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
+
+## CSRF protection is on by default
+
+`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.
+
+The listener is configured through `getSecuritySettings().getResourceIsolationConfiguration()` in `init()`, and is created from that configuration when the application has been initialized:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true))
+	.setUnknownOutcomeAction(CsrfAction.ALLOW)
+	.addExemptedPaths("/callback");
+```
+
+`setEnabled(false)` turns it off. A subclass of the listener, for example one that overrides `isChecked`, is registered with `setListenerFactory(MyListener::new)`; its constructor takes the configuration.
+
+### An application that registers the listener itself does not start
+
+If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleListeners()`, the application now fails to start with an `IllegalStateException`, because it would run next to the one Wicket registers. Move its configuration to the settings: the arguments of the constructor become `setPolicies(...)`, and `setUnknownOutcomeAction`, `setDisallowedOutcomeAction`, `setErrorCode`, `setErrorMessage` and `addExemptedPaths` move to the configuration unchanged. Those methods, and the constructor that takes policies, are deprecated on the listener. To keep registering a listener of your own, call `setEnabled(false)` on the configuration first. A listener added after `init()` is not detected, and then runs next to the default one.
+
+`WebSocketAwareResourceIsolationRequestCycleListener` is deprecated as well. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, so the subclass adds nothing.
+
+### Requests without Fetch Metadata are aborted
+
+By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Until Wicket 11, its default constructor also added `OriginResourceIsolationPolicy`, which decided requests without `Sec-Fetch-*` headers by their `Origin` or `Referer`. Now the outcome of such a request is unknown, and an unknown outcome aborts a listener invocation. This affects:
+
+- browsers that send no Fetch Metadata;
+- pages served over plain HTTP to a host other than `localhost`, because browsers send Fetch Metadata only to secure origins;
+- HTTP clients other than browsers, and proxies that remove these headers.
+
+`setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
+
+With `wicket-native-websocket`, the opening of a WebSocket connection to a page is judged by the same configuration. Chromium sends no Fetch Metadata with a WebSocket handshake, so `wicket-native-websocket` adds a fallback policy that judges a handshake without it by its `Origin`. It is added with `addFallbackPolicies`, so it stays when the application calls `setPolicies`.
+
+### Tests
+
+`WicketTester` now sends the `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest` headers a browser would send: `same-origin` for a link click, a form submit or an Ajax request, `none` for a page or URL the test starts itself. Tests that invoke listeners therefore pass with the listener in place, and tests that set `sec-fetch-site` themselves no longer have to. A header the test sets is kept, so a test that sets `same-site` now gets that request aborted, as a browser would: set `same-origin` instead, or configure `setSameSiteAllowed(true)` on the policy. `WicketTester#setFetchMetadataEnabled(false)` sends no Fetch Metadata, to test a client without it. `WebSocketTester` opens its connections with the headers of a same-origin handshake.

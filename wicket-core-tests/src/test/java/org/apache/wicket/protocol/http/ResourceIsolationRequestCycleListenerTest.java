@@ -31,6 +31,7 @@ import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPoli
 import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.VARY_HEADER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.RequestType;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
 import org.apache.wicket.request.component.IRequestablePage;
@@ -46,10 +47,26 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 
 	private ResourceIsolationRequestCycleListener listener;
 
+	@Override
+	protected WebApplication newApplication()
+	{
+		return new MockApplication()
+		{
+			@Override
+			protected void init()
+			{
+				super.init();
+				getSecuritySettings().getResourceIsolationConfiguration().setEnabled(false);
+			}
+		};
+	}
+
 	@BeforeEach
 	void before()
 	{
-		withCustomListener(new ResourceIsolationRequestCycleListener());
+		tester.setFetchMetadataEnabled(false);
+		withCustomListener(
+			new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()));
 	}
 
 	void withCustomListener(ResourceIsolationRequestCycleListener fetchMetadataListener)
@@ -167,8 +184,8 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 	void sameSiteListenerAllowedWhenConfigured()
 	{
 		withCustomListener(new ResourceIsolationRequestCycleListener(
-			new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
-			new OriginResourceIsolationPolicy()));
+			new ResourceIsolationConfiguration()
+				.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true))));
 
 		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, SAME_SITE);
 
@@ -287,10 +304,11 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 	void whenAtFirstNotUnkownRejectsRequest_thenRequestRejected()
 	{
 		withCustomListener(new ResourceIsolationRequestCycleListener(
-			(request, page) -> ResourceIsolationOutcome.UNKNOWN,
-			(request, page) -> ResourceIsolationOutcome.UNKNOWN,
-			(request, page) -> ResourceIsolationOutcome.DISALLOWED,
-			(request, page) -> ResourceIsolationOutcome.ALLOWED));
+			new ResourceIsolationConfiguration().setPolicies(
+				(request, page) -> ResourceIsolationOutcome.UNKNOWN,
+				(request, page) -> ResourceIsolationOutcome.UNKNOWN,
+				(request, page) -> ResourceIsolationOutcome.DISALLOWED,
+				(request, page) -> ResourceIsolationOutcome.ALLOWED)));
 		assertRequestAborted();
 	}
 
@@ -298,19 +316,20 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 	void whenFirstNotUnknownPolicieAcceptRequest_thenRequestAccepted()
 	{
 		withCustomListener(new ResourceIsolationRequestCycleListener(
-			(request, page) -> ResourceIsolationOutcome.UNKNOWN,
-			(request, page) -> ResourceIsolationOutcome.ALLOWED,
-			(request, page) -> ResourceIsolationOutcome.ALLOWED,
-			(request, page) -> ResourceIsolationOutcome.ALLOWED));
+			new ResourceIsolationConfiguration().setPolicies(
+				(request, page) -> ResourceIsolationOutcome.UNKNOWN,
+				(request, page) -> ResourceIsolationOutcome.ALLOWED,
+				(request, page) -> ResourceIsolationOutcome.ALLOWED,
+				(request, page) -> ResourceIsolationOutcome.ALLOWED)));
 		assertRequestAccepted();
 	}
 
 	@Test
 	void whenCrossOriginRequestToExempted_thenRequestAccepted()
 	{
-		listener
-			.addExemptedPaths("/wicket/bookmarkable/org.apache.wicket.protocol.http.FirstPage");
-		withCustomListener(listener);
+		withCustomListener(new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().addExemptedPaths(
+				"/wicket/bookmarkable/org.apache.wicket.protocol.http.FirstPage")));
 
 		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, CROSS_SITE);
 		assertRequestAccepted();

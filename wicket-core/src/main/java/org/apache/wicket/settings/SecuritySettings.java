@@ -35,6 +35,7 @@ import org.apache.wicket.core.util.crypt.AesGcmCryptScheme;
 import org.apache.wicket.core.util.crypt.ICryptFactory;
 import org.apache.wicket.core.util.crypt.ICryptScheme;
 import org.apache.wicket.core.util.crypt.KeyInSessionCryptFactory;
+import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.util.lang.Args;
 
 /**
@@ -87,6 +88,9 @@ public class SecuritySettings
 		CoepMode.REPORTING);
 
 	/** Authorizer for component instantiations */
+	private final ResourceIsolationConfiguration resourceIsolationConfiguration =
+		new ResourceIsolationConfiguration();
+
 	private static final IUnauthorizedComponentInstantiationListener DEFAULT_UNAUTHORIZED_COMPONENT_INSTANTIATION_LISTENER = new IUnauthorizedComponentInstantiationListener()
 	{
 		/**
@@ -382,6 +386,23 @@ public class SecuritySettings
 		crossOriginEmbedderPolicyConfiguration = new CrossOriginEmbedderPolicyConfiguration(mode,
 			exemptions);
 		return this;
+	}
+
+	/**
+	 * Returns the configuration of the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener} that
+	 * {@link org.apache.wicket.protocol.http.WebApplication} registers to protect the application
+	 * against <em>Cross-Site Request Forgery</em>. Change it in {@code init()}: the listener is
+	 * created from it once, at the end of the initialization of the application, so changes made
+	 * later have no effect.
+	 *
+	 * @return the configuration, never {@code null}
+	 * @see ResourceIsolationConfiguration
+	 * @since 12.0.0
+	 */
+	public ResourceIsolationConfiguration getResourceIsolationConfiguration()
+	{
+		return resourceIsolationConfiguration;
 	}
 
 }
