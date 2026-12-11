@@ -40,6 +40,7 @@ import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
 import org.apache.wicket.request.IRequestParameters;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.handler.resource.ResourceRequestHandler;
 import org.apache.wicket.request.resource.ContentDisposition;
 import org.apache.wicket.request.resource.DynamicImageResource;
@@ -109,12 +110,7 @@ public class ThumbnailImageResource extends DynamicImageResource
 	@Override
 	protected ResourceResponse newResourceResponse(final Attributes attributes)
 	{
-		ResourceRequestHandler handler = new ResourceRequestHandler(unscaledImageResource,
-			attributes.getParameters());
-		Attributes dispatchAttributes = new Attributes(unconditionalRequest(attributes.getRequest()),
-			new ByteArrayResponse(), handler.getPageParameters());
-		unscaledImageResource.respond(dispatchAttributes);
-		byte[] originalBytes = ((ByteArrayResponse)dispatchAttributes.getResponse()).getBytes();
+		byte[] originalBytes = readOriginal(attributes);
 		byte[] digest = sha256(originalBytes);
 
 		CachedThumbnail entry = cachedThumbnail;
@@ -125,7 +121,7 @@ public class ThumbnailImageResource extends DynamicImageResource
 			CURRENT_ORIGINAL_BYTES.set(originalBytes);
 			try
 			{
-				image = getScaledImageInstance(dispatchAttributes);
+				image = getScaledImageInstance(attributes);
 			}
 			finally
 			{
@@ -161,7 +157,20 @@ public class ThumbnailImageResource extends DynamicImageResource
 		return response;
 	}
 
-	private static Request unconditionalRequest(Request request)
+	private byte[] readOriginal(Attributes attributes)
+	{
+		ResourceRequestHandler handler = new ResourceRequestHandler(unscaledImageResource,
+			attributes.getParameters());
+		RequestCycle cycle = RequestCycle.get();
+		cycle.setMetaData(CONTENT_RANGE_STARTBYTE, null);
+		cycle.setMetaData(CONTENT_RANGE_ENDBYTE, null);
+		ByteArrayResponse original = new ByteArrayResponse();
+		unscaledImageResource.respond(new Attributes(originalReadRequest(attributes.getRequest()),
+			original, handler.getPageParameters()));
+		return original.getBytes();
+	}
+
+	private static Request originalReadRequest(Request request)
 	{
 		if (!(request instanceof ServletWebRequest servletRequest))
 		{
@@ -173,27 +182,27 @@ public class ThumbnailImageResource extends DynamicImageResource
 			@Override
 			public String getHeader(String name)
 			{
-				return isConditionalHeader(name) ? null : super.getHeader(name);
+				return isOriginalReadHeader(name) ? null : super.getHeader(name);
 			}
 
 			@Override
 			public Enumeration<String> getHeaders(String name)
 			{
-				return isConditionalHeader(name) ? Collections.emptyEnumeration()
+				return isOriginalReadHeader(name) ? Collections.emptyEnumeration()
 					: super.getHeaders(name);
 			}
 
 			@Override
 			public long getDateHeader(String name)
 			{
-				return isConditionalHeader(name) ? -1 : super.getDateHeader(name);
+				return isOriginalReadHeader(name) ? -1 : super.getDateHeader(name);
 			}
 
 			@Override
 			public Enumeration<String> getHeaderNames()
 			{
 				List<String> names = Collections.list(super.getHeaderNames());
-				names.removeIf(ThumbnailImageResource::isConditionalHeader);
+				names.removeIf(ThumbnailImageResource::isOriginalReadHeader);
 				return Collections.enumeration(names);
 			}
 		};
@@ -214,10 +223,11 @@ public class ThumbnailImageResource extends DynamicImageResource
 		};
 	}
 
-	private static boolean isConditionalHeader(String name)
+	private static boolean isOriginalReadHeader(String name)
 	{
 		return "If-Modified-Since".equalsIgnoreCase(name) ||
-			"If-None-Match".equalsIgnoreCase(name);
+			"If-None-Match".equalsIgnoreCase(name) || "Range".equalsIgnoreCase(name) ||
+			"If-Range".equalsIgnoreCase(name);
 	}
 
 	private static byte[] sha256(byte[] data)
@@ -253,11 +263,7 @@ public class ThumbnailImageResource extends DynamicImageResource
 		byte[] originalBytes = CURRENT_ORIGINAL_BYTES.get();
 		if (originalBytes == null)
 		{
-			ByteArrayResponse byteResponse = new ByteArrayResponse();
-			Attributes dispatchAttributes = new Attributes(attributes.getRequest(), byteResponse,
-				attributes.getParameters());
-			unscaledImageResource.respond(dispatchAttributes);
-			originalBytes = byteResponse.getBytes();
+			originalBytes = readOriginal(attributes);
 		}
 		InputStream is = null;
 		BufferedImage originalImage = null;

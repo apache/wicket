@@ -30,6 +30,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -53,9 +55,11 @@ import org.apache.wicket.request.resource.ByteArrayResource;
 import org.apache.wicket.request.resource.DynamicImageResource;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.ResourceReference;
+import org.apache.wicket.resource.FileSystemResource;
 import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * @author Pedro Santos
@@ -173,6 +177,42 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 		tester.startResource(thumb);
 
 		assertEquals(403, tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	public void directScalingAuthorizesOriginalBeforeReading() throws IOException
+	{
+		byte[] png = solidPng(Color.RED);
+		AtomicBoolean responded = new AtomicBoolean(false);
+		IResource wrapped = attributes -> {
+			responded.set(true);
+			new ByteArrayResource("image/png", png).respond(attributes);
+		};
+		tester.getApplication().getSecuritySettings().setAuthorizationStrategy(
+			new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isResourceAuthorized(IResource resource, PageParameters parameters)
+				{
+					return resource != wrapped;
+				}
+			});
+		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				getScaledImageInstance(attributes);
+				return super.newResourceResponse(attributes);
+			}
+		};
+
+		tester.startResource(thumb);
+
+		assertEquals(403, tester.getLastResponse().getStatus());
+		assertFalse(responded.get());
 	}
 
 	@Test
@@ -381,7 +421,7 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 	}
 
 	@Test
-	public void internalReadPreservesServletRequestAndHidesConditionalHeaders() throws IOException
+	public void internalReadPreservesServletRequestAndHidesOriginalReadHeaders() throws IOException
 	{
 		byte[] png = solidPng(Color.RED);
 		AtomicReference<ServletWebRequest> original = new AtomicReference<>();
@@ -396,13 +436,16 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 			assertSame(incoming.getPostParameters(), internal.getPostParameters());
 			assertEquals("visible", internal.getContainerRequest().getHeader("X-Test"));
 			assertNull(internal.getContainerRequest().getHeader("If-None-Match"));
-			assertNull(internal.getHeader("if-modified-since"));
-			assertEquals(-1, internal.getContainerRequest().getDateHeader("if-modified-since"));
-			assertFalse(internal.getContainerRequest().getHeaders("if-none-match")
+			assertNull(internal.getHeader("If-Modified-Since"));
+			assertEquals(-1, internal.getContainerRequest().getDateHeader("If-Modified-Since"));
+			assertFalse(internal.getContainerRequest().getHeaders("If-None-Match")
 				.hasMoreElements());
+			assertNull(internal.getContainerRequest().getHeader("Range"));
+			assertNull(internal.getContainerRequest().getHeader("If-Range"));
 			assertFalse(Collections.list(internal.getContainerRequest().getHeaderNames()).stream()
 				.anyMatch(name -> "If-None-Match".equalsIgnoreCase(name) ||
-					"If-Modified-Since".equalsIgnoreCase(name)));
+					"If-Modified-Since".equalsIgnoreCase(name) ||
+					"Range".equalsIgnoreCase(name) || "If-Range".equalsIgnoreCase(name)));
 			new ByteArrayResource("image/png", png).respond(attributes);
 		};
 		ThumbnailImageResource thumb = new ThumbnailImageResource(wrapped, 10)
@@ -420,11 +463,30 @@ public class ThumbnailImageResourceTest extends WicketTestCase
 		tester.getRequest().addHeader("If-None-Match", "old-image");
 		tester.getRequest().addDateHeader("If-Modified-Since",
 			Instant.now().minus(1, ChronoUnit.DAYS).toEpochMilli());
+		tester.getRequest().addHeader("Range", "bytes=0-49");
+		tester.getRequest().addHeader("If-Range", "old-image");
 
 		tester.startResource(thumb);
 
 		assertEquals(200, tester.getLastResponse().getStatus());
 		assertEquals(Color.RED.getRGB(), centerRgb(tester.getLastResponse().getBinaryContent()));
+	}
+
+	@Test
+	public void rangeRequestReadsWholeOriginal(@TempDir Path tempDir) throws IOException
+	{
+		Path original = tempDir.resolve("original.png");
+		Files.write(original, solidPng(Color.RED));
+		ThumbnailImageResource thumb = new ThumbnailImageResource(new FileSystemResource(original),
+			10);
+		tester.getRequest().addHeader("range", "bytes=0-49");
+
+		tester.startResource(thumb);
+
+		assertEquals(200, tester.getLastResponse().getStatus());
+		byte[] thumbnail = tester.getLastResponse().getBinaryContent();
+		assertEquals(Color.RED.getRGB(), centerRgb(thumbnail));
+		assertEquals(10, ImageIO.read(new ByteArrayInputStream(thumbnail)).getWidth());
 	}
 
 	@Test
