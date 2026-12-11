@@ -1,0 +1,50 @@
+
+Check the results of ATR's checks on the release candidate, and start the vote
+from:
+
+    https://releases.apache.org/compose/wicket/11.1.0
+
+You can find the distribution in target/dist.
+
+
+Failed release
+--------------
+
+To rollback a release due to a failed vote or some other complication use:
+
+    $ ./revert-11.1.0.sh
+
+This will drop the Nexus staging repository and remove the build branch from
+origin. The release candidate tag rc/wicket-11.1.0-rc2 stays in origin, so the next attempt
+becomes rc3. Cancel the vote in ATR yourself:
+
+    https://releases.apache.org/resolve/wicket/11.1.0
+
+
+Successful release
+------------------
+
+Congratulations on the successful release vote!
+
+Resolve the vote in ATR first, which sends the result to the vote thread:
+
+    https://releases.apache.org/resolve/wicket/11.1.0
+
+A Markdown file called wicket-11.1.0-released.md has been generated. You can
+use it to update the site with the release announcement.
+
+To promote the release after a successful vote, run:
+
+    $ ./promote-11.1.0.sh
+
+This will release the Nexus staging repository to Maven Central, push the
+release tag rel/wicket-11.1.0 to origin and remove the build branch. Finish the release
+in ATR afterwards: publish it, and choose Announce, or Announce when ready
+while Maven Central doesn't have the artifacts yet.
+
+You can read this message at a later time using:
+
+    $ cat release.txt
+
+Happy voting!
+
