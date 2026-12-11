@@ -560,10 +560,8 @@ mkdir target/apache-wicket-$version-bin
 pushd target/apache-wicket-$version-bin
 find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-common-tests*"  -type f -exec cp {} . \;
 find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar\.asc" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-common-tests*"  -type f -exec cp {} . \;
-cp ../../LICENSE-binary LICENSE
-cp ../../README .
-cp ../../NOTICE .
-cp ../../CHANGELOG* .
+cp ../../LICENSE-binary LICENSE && cp ../../README.md ../../NOTICE ../../CHANGELOG* . \
+    || fail "Unable to copy LICENSE, README.md, NOTICE and the changelogs into the binary distribution"
 popd
 
 pushd target
