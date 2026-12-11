@@ -49,7 +49,9 @@ import org.apache.wicket.authorization.IAuthorizationStrategy;
 import org.apache.wicket.core.request.handler.IPageRequestHandler;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.OriginResourceIsolationPolicy;
+import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
@@ -104,6 +106,7 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 			{
 				super.init();
 
+				getSecuritySettings().getResourceIsolationConfiguration().setEnabled(false);
 				mountPage("secure", SecureLinkPage.class);
 				mountPage("secureform", SecureFormPage.class);
 				mountPage("secureRender", SecureRenderPage.class);
@@ -146,7 +149,8 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 		tester.setFetchMetadataEnabled(false);
 		SecureLinkPage.invoked = false;
 		SecureFormPage.submitted = null;
-		withListener(new ResourceIsolationRequestCycleListener());
+		withListener(
+			new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()));
 	}
 
 	/**
@@ -235,7 +239,7 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 
 	/**
 	 * Nothing is known about where the interrupted request came from, so the resume is settled by
-	 * {@link ResourceIsolationRequestCycleListener#setUnknownOutcomeAction(CsrfAction)} - which is
+	 * {@link ResourceIsolationConfiguration#setUnknownOutcomeAction(CsrfAction)} - which is
 	 * how such a client is already treated when it invokes a listener directly.
 	 */
 	@Test
@@ -256,7 +260,8 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	@Test
 	void aResumeIsAllowedWhenAnUnknownOriginIsConfiguredToBeAllowed()
 	{
-		listener.setUnknownOutcomeAction(CsrfAction.ALLOW);
+		withListener(new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().setUnknownOutcomeAction(CsrfAction.ALLOW)));
 
 		navigate(null, "secure?-1.-link");
 		tester.assertRenderedPage(LoginPage.class);
@@ -294,12 +299,13 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	void theResumeIsJudgedOnWhatTheInterruptedRequestCarried()
 	{
 		List<String> asked = new ArrayList<>();
-		withListener(new ResourceIsolationRequestCycleListener((request, page) -> {
-			asked.add(request.getHeader(SEC_FETCH_SITE_HEADER) + " " +
-				request.getHeader(SEC_FETCH_MODE_HEADER) + " " +
-				request.getHeader(SEC_FETCH_DEST_HEADER) + " " + request.getMethod());
-			return ResourceIsolationOutcome.ALLOWED;
-		}));
+		withListener(new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().setPolicies((request, page) -> {
+				asked.add(request.getHeader(SEC_FETCH_SITE_HEADER) + " " +
+					request.getHeader(SEC_FETCH_MODE_HEADER) + " " +
+					request.getHeader(SEC_FETCH_DEST_HEADER) + " " + request.getMethod());
+				return ResourceIsolationOutcome.ALLOWED;
+			})));
 
 		navigate(CROSS_SITE, MODE_NAVIGATE, DEST_EMBED, "POST", "secure?-1.-link");
 		tester.assertRenderedPage(LoginPage.class);
@@ -314,14 +320,17 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	}
 
 	/**
-	 * A client that sends no Fetch Metadata is judged by {@link OriginResourceIsolationPolicy}, so
-	 * the {@code Origin} of the request that chose the url has to be recorded too. Unknown origins
-	 * are allowed here, so that the recorded one is what decides.
+	 * A client that sends no Fetch Metadata can be judged by {@link OriginResourceIsolationPolicy},
+	 * so the {@code Origin} of the request that chose the url has to be recorded too. Unknown
+	 * origins are allowed here, so that the recorded one is what decides.
 	 */
 	@Test
 	void theOriginHeaderIsRecordedForAClientThatSendsNoFetchMetadata()
 	{
-		listener.setUnknownOutcomeAction(CsrfAction.ALLOW);
+		withListener(new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()
+			.setPolicies(new FetchMetadataResourceIsolationPolicy(),
+				new OriginResourceIsolationPolicy())
+			.setUnknownOutcomeAction(CsrfAction.ALLOW)));
 
 		tester.addRequestHeader(WebRequest.HEADER_ORIGIN, "http://another.example.com");
 		navigate(null, "secure?-1.-link");
@@ -341,9 +350,10 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	void recordOriginDecidesWhatTheResumeIsJudgedOn()
 	{
 		withListener(new ResourceIsolationRequestCycleListener(
-			(request, page) -> "elsewhere".equals(request.getHeader("X-From"))
-				? ResourceIsolationOutcome.DISALLOWED
-				: ResourceIsolationOutcome.ALLOWED)
+			new ResourceIsolationConfiguration().setPolicies(
+				(request, page) -> "elsewhere".equals(request.getHeader("X-From"))
+					? ResourceIsolationOutcome.DISALLOWED
+					: ResourceIsolationOutcome.ALLOWED))
 		{
 			@Override
 			protected Map<String, String> recordOrigin(HttpServletRequest request)
@@ -555,7 +565,7 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	/** Extends the listener to police renders as well, which it does not do by default. */
 	private void withRendersChecked()
 	{
-		withListener(new ResourceIsolationRequestCycleListener()
+		withListener(new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration())
 		{
 			@Override
 			protected boolean isChecked(IRequestHandler handler)

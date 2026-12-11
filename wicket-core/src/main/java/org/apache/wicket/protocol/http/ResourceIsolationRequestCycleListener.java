@@ -49,6 +49,7 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
+import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
@@ -58,11 +59,15 @@ import org.slf4j.LoggerFactory;
  * This {@link RequestCycle} listener ensures resource isolation, adding a layer of protection for
  * modern browsers that prevent <em>Cross-Site Request Forgery</em> attacks.
  * <p>
- * It uses the {@link FetchMetadataResourceIsolationPolicy} and
- * {@link OriginResourceIsolationPolicy} by default and can be customized with additional
- * {@link IResourceIsolationPolicy}s.
- * <p>
- * URL paths that are intended to be used cross-site can be excempted from these policies.
+ * {@link WebApplication} registers it by default, created from the
+ * {@link ResourceIsolationConfiguration} in
+ * {@link org.apache.wicket.settings.SecuritySettings#getResourceIsolationConfiguration()}. That
+ * configuration selects the {@link IResourceIsolationPolicy}s - only
+ * {@link FetchMetadataResourceIsolationPolicy} by default - the actions to take and the URL paths
+ * that are exempted because they are intended to be used cross-site. A subclass is registered
+ * through {@link ResourceIsolationConfiguration#setListenerFactory(java.util.function.Function)}.
+ * An application must not add a listener of this class to its request cycle listeners while the
+ * configuration is enabled: {@link WebApplication} refuses to start when it finds one.
  * <p>
  * Learn more about Fetch Metadata and resource isolation at
  * <a href="https://web.dev/fetch-metadata">https://web.dev/fetch-metadata/</a>
@@ -186,21 +191,41 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 
 	/**
 	 * Create a new listener with the given policies. If no policies are given,
-	 * {@link FetchMetadataResourceIsolationPolicy} and {@link OriginResourceIsolationPolicy} will
-	 * be used. The policies are checked in order. The first outcome that's not
-	 * {@link ResourceIsolationOutcome#UNKNOWN} will be used.
+	 * {@link FetchMetadataResourceIsolationPolicy} will be used. The policies are checked in order.
+	 * The first outcome that's not {@link ResourceIsolationOutcome#UNKNOWN} will be used.
 	 * 
 	 * @param policies
 	 *            the policies to check requests against.
+	 * @deprecated configure the listener through
+	 *             {@link org.apache.wicket.settings.SecuritySettings#getResourceIsolationConfiguration()},
+	 *             which {@link WebApplication} registers it from, or create it with
+	 *             {@link #ResourceIsolationRequestCycleListener(ResourceIsolationConfiguration)}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener(IResourceIsolationPolicy... policies)
 	{
-		this.resourceIsolationPolicies.addAll(asList(policies));
-		if (policies.length == 0)
-		{
-			this.resourceIsolationPolicies.addAll(asList(new FetchMetadataResourceIsolationPolicy(),
-				new OriginResourceIsolationPolicy()));
-		}
+		this(policies.length == 0 ? new ResourceIsolationConfiguration()
+			: new ResourceIsolationConfiguration().setPolicies(policies));
+	}
+
+	/**
+	 * Creates a listener from the given configuration. The configuration is read once, here, so
+	 * changing it afterwards does not change this listener.
+	 *
+	 * @param configuration
+	 *            the configuration
+	 * @since 12.0.0
+	 */
+	public ResourceIsolationRequestCycleListener(ResourceIsolationConfiguration configuration)
+	{
+		Args.notNull(configuration, "configuration");
+		this.resourceIsolationPolicies.addAll(configuration.getPolicies());
+		this.resourceIsolationPolicies.addAll(configuration.getFallbackPolicies());
+		this.unknownOutcomeAction = configuration.getUnknownOutcomeAction();
+		this.disallowedOutcomeAction = configuration.getDisallowedOutcomeAction();
+		this.errorCode = configuration.getErrorCode();
+		this.errorMessage = configuration.getErrorMessage();
+		this.exemptedPaths.addAll(configuration.getExemptedPaths());
 	}
 
 	/**
@@ -211,7 +236,10 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 *            the alternate action
 	 *
 	 * @return this (for chaining)
+	 * @deprecated use
+	 *             {@link ResourceIsolationConfiguration#setUnknownOutcomeAction(CsrfAction)}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener setUnknownOutcomeAction(CsrfAction action)
 	{
 		this.unknownOutcomeAction = action;
@@ -226,7 +254,10 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 *            the alternate action
 	 *
 	 * @return this
+	 * @deprecated use
+	 *             {@link ResourceIsolationConfiguration#setDisallowedOutcomeAction(CsrfAction)}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener setDisallowedOutcomeAction(CsrfAction action)
 	{
 		this.disallowedOutcomeAction = action;
@@ -240,7 +271,9 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 *            the alternate HTTP error code, default {@code 403 FORBIDDEN}
 	 *
 	 * @return this
+	 * @deprecated use {@link ResourceIsolationConfiguration#setErrorCode(int)}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener setErrorCode(int errorCode)
 	{
 		this.errorCode = errorCode;
@@ -254,13 +287,23 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 *            the alternate message
 	 *
 	 * @return this
+	 * @deprecated use {@link ResourceIsolationConfiguration#setErrorMessage(String)}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener setErrorMessage(String errorMessage)
 	{
 		this.errorMessage = errorMessage;
 		return this;
 	}
 
+	/**
+	 * Exempts paths that are intended to be used cross-site from the checks.
+	 *
+	 * @param exemptions
+	 *            the paths, compared with {@link HttpServletRequest#getPathInfo()}
+	 * @deprecated use {@link ResourceIsolationConfiguration#addExemptedPaths(String...)}
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public void addExemptedPaths(String... exemptions)
 	{
 		Arrays.stream(exemptions).filter(e -> !Strings.isEmpty(e)).forEach(exemptedPaths::add);
@@ -269,8 +312,11 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	@Override
 	public void onBeginRequest(RequestCycle cycle)
 	{
-		HttpServletRequest containerRequest = (HttpServletRequest)cycle.getRequest()
-			.getContainerRequest();
+		if (!(cycle.getRequest()
+			.getContainerRequest() instanceof HttpServletRequest containerRequest))
+		{
+			return;
+		}
 
 		log.debug("Processing request to: {}", containerRequest.getPathInfo());
 
@@ -340,7 +386,8 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 
 	/**
 	 * Override to change the request handler types that are checked. Currently only action handlers
-	 * (form submits, link clicks, AJAX events) are checked.
+	 * (form submits, link clicks, AJAX events) are checked, except those that implement
+	 * {@link IResourceIsolationExempt}.
 	 *
 	 * @param handler
 	 *            the handler that is currently processing
@@ -349,7 +396,8 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	protected boolean isChecked(IRequestHandler handler)
 	{
 		return handler instanceof IPageRequestHandler
-			&& !(handler instanceof RenderPageRequestHandler);
+			&& !(handler instanceof RenderPageRequestHandler)
+			&& !(handler instanceof IResourceIsolationExempt);
 	}
 
 	/**
@@ -383,10 +431,15 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 		handler = unwrap(handler);
 		if (isChecked(handler))
 		{
+			if (!(cycle.getRequest()
+				.getContainerRequest() instanceof HttpServletRequest containerRequest))
+			{
+				log.debug("Not a servlet request, so there are no headers to check");
+				return;
+			}
+
 			IPageRequestHandler pageRequestHandler = (IPageRequestHandler)handler;
 			IRequestablePage targetedPage = pageRequestHandler.getPage();
-			HttpServletRequest containerRequest = (HttpServletRequest)cycle.getRequest()
-				.getContainerRequest();
 
 			if (!isChecked(targetedPage))
 			{
@@ -540,12 +593,12 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 		if (cycle.getResponse() instanceof WebResponse)
 		{
 			WebResponse webResponse = (WebResponse)cycle.getResponse();
-			if (webResponse.isHeaderSupported())
+			if (webResponse.isHeaderSupported() &&
+				webResponse.getContainerResponse() instanceof HttpServletResponse containerResponse)
 			{
 				for (IResourceIsolationPolicy resourceIsolationPolicy : resourceIsolationPolicies)
 				{
-					resourceIsolationPolicy
-						.setHeaders((HttpServletResponse)webResponse.getContainerResponse());
+					resourceIsolationPolicy.setHeaders(containerResponse);
 				}
 			}
 		}

@@ -62,9 +62,10 @@ and markup in it must be sanitized, as described above.
 
 === Page-bound calls
 
-A page-bound call is a listener invocation on the page, so the usual protection applies. Where
-the application uses _ResourceIsolationRequestCycleListener_, another site cannot invoke it, and
-the island's visibility, enabled state and authorization are checked as for any Ajax behavior.
+A page-bound call is a listener invocation on the page, so the usual protection applies. Unless
+the application turns off _ResourceIsolationRequestCycleListener_, which _WebApplication_
+registers by default, another site cannot invoke it, and the island's visibility, enabled state
+and authorization are checked as for any Ajax behavior.
 
 The island state carries a fixed set of Ajax attributes rather than the behavior's full ones. Ajax
 call listeners and preconditions that an application adds to every Ajax behavior are rendered as

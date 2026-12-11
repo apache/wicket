@@ -63,7 +63,9 @@ import org.apache.wicket.request.IRequestMapper;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.cycle.RequestCycleListenerCollection;
 import org.apache.wicket.request.handler.render.WebPageRenderer;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
@@ -795,6 +797,39 @@ public abstract class WebApplication extends Application
 			getRequestCycleListeners()
 				.add(new CrossOriginEmbedderPolicyRequestCycleListener(coepConfig));
 		}
+
+		ResourceIsolationConfiguration isolationConfig = getSecuritySettings()
+			.getResourceIsolationConfiguration();
+		if (isolationConfig.isEnabled())
+		{
+			if (containsResourceIsolationListener(getRequestCycleListeners()))
+			{
+				throw new IllegalStateException("The application registered a " +
+					ResourceIsolationRequestCycleListener.class.getSimpleName() +
+					" of its own, next to the one Wicket registers by default. Configure the " +
+					"default one through " +
+					"getSecuritySettings().getResourceIsolationConfiguration() instead, with " +
+					"setListenerFactory() for a subclass, or disable it there with " +
+					"setEnabled(false) to keep registering your own.");
+			}
+			getRequestCycleListeners()
+				.add(isolationConfig.getListenerFactory().apply(isolationConfig));
+		}
+	}
+
+	private static boolean containsResourceIsolationListener(
+		Iterable<IRequestCycleListener> listeners)
+	{
+		for (IRequestCycleListener listener : listeners)
+		{
+			if (listener instanceof ResourceIsolationRequestCycleListener ||
+				listener instanceof RequestCycleListenerCollection collection &&
+					containsResourceIsolationListener(collection))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

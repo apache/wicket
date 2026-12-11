@@ -25,6 +25,7 @@ import java.util.concurrent.Future;
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.ws.api.message.TextMessage;
 import org.apache.wicket.request.Url;
@@ -122,6 +123,8 @@ class WebSocketBaseUrlAuthorityTest
 		upgrade.setScheme("http");
 		upgrade.setServerName("localhost");
 		upgrade.setServerPort(80);
+		upgrade.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
+			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
 		upgrade.setParameter("pageId", page.getId());
 		upgrade.setParameter(WebRequest.PARAM_AJAX_BASE_URL, baseUrl);
 

@@ -32,14 +32,17 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.OriginResourceIsolationPolicy;
+import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.ws.WebSocketAwareResourceIsolationRequestCycleListener;
+import org.apache.wicket.protocol.ws.WebSocketHandshakePolicy;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
 import org.apache.wicket.protocol.ws.api.WebSocketBehavior;
@@ -68,6 +71,7 @@ import org.junit.jupiter.api.Test;
  * {@link WebSocketBehavior} of the page. The listener is therefore asked about the handshake when
  * the connection is opened, and a connection it refuses never reaches the page.
  */
+@SuppressWarnings("removal")
 class WebSocketResourceIsolationTest
 {
 	private static final String SEC_FETCH_SITE = FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER;
@@ -87,7 +91,15 @@ class WebSocketResourceIsolationTest
 		TestWebSocketResource.resetCallbacks();
 		pushed = new CopyOnWriteArrayList<>();
 
-		tester = new WicketTester();
+		tester = new WicketTester(new MockApplication()
+		{
+			@Override
+			protected void init()
+			{
+				super.init();
+				getSecuritySettings().getResourceIsolationConfiguration().setEnabled(false);
+			}
+		});
 		tester.getSession().bind();
 
 		WebApplication application = tester.getApplication();
@@ -192,13 +204,13 @@ class WebSocketResourceIsolationTest
 	}
 
 	/**
-	 * A browser that sends no fetch metadata always sends Origin on a WebSocket handshake, and the
-	 * fallback policy refuses one that does not match.
+	 * A browser that sends no fetch metadata with a handshake, such as Chromium, always sends
+	 * Origin, and the handshake fallback refuses one that does not match.
 	 */
 	@Test
 	void aForeignOriginIsRefusedWithoutFetchMetadata()
 	{
-		register(new ResourceIsolationRequestCycleListener());
+		register(withHandshakeFallback());
 		RecordingPage page = startPage();
 
 		TestWebSocketProcessor processor = connect(page.getPageId(), WebRequest.HEADER_ORIGIN,
@@ -215,7 +227,7 @@ class WebSocketResourceIsolationTest
 	@Test
 	void aMatchingOriginIsAcceptedWithoutFetchMetadata()
 	{
-		register(new ResourceIsolationRequestCycleListener());
+		register(withHandshakeFallback());
 		RecordingPage page = startPage();
 
 		TestWebSocketProcessor processor = connect(page.getPageId(), WebRequest.HEADER_ORIGIN,
@@ -223,6 +235,39 @@ class WebSocketResourceIsolationTest
 		processor.onMessage(MESSAGE);
 
 		assertAccepted(processor);
+	}
+
+	/**
+	 * Fetch Metadata comes first: the Origin is only consulted when it cannot decide.
+	 */
+	@Test
+	void fetchMetadataDecidesBeforeTheOrigin()
+	{
+		register(withHandshakeFallback());
+		RecordingPage page = startPage();
+
+		TestWebSocketProcessor processor = connect(page.getPageId(), SEC_FETCH_SITE, "cross-site",
+			WebRequest.HEADER_ORIGIN, "http://localhost");
+		processor.onMessage(MESSAGE);
+
+		assertRefused(processor);
+	}
+
+	/**
+	 * A listener without the handshake fallback leaves a handshake without fetch metadata unknown,
+	 * whatever its Origin.
+	 */
+	@Test
+	void withoutTheFallbackAMatchingOriginIsNotEnough()
+	{
+		register(new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()));
+		RecordingPage page = startPage();
+
+		TestWebSocketProcessor processor = connect(page.getPageId(), WebRequest.HEADER_ORIGIN,
+			"http://localhost");
+		processor.onMessage(MESSAGE);
+
+		assertRefused(processor);
 	}
 
 	/**
@@ -560,6 +605,13 @@ class WebSocketResourceIsolationTest
 		assertTrue(connections().isEmpty());
 	}
 
+	private static ResourceIsolationRequestCycleListener withHandshakeFallback()
+	{
+		return new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().addFallbackPolicies(
+				new WebSocketHandshakePolicy(new OriginResourceIsolationPolicy())));
+	}
+
 	private void register(ResourceIsolationRequestCycleListener listener)
 	{
 		tester.getApplication().getRequestCycleListeners().add(listener);
@@ -590,6 +642,10 @@ class WebSocketResourceIsolationTest
 		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
 			tester.getHttpSession(), null);
 		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
+		request.setMethod("GET");
+		request.setHeader("Upgrade", "websocket");
+		request.setHeader("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
+		request.setHeader("Sec-WebSocket-Version", "13");
 		for (int i = 0; i < headers.length; i += 2)
 		{
 			request.setHeader(headers[i], headers[i + 1]);
