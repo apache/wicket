@@ -57,6 +57,14 @@ project:
     lifecycle_page: https://wicket.apache.org/versions/
     mailing_lists: https://wicket.apache.org/community/#lists
     security_contact: security@apache.org
+    threat_model_link: https://github.com/apache/wicket/blob/master/SECURITY.md#security-model
+    threat_model_src_link: https://raw.githubusercontent.com/apache/wicket/master/SECURITY.md
+    standards:
+      - https://jakarta.ee/specifications/servlet/
+      - https://jakarta.ee/specifications/websocket/
+      - https://html.spec.whatwg.org/multipage/
+      - https://www.w3.org/TR/CSP3/
+    branch_template: "wicket-{cycle}.x"
   policy:
     source_artifact_paths:
       - /apache-wicket-*.zip
