@@ -88,7 +88,7 @@ public class PageIdPolicyTest
 	void setUp() throws Exception
 	{
 		application = new MockApplication();
-		pageStore = new InMemoryPageStore("test", Integer.MAX_VALUE)
+		pageStore = new InMemoryPageStore("PageIdPolicyTest", Integer.MAX_VALUE)
 		{
 			@Override
 			public void addPage(IPageContext context, IManageablePage page)

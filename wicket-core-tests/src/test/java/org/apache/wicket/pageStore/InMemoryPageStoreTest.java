@@ -24,6 +24,6 @@ public class InMemoryPageStoreTest extends AbstractPageStoreTest
 	@Override
 	protected IPageStore createPageStore(int maxEntries)
 	{
-		return new InMemoryPageStore("test", maxEntries);
+		return new InMemoryPageStore("InMemoryPageStoreTest", maxEntries);
 	}
 }

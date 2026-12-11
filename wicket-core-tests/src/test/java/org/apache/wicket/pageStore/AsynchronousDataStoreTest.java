@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
  */
 public class AsynchronousDataStoreTest
 {
-	private static final IPageStore WRAPPED_PAGE_STORE = new InMemoryPageStore("test", Integer.MAX_VALUE);
+	private static final IPageStore WRAPPED_PAGE_STORE = new InMemoryPageStore("AsynchronousDataStoreTest", Integer.MAX_VALUE);
 
 	/** the data store under test */
 	private static final IPageStore ASYNC_PAGE_STORE = new AsynchronousPageStore(WRAPPED_PAGE_STORE, 100);

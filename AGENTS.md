@@ -56,6 +56,7 @@ header — copy it when you add one.
   JavaScript tests; that combination is what CI runs.
 - Getting there is not how to work there. While iterating, build the least that answers the
   question: `-DskipTests`, `-Pfast` (drops the `SLOW`-tagged tests, javadoc and sources),
+  `-Psmoke` (most of the tests in a single JVM, to check a change across the modules),
   `-pl <module> -am`, `-o`. Pick whatever is quickest for the task and save the full build for
   the end.
 - Most tests are not in the module they exercise, so a targeted run resolves the module you

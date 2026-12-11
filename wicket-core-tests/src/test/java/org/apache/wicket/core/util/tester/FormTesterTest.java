@@ -143,7 +143,7 @@ class FormTesterTest extends WicketTestCase
 	 * upload to a FileUploadField works.
 	 */
 	@Test
-	void addBinaryFile()
+	void addBinaryFile() throws Exception
 	{
 		tester.startPage(MockFormFileUploadPage.class);
 		MockFormFileUploadPage page = (MockFormFileUploadPage)tester.getLastRenderedPage();
@@ -155,8 +155,7 @@ class FormTesterTest extends WicketTestCase
 
 
 		FormTester formTester = tester.newFormTester("form");
-		formTester.setFile("file",
-			new File(getBasedir() + "src/test/java/org/apache/wicket/core/util/tester/bg.jpg"),
+		formTester.setFile("file", new File(FormTesterTest.class.getResource("bg.jpg").toURI()),
 			"image/jpeg");
 		formTester.setValue("text", "Mock value");
 		formTester.submit();
