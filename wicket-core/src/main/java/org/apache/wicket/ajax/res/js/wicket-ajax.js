@@ -145,6 +145,34 @@
 		}
 	};
 
+	const isForeignElement = function (node) {
+		return !!node && node.nodeType === 1 && node.namespaceURI !== 'http://www.w3.org/1999/xhtml';
+	};
+
+	/**
+	 * Parses markup that is to become content of the given element. Markup for an element that
+	 * is not HTML, such as SVG or MathML, is parsed in that element's context, so that it is
+	 * created in the same namespace.
+	 *
+	 * @param text {String} - the markup
+	 * @param context {Node} - the node the parsed markup will be inserted into
+	 * @return {DocumentFragment} the nodes to insert with the DOM API
+	 */
+	const parseMarkup = function (text, context) {
+		let fragment;
+		if (isForeignElement(context)) {
+			const range = document.createRange();
+			range.selectNodeContents(context);
+			fragment = range.createContextualFragment(Wicket.TrustedTypes.html(text));
+		} else {
+			const template = document.createElement('template');
+			template.innerHTML = Wicket.TrustedTypes.html(text);
+			fragment = template.content;
+		}
+		reviveScripts(fragment);
+		return fragment;
+	};
+
 	/**
 	 * Functions executer takes array of functions and executes them.
 	 * The functions are executed one by one as far as the return value is FunctionsExecuter.DONE.
@@ -1185,6 +1213,7 @@
 				// ... then add components, process remaining evaluations and a
 				// possible redirect
 				let stepIndexOfLastReplacedComponent = -1;
+				const dataNodes = [];
 				for (let c = 0; c < root.childNodes.length; ++c) {
 					const node = root.childNodes[c];
 
@@ -1198,10 +1227,16 @@
 						this.processHeaderContribution(context, node);
 					} else if (node.tagName === "redirect") {
 						this.processRedirect(context, node);
+					} else if (node.tagName === "data") {
+						dataNodes.push(node);
 					}
 				}
 				if (stepIndexOfLastReplacedComponent !== -1) {
 					this.processFocusedComponentReplaceCheck(steps, stepIndexOfLastReplacedComponent);
+				}
+
+				for (let d = 0; d < dataNodes.length; ++d) {
+					this.processData(context, dataNodes[d]);
 				}
 
 				// add the last step, which should trigger the success call the done method on request
@@ -1296,6 +1331,17 @@
 			Wicket.Log.info("Redirecting to: %s", text);
 			context.isRedirecting = true;
 			Wicket.Ajax.redirect(text);
+		},
+
+		// Adds a closure that publishes a data entry to its subscribers
+		processData: function (context, node) {
+			context.steps.push(function (notify) {
+				const name = node.getAttribute("name");
+				const value = Wicket.DOM.text(node);
+				Wicket.Event.publish(Wicket.Event.Topic.AJAX_CALL_DATA, context.attrs, name, value);
+
+				return FunctionsExecuter.DONE;
+			});
 		},
 
 		// mark the focused component so that we know if it has been replaced by response
@@ -1796,7 +1842,8 @@
 		 * Also this method takes care of replacing table elements (tbody, tr, td, thead)
 		 * by parsing the markup with a &lt;template&gt; element, which (unlike setting
 		 * innerHTML on a plain container) correctly parses such elements without needing
-		 * them to be wrapped in a &lt;table&gt;.
+		 * them to be wrapped in a &lt;table&gt;. The markup of an element inside SVG or MathML is
+		 * parsed in the context of the element's parent, so it becomes SVG or MathML as well.
 		 *
 		 * This method sends notifications to all subscribers for channels with names
 		 * '/dom/node/removing' with the element that is going to be replaced and
@@ -1811,7 +1858,7 @@
 
 			we.publish(topic.DOM_NODE_REMOVING, element);
 
-			if (element.tagName.toLowerCase() === "title") {
+			if (element.tagName.toLowerCase() === "title" && !isForeignElement(element)) {
 				// match the text between the tags
 				const titleText = />(.*?)</.exec(text)[1];
 				document.title = titleText;
@@ -1819,11 +1866,7 @@
 			} else {
 				const cleanedText = text.trim();
 
-				const template = document.createElement('template');
-				template.innerHTML = Wicket.TrustedTypes.html(cleanedText);
-				reviveScripts(template.content);
-
-				element.replaceWith(template.content);
+				element.replaceWith(parseMarkup(cleanedText, element.parentNode));
 			}
 
 			const newElement = Wicket.$(element.id);
@@ -1838,11 +1881,7 @@
 
 			const cleanedText = text.trim();
 
-			const template = document.createElement('template');
-			template.innerHTML = Wicket.TrustedTypes.html(cleanedText);
-			reviveScripts(template.content);
-
-			element.append(template.content);
+			element.append(parseMarkup(cleanedText, element));
 
 			const newElement = Wicket.$(element.id);
 			if (newElement) {
@@ -2985,6 +3024,7 @@
 			AJAX_CALL_DONE         : '/ajax/call/done',
 			AJAX_CALL_QUEUED       : '/ajax/call/queued',
 			AJAX_CALL_DROPPED      : '/ajax/call/dropped',
+			AJAX_CALL_DATA         : '/ajax/call/data',
 			AJAX_HANDLERS_BOUND    : '/ajax/handlers/bound'
 		}
 	};

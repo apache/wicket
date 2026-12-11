@@ -184,4 +184,29 @@ public class SimpleWebSocketConnectionRegistry implements IWebSocketConnectionRe
 	{
 		setConnection(application, sessionId, key, null);
 	}
+
+	@Override
+	public void removeConnection(Application application, String sessionId, IKey key, IWebSocketConnection connection)
+	{
+		Args.notNull(application, "application");
+		Args.notNull(sessionId, "sessionId");
+		Args.notNull(key, "key");
+
+		if (connection == null)
+		{
+			return;
+		}
+
+		ConcurrentMap<String, ConcurrentMap<IKey, IWebSocketConnection>> connectionsBySession = application.getMetaData(KEY);
+		if (connectionsBySession == null)
+		{
+			return;
+		}
+
+		ConcurrentMap<IKey, IWebSocketConnection> connectionsByPage = connectionsBySession.get(sessionId);
+		if (connectionsByPage != null && connectionsByPage.remove(key, connection) && connectionsByPage.isEmpty())
+		{
+			connectionsBySession.remove(sessionId);
+		}
+	}
 }

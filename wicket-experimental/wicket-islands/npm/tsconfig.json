@@ -1,0 +1,52 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "types": [
+      "node"
+    ],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true,
+    "paths": {
+      "@apache-wicket/islands": [
+        "./packages/runtime/src/index.ts"
+      ],
+      "@apache-wicket/islands-react": [
+        "./packages/react/src/index.tsx"
+      ],
+      "@apache-wicket/islands-react/vite": [
+        "./packages/react/src/vite.js"
+      ],
+      "@apache-wicket/islands-svelte": [
+        "./packages/svelte/src/index.svelte.ts"
+      ],
+      "@apache-wicket/islands-svelte/vite": [
+        "./packages/svelte/src/vite.js"
+      ],
+      "@apache-wicket/vite-plugin-islands": [
+        "./packages/vite-plugin/src/index.js"
+      ]
+    }
+  },
+  "include": [
+    "packages/*/src",
+    "packages/*/test",
+    "vitest.config.ts"
+  ],
+  "exclude": [
+    "packages/*/test/fixture"
+  ]
+}

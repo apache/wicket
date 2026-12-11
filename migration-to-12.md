@@ -75,12 +75,8 @@ Whitespace inside quotes is now part of an attribute value, including Wicket's o
 
 The other changes:
 
-- An unquoted value runs up to the next whitespace. `<a href=foo/bar.html>` used to give `href="foo"` and a stray attribute `bar.html`; it now gives `href="foo/bar.html"`.
-- An attribute name keeps every character HTML allows, so `(click)`, `[value]`, `#ref`, `*ngIf` and `on:click|once` are rendered as written instead of stripped or split.
-- Text in a tag that is not an attribute is kept the way HTML recovers it: `<tag a="1" "junk">` gets an attribute named `"junk"`. A duplicate attribute is still an error.
 - A backslash no longer escapes a quote. `title="C:\dir\"` is the value `C:\dir\`; markup that used `\"` inside a quoted value now has the value end at that quote.
 - The body of a `<script>` with an empty type, a JavaScript MIME type such as `application/javascript`, or a JSON type such as `application/ld+json` is raw text and passed through untouched. Before, such a script was parsed as a template, so a Wicket component inside one is no longer found. Scripts of other types, such as `text/x-handlebars-template`, are still templates.
-- A custom element whose name only starts with `script` or `style`, such as `<script-loader>`, is parsed as markup. Before, its content was skipped up to the next `</script>` or `</style>`, Wicket components included.
 
 ## `ModalDialog` is accessible by default
 
@@ -90,7 +86,6 @@ These changes need nothing from you:
 
 - The dialog element, the one with the class `modal-dialog`, renders `role="dialog"`, `aria-modal="true"` and a markup id. A `role` or `aria-modal` that your markup sets, or an `AttributeModifier` that you add in `newDialog`, is kept, so the workaround of setting them yourself keeps working and can go. If your tests compare rendered pages with expected files, the dialog `<div>` of an open dialog has these attributes now.
 - When the dialog opens, the focus moves into it: to an element with `autofocus`, else to its first element that can be focused, else to the dialog itself. When it closes, the focus goes back to the element that had it before. A dialog's content that moves the focus itself, or a `focusComponent` on the `AjaxRequestTarget`, still decides where it goes.
-- `labelledBy(Component)` names the dialog after a component in it, such as the heading of its content, and `label(IModel<String>)` names a dialog without a visible title. Without either, the dialog has no accessible name, as before.
 
 These change what users see, and can be switched off:
 
@@ -115,3 +110,41 @@ Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:
 `IPageAndComponentProvider` has a new method without a default implementation, `hasComponent()` ([#1653](https://github.com/apache/wicket/issues/1653)). Wicket's `PageAndComponentProvider` implements it, so a provider that extends that class needs no change. A class of your own that implements the interface directly no longer compiles until it implements the method.
 
 Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.
+
+## New abstract methods for the data part of an Ajax response
+
+An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
+
+An application that uses `AjaxRequestTarget`, the web socket request handler or `XmlPartialPageUpdate` sees no change. A class that implements `IPartialPageRequestHandler` without extending `AbstractPartialPageRequestHandler`, or that extends `PartialPageUpdate` without extending `XmlPartialPageUpdate`, no longer compiles until it implements the new method.
+
+## The CDI `BeanManager` is passed to the `CdiConfiguration` constructor
+
+`CdiConfiguration` no longer has `setBeanManager`, `setFallbackBeanManager` and `getFallbackBeanManager` (WICKET-7126). Pass the `BeanManager` to the new constructor instead: `new CdiConfiguration(beanManager).configure(this)`. Without one, `configure(Application)` looks the `BeanManager` up once, through JNDI or `CDI.current()`, and the application keeps using it. When the lookup finds none, `configure` throws an `IllegalStateException`. To keep a fallback, look the `BeanManager` up yourself:
+
+```java
+BeanManager beanManager = BeanManagerLookup.lookup();
+new CdiConfiguration(beanManager != null ? beanManager : fallbackBeanManager).configure(this);
+```
+
+The `BeanManager` is no longer looked up again for every injection. Code that set the private field `BeanManagerLookup.lastSuccessful` by reflection to avoid those lookups must be removed: the field no longer exists.
+
+The methods that remain changed as well:
+
+- `CdiConfiguration.get(Application)` throws an `IllegalStateException` for an application that is not configured for CDI, where it returned `null`.
+- `CdiConfiguration#getBeanManager()` throws an `IllegalStateException` when no `BeanManager` was passed to the constructor and `configure` has not run yet, where it returned `null`.
+- `BeanManagerLookup.lookup()` returns `null` when none of its strategies finds a `BeanManager`, where it threw an `IllegalStateException`. It no longer remembers the strategy that succeeded, so every call does the lookups again.
+- `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Outside a request, bind the application with `ThreadContext.setApplication` first.
+
+## `PackageMapper` no longer serves subpackages by default
+
+A package mount now serves only the pages directly in the mounted package ([#2089](https://github.com/apache/wicket/pull/2089)). Before, it also served the pages in its subpackages: after `mountPackage("/app", HomePage.class)` with `HomePage` in `com.example`, the URL `/app/admin.UsersPage` rendered `com.example.admin.UsersPage`, although the mapper never generated that URL itself. Such a URL now gets a 404, whether it is bookmarkable, carries a page instance (`?15`) or is a listener URL.
+
+This affects:
+
+- links or bookmarks pointing into a subpackage of a mounted package;
+- subclasses of `PackageMapper` whose `transformFromUrl()` maps a name into a subpackage;
+- subclasses of `PackageMapper` overriding `checkPageClass()`, which now also decides which URLs the mapper accepts, not only which ones it generates.
+
+To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.
+
+Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.

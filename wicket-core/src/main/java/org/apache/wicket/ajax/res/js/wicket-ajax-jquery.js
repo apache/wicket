@@ -344,18 +344,33 @@
 		}
 	};
 
+	const isForeignElement = function (node) {
+		return !!node && node.nodeType === 1 && node.namespaceURI !== 'http://www.w3.org/1999/xhtml';
+	};
+
 	/**
 	 * Parses markup as wicket-ajax.js does. jQuery would evaluate the scripts of the markup from
-	 * strings, which a page that requires Trusted Types rejects.
+	 * strings, which a page that requires Trusted Types rejects, and it parses all markup as HTML.
+	 * Markup for an element that is not HTML, such as SVG or MathML, is parsed in that element's
+	 * context, so that it is created in the same namespace.
 	 *
 	 * @param text {String} - the markup
+	 * @param context {Node} - the node the parsed markup will be inserted into
 	 * @return {DocumentFragment} the nodes to insert with the DOM API
 	 */
-	const parseMarkup = function (text) {
-		const template = document.createElement('template');
-		template.innerHTML = Wicket.TrustedTypes.html(text);
-		reviveScripts(template.content);
-		return template.content;
+	const parseMarkup = function (text, context) {
+		let fragment;
+		if (isForeignElement(context)) {
+			const range = document.createRange();
+			range.selectNodeContents(context);
+			fragment = range.createContextualFragment(Wicket.TrustedTypes.html(text));
+		} else {
+			const template = document.createElement('template');
+			template.innerHTML = Wicket.TrustedTypes.html(text);
+			fragment = template.content;
+		}
+		reviveScripts(fragment);
+		return fragment;
 	};
 
 	/**
@@ -1023,6 +1038,7 @@
 				// ... then add components, process remaining evaluations and a
 				// possible redirect
 				let stepIndexOfLastReplacedComponent = -1;
+				const dataNodes = [];
 				for (let c = 0; c < root.childNodes.length; ++c) {
 					const node = root.childNodes[c];
 
@@ -1036,10 +1052,16 @@
 						this.processHeaderContribution(context, node);
 					} else if (node.tagName === "redirect") {
 						this.processRedirect(context, node);
+					} else if (node.tagName === "data") {
+						dataNodes.push(node);
 					}
 				}
 				if (stepIndexOfLastReplacedComponent !== -1) {
 					this.processFocusedComponentReplaceCheck(steps, stepIndexOfLastReplacedComponent);
+				}
+
+				for (let d = 0; d < dataNodes.length; ++d) {
+					this.processData(context, dataNodes[d]);
 				}
 
 				// add the last step, which should trigger the success call the done method on request
@@ -1134,6 +1156,17 @@
 			Wicket.Log.info("Redirecting to: %s", text);
 			context.isRedirecting = true;
 			Wicket.Ajax.redirect(text);
+		},
+
+		// Adds a closure that publishes a data entry to its subscribers
+		processData: function (context, node) {
+			context.steps.push(function (notify) {
+				const name = node.getAttribute("name");
+				const value = Wicket.DOM.text(node);
+				Wicket.Event.publish(Wicket.Event.Topic.AJAX_CALL_DATA, context.attrs, name, value);
+
+				return FunctionsExecuter.DONE;
+			});
 		},
 
 		// mark the focused component so that we know if it has been replaced by response
@@ -1623,7 +1656,9 @@
 			 * this method also takes care of executing javascripts within the markup on
 			 * browsers that don't do that automatically.
 			 * Also this method takes care of replacing table elements (tbody, tr, td, thead)
-			 * on browser where it's not supported when using outerHTML (IE).
+			 * on browser where it's not supported when using outerHTML (IE). The markup of an
+			 * element inside SVG or MathML is parsed in the context of the element's parent, so it
+			 * becomes SVG or MathML as well.
 			 *
 			 * This method sends notifications to all subscribers for channels with names
 			 * '/dom/node/removing' with the element that is going to be replaced and
@@ -1638,7 +1673,7 @@
 
 				we.publish(topic.DOM_NODE_REMOVING, element);
 
-				if (element.tagName.toLowerCase() === "title") {
+				if (element.tagName.toLowerCase() === "title" && !isForeignElement(element)) {
 					// match the text between the tags
 					const titleText = />(.*?)</.exec(text)[1];
 					document.title = titleText;
@@ -1647,8 +1682,8 @@
 					// jQuery 1.9+ expects '<' as the very first character in text
 					const cleanedText = text.trim();
 
-					if (isTrustedTypesEnabled()) {
-						element.replaceWith(parseMarkup(cleanedText));
+					if (isTrustedTypesEnabled() || isForeignElement(element.parentNode)) {
+						element.replaceWith(parseMarkup(cleanedText, element.parentNode));
 						// cleans up the data and the event handlers jQuery keeps for the old nodes
 						jQuery(element).remove();
 					} else {
@@ -1670,8 +1705,8 @@
 				// jQuery 1.9+ expects '<' as the very first character in text
 				const cleanedText = text.trim();
 
-				if (isTrustedTypesEnabled()) {
-					element.append(parseMarkup(cleanedText));
+				if (isTrustedTypesEnabled() || isForeignElement(element)) {
+					element.append(parseMarkup(cleanedText, element));
 				} else {
 					const $newElement = jQuery(cleanedText);
 					jQuery(element).append($newElement);
@@ -2771,6 +2806,7 @@
 				AJAX_CALL_DONE         : '/ajax/call/done',
 				AJAX_CALL_QUEUED       : '/ajax/call/queued',
 				AJAX_CALL_DROPPED      : '/ajax/call/dropped',
+				AJAX_CALL_DATA         : '/ajax/call/data',
 				AJAX_HANDLERS_BOUND    : '/ajax/handlers/bound'
 			}
 		}
