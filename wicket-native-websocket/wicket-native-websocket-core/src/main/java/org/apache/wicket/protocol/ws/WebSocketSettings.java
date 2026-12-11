@@ -278,7 +278,10 @@ public class WebSocketSettings
 	 * It is additional to the authorization of a shared
 	 * {@link org.apache.wicket.protocol.ws.api.WebSocketResource}, which the
 	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} decides and which installing a
-	 * filter here neither replaces nor switches off.
+	 * filter here neither replaces nor switches off. Likewise, a
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener} registered with
+	 * the application is asked about every connection to a page, whether a filter is installed
+	 * here or not.
 	 *
 	 * @param connectionFilter
 	 *              the filter for checking the incoming connections

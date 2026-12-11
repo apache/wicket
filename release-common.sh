@@ -163,6 +163,11 @@ git add wicket-$version-released.md
 # always current development version)
 GIT_BRANCH=master
 
+# the npm packages of Wicket Islands have the version of Wicket, as has the lock file of the
+# examples, which link them
+npm_workspace=wicket-experimental/wicket-islands/npm
+npm_linking_lock=wicket-examples/src/main/frontend/package-lock.json
+
 # Asks for the version to release and determines the version, branch and tag names.
 function configure_release {
 JAVA_VERSION=$(getJavaVersionFromPom)
@@ -180,6 +185,8 @@ REQUIREMENTS:
  - A Java version $JAVA_VERSION configured through the Maven toolchain
  - Maven 3.3.0 (older releases are b0rked, just don't bother)
  - gpg, gpg-agent and pinentry for signing
+ - Node.js and npm for the packages of Wicket Islands, and for promoting the
+   release an npm account that can publish to @apache-wicket
 "
 
 if [ ! -f ~/.m2/toolchains.xml ] ; then
@@ -205,6 +212,8 @@ Java used to compile (from toolchain) is: $(getJdkToolchain)
 "
 
 agentcount=`ps aux|grep gpg-agent|wc -l`
+
+command -v npm > /dev/null || fail "npm is not installed, the packages of Wicket Islands need Node.js and npm"
 
 echo "Checking that gpg can sign"
 echo "test" | gpg --clearsign > /dev/null || fail "gpg is unable to sign, check gpg-agent and pinentry"
@@ -246,6 +255,7 @@ bugfix_version=$(expr $version : '.*\..*\.\(.*\)')
 if [[ $version =~ .+-M[0-9]+ ]]
 then
     milestone_version=$(expr $version : '.*\..*-M\(.*\)')
+    npm_tag="--tag next"
 fi
 
 if [ ! -z "$milestone_version" ] ; then
@@ -364,6 +374,12 @@ if ! git diff --quiet NOTICE ; then
     git commit -am "Update the copyright year in NOTICE"
 fi
 
+echo "Setting the version of the npm packages to $version"
+node $npm_workspace/scripts/set-version.mjs $version $npm_linking_lock \
+    || fail "Unable to set the version of the npm packages"
+git commit -m "Set the version of the npm packages to $version" -- $npm_workspace $npm_linking_lock \
+    || fail "Unable to commit the version of the npm packages"
+
 # clean all projects
 echo "Clean all projects"
 mvn -q clean -Pall
@@ -468,10 +484,63 @@ popd
 popd
 }
 
+function create_npm_packages {
+echo "Create and sign the npm packages"
+mkdir -p target/dist/npm
+local npm_dist
+npm_dist=$(pwd)/target/dist/npm
+pushd target/checkout/$npm_workspace
+npm ci --ignore-scripts || fail "Unable to install the dependencies of the npm packages"
+npm run build || fail "Unable to build the npm packages"
+npm test || fail "The tests of the npm packages failed"
+npm pack --workspaces --pack-destination "$npm_dist" || fail "Unable to pack the npm packages"
+popd
+
+pushd target/dist/npm
+sign_archives *.tgz
+write_sha512 *.tgz
+popd
+}
+
+# Writes publish-npm-$version.sh, which publishes the npm packages of Wicket Islands from the
+# released tarballs. The commands given put those tarballs in the current directory.
+function generate_npm_publish_script {
+    echo "Generating npm publish script 'publish-npm-$version.sh'"
+read -r -d '' script <<- EOF
+#!/bin/bash
+set -e
+
+# Publishes the npm packages of Wicket Islands $version from the release area. A version on npm
+# can never be replaced, so this skips the packages that have it already, and can be run again.
+
+npm whoami > /dev/null || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npmdir=\$(mktemp -d)
+trap 'rm -rf "\$npmdir"' EXIT
+cd "\$npmdir"
+$1
+sha512sum --check *.sha512
+for tarball in *.tgz ; do
+    gpg --verify "\$tarball.asc" "\$tarball"
+done
+for tarball in *.tgz ; do
+    name=\$(tar -xzOf "\$tarball" package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).name")
+    if [ -n "\$(npm view "\$name@$version" version 2> /dev/null)" ] ; then
+        echo "\$name@$version is published already"
+    else
+        npm publish "\$tarball" --access public $npm_tag
+    fi
+done
+EOF
+
+echo "$script" > publish-npm-$version.sh
+    chmod +x publish-npm-$version.sh
+    git add publish-npm-$version.sh
+}
+
 # Verifies that every archive in target/dist has a valid signature and checksum.
 function verify_signatures {
 local archive archives=0
-for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz") ; do
+for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz" -o -name "*.tgz") ; do
     gpg --verify "$archive.asc" "$archive" || fail "The signature of $archive does not verify"
     (
         cd "$(dirname "$archive")" || exit 1

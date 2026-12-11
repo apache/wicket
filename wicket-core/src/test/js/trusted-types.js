@@ -119,6 +119,19 @@ Wicket.Event.add(window, 'domready', function() {
 		assert.equal(Wicket.$('rowToReplace').cells[0].textContent, 'new cell');
 	});
 
+	test('Wicket.DOM.replace - an element inside SVG', assert => {
+		Wicket.DOM.replace(Wicket.$('svgCircleToReplace'), '<circle id="svgCircleToReplace" r="5"/>');
+
+		assert.equal(Wicket.$('svgCircleToReplace').namespaceURI, 'http://www.w3.org/2000/svg');
+		assert.equal(Wicket.$('svgCircleToReplace').getAttribute('r'), '5');
+	});
+
+	test('Wicket.DOM.add - to an element inside SVG', assert => {
+		Wicket.DOM.add(Wicket.$('svgGroupToAddTo'), '<rect id="svgAddedRect" width="1" height="1"/>');
+
+		assert.equal(Wicket.$('svgAddedRect').namespaceURI, 'http://www.w3.org/2000/svg');
+	});
+
 	test('Wicket.DOM.replace - markup followed by text', assert => {
 		Wicket.DOM.replace(Wicket.$('withTextAfter'), '<span id="withTextAfter">new body</span> text');
 

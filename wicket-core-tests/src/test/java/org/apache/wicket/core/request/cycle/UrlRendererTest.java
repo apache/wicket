@@ -655,6 +655,16 @@ class UrlRendererTest
 		assertEquals("http://localhost:8080/redirect#access_token=123456", renderedUrl);
 	}
 
+	@Test
+	void renderFullUrlWithUserInfo()
+	{
+		UrlRenderer renderer = new UrlRenderer(new MockWebRequest(Url.parse("http://localhost/a/b")));
+
+		Url url = Url.parse("http://user:pass@example.com:8080/c");
+		assertEquals("http://user:pass@example.com:8080/c", renderer.renderFullUrl(url));
+		assertEquals("http://localhost/a", renderer.renderFullUrl(Url.parse("http://user@/a")));
+	}
+
 	/**
 	 * https://issues.apache.org/jira/browse/WICKET-5970
 	 */

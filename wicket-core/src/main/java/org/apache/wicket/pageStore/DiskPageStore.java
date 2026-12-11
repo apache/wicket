@@ -16,22 +16,24 @@
  */
 package org.apache.wicket.pageStore;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
-import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.io.Serializable;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -70,6 +72,16 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 	 * Name of the file where the page index is stored.
 	 */
 	private static final String INDEX_FILE_NAME = "DiskPageStoreIndex";
+
+	/**
+	 * Marker at the start of the index file.
+	 */
+	private static final int INDEX_MAGIC = 0x57445053;
+
+	/**
+	 * Version of the index file format.
+	 */
+	private static final int INDEX_VERSION = 1;
 
 	private final Bytes maxSizePerSession;
 
@@ -227,32 +239,101 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 	/**
 	 * Load the index
 	 */
-	@SuppressWarnings("unchecked")
 	private void loadIndex()
 	{
 		File storeFolder = folders.getBase();
 
 		File index = new File(storeFolder, INDEX_FILE_NAME);
-		if (index.exists() && index.length() > 0)
+		try
 		{
-			try (InputStream stream = new FileInputStream(index))
+			if (index.exists() && index.length() > 0)
 			{
-				ObjectInputStream ois = new ObjectInputStream(stream);
-
-				diskDatas.clear();
-
-				for (DiskData diskData : (List<DiskData>)ois.readObject())
+				Map<String, DiskData> loaded = readIndex(index);
+				if (loaded != null)
 				{
-					diskData.pageStore = this;
-					diskDatas.put(diskData.sessionIdentifier, diskData);
+					diskDatas.clear();
+					diskDatas.putAll(loaded);
 				}
 			}
-			catch (Exception e)
+		}
+		catch (Exception e)
+		{
+			log.error("Couldn't load DiskPageStore index from file " + index + ".", e);
+		}
+		finally
+		{
+			Files.remove(index);
+		}
+	}
+
+	/**
+	 * Read the index file.
+	 * 
+	 * @param index
+	 *            the index file
+	 * @return the data of all valid sessions, or <code>null</code> if the file is not a
+	 *         recognized index
+	 */
+	private Map<String, DiskData> readIndex(File index) throws IOException
+	{
+		try (DataInputStream in = new DataInputStream(
+			new BufferedInputStream(new FileInputStream(index))))
+		{
+			if (in.readInt() != INDEX_MAGIC || in.readInt() != INDEX_VERSION)
 			{
-				log.error("Couldn't load DiskPageStore index from file " + index + ".", e);
+				log.warn("Ignoring DiskPageStore index {} with unrecognized index format.", index);
+				return null;
+			}
+
+			Map<String, DiskData> loaded = new HashMap<>();
+			while (in.readBoolean())
+			{
+				String sessionIdentifier = in.readUTF();
+				PageWindowManager manager = PageWindowManager.read(in,
+					maxSizePerSession.bytes());
+
+				if (isValidIndexEntry(sessionIdentifier, manager))
+				{
+					DiskData diskData = new DiskData(this, sessionIdentifier);
+					diskData.manager = manager;
+					loaded.put(sessionIdentifier, diskData);
+				}
+				else
+				{
+					log.warn("Ignoring an invalid session entry in DiskPageStore index {}.",
+						index);
+				}
+			}
+			return loaded;
+		}
+	}
+
+	/**
+	 * Check that an entry read from the index matches a session folder and its data file.
+	 * 
+	 * @param sessionIdentifier
+	 *            identifier of session
+	 * @param manager
+	 *            layout of the session's data file
+	 * @return whether the entry can be used
+	 */
+	private boolean isValidIndexEntry(String sessionIdentifier, PageWindowManager manager)
+	{
+		if (sessionIdentifier.isEmpty() || sessionIdentifier.equals(".") ||
+			sessionIdentifier.contains("..") || sessionIdentifier.indexOf('\\') != -1)
+		{
+			return false;
+		}
+		for (int i = 0; i < sessionIdentifier.length(); i++)
+		{
+			if (Character.isISOControl(sessionIdentifier.charAt(i)))
+			{
+				return false;
 			}
 		}
-		Files.remove(index);
+
+		File data = new File(folders.get(sessionIdentifier, false), "data");
+		return data.isFile() && data.length() >= manager.getTotalSize();
 	}
 
 	private void saveIndex()
@@ -262,19 +343,18 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 		{
 			File index = new File(storeFolder, INDEX_FILE_NAME);
 			Files.remove(index);
-			try (OutputStream stream = new FileOutputStream(index))
+			try (DataOutputStream out = new DataOutputStream(
+				new BufferedOutputStream(new FileOutputStream(index))))
 			{
-				ObjectOutputStream oos = new ObjectOutputStream(stream);
-				
-				ArrayList<DiskData> list = new ArrayList<>(diskDatas.size());
+				out.writeInt(INDEX_MAGIC);
+				out.writeInt(INDEX_VERSION);
+
 				for (DiskData diskData : diskDatas.values())
 				{
-					if (diskData.sessionIdentifier != null)
-					{
-						list.add(diskData);
-					}
+					diskData.writeTo(out);
 				}
-				oos.writeObject(list);
+
+				out.writeBoolean(false);
 			}
 			catch (Exception e)
 			{
@@ -369,6 +449,23 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 				fileName = pageStore.getSessionFileName(sessionIdentifier);
 			}
 			return fileName;
+		}
+
+		/**
+		 * Write this data to the index, if it is still bound to a session.
+		 * 
+		 * @param out
+		 *            output of the index
+		 * @throws IOException
+		 */
+		private synchronized void writeTo(DataOutputStream out) throws IOException
+		{
+			if (sessionIdentifier != null && manager != null)
+			{
+				out.writeBoolean(true);
+				out.writeUTF(sessionIdentifier);
+				manager.write(out);
+			}
 		}
 
 		/**

@@ -38,6 +38,12 @@ Actions about to be performed:
 
 read -p "Press enter to continue or CTRL-C to abort"
 
+# the npm packages are published last, once nothing else can be undone, so check before the first
+# step that they can be: an npm account in @apache-wicket
+
+npm_user=\$(npm whoami) || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npm org ls apache-wicket "\$npm_user" --json | grep -q "\"\$npm_user\"" || (echo "Unable to confirm that the npm account \$npm_user is a member of @apache-wicket" && exit 1)
+
 # release the Maven artifacts to Maven Central, after this the release can't be retracted
 
 MAVEN_OPTS="\${MAVEN_OPTS:+\$MAVEN_OPTS }$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
@@ -52,6 +58,7 @@ git push origin --delete refs/heads/$branch
 git checkout $GIT_BRANCH
 mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
+node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
 git add --all
 
 echo "
@@ -60,6 +67,12 @@ Announce, or Announce when ready while Maven Central doesn't have the artifacts
 yet. ATR doesn't announce on its own.
 
   $atr_url/finish/wicket/$version
+
+Once downloads.apache.org has the release, publish the npm packages of Wicket
+Islands, exactly the tarballs the vote was on. This skips the packages that
+were published already, so it can be run again:
+
+  bash <(git show $branch:publish-npm-$version.sh)
 
 Check the new versions and commit and push them to origin:
 
@@ -206,6 +219,11 @@ cp CHANGELOG-$major_version.x target/dist || fail "Unable to copy CHANGELOG-$maj
 
 create_binaries
 
+create_npm_packages
+generate_npm_publish_script "$(cd target/dist/npm && for file in * ; do
+    echo "curl --fail --silent --show-error --remote-name https://downloads.apache.org/wicket/$version/npm/$file"
+done)"
+
 generate_signatures_from_release
 generate_announce_email
 generate_announce_md
@@ -254,7 +272,8 @@ To promote the release after a successful vote, run:
 This will release the Nexus staging repository to Maven Central, push the
 release tag $tag to origin and remove the build branch. Finish the release
 in ATR afterwards: publish it, and choose Announce, or Announce when ready
-while Maven Central doesn't have the artifacts yet.
+while Maven Central doesn't have the artifacts yet. Then publish the npm
+packages of Wicket Islands with publish-npm-$version.sh.
 
 You can read this message at a later time using:
 
@@ -282,7 +301,7 @@ source commit on $atr_url/upload/wicket/$version before you start the vote.
 "
 
 echo "Uploading the release candidate to ATR"
-for file in target/dist/* target/dist/binaries/* ; do
+for file in target/dist/* target/dist/binaries/* target/dist/npm/* ; do
     [ -f "$file" ] || continue
     atr_upload "$file" "${file#target/dist/}" || fail "Unable to upload $file to ATR.
 

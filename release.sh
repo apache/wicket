@@ -33,6 +33,21 @@ Actions about to be performed:
 
 read -p "Press enter to continue or CTRL-C to abort"
 
+# the npm packages are published last, once nothing else can be undone, so check before the first
+# step that they can be: an npm account in @apache-wicket, and the tarballs the vote was on
+
+npm_user=\$(npm whoami) || (echo "Log in to npm with an account that can publish to @apache-wicket: npm login" && exit 1)
+npm org ls apache-wicket "\$npm_user" --json | grep -q "\"\$npm_user\"" || (echo "Unable to confirm that the npm account \$npm_user is a member of @apache-wicket" && exit 1)
+npmdir=\$(mktemp -d)
+svn export https://dist.apache.org/repos/dist/dev/wicket/$version/npm "\$npmdir/npm"
+pushd "\$npmdir/npm"
+sha512sum --check *.sha512
+for tarball in *.tgz ; do
+    gpg --verify "\$tarball.asc" "\$tarball"
+done
+popd
+rm -rf "\$npmdir"
+
 # release the Maven artifacts to Maven Central, after this the release can't be retracted
 
 MAVEN_OPTS="\${MAVEN_OPTS:+\$MAVEN_OPTS }$nexus_maven_opts" mvn $nexus_staging_plugin:rc-release -DstagingRepositoryId=$stagingrepoid -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https -Ddescription="Release vote has passed"
@@ -51,7 +66,18 @@ svn mv https://dist.apache.org/repos/dist/dev/wicket/$version https://dist.apach
 git checkout $GIT_BRANCH
 mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
+node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
 git add --all
+
+# publish the npm packages of Wicket Islands, exactly the tarballs the vote was on
+
+bash <(git show $branch:publish-npm-$version.sh) || echo "
+Publishing the npm packages failed. The rest of the release is done: fix the
+cause and publish them again with the command below, which skips the packages
+that were published already.
+
+  bash <(git show $branch:publish-npm-$version.sh)
+"
 
 echo "
 Check the new versions and commit and push them to origin:
@@ -139,6 +165,10 @@ Staging repository:
 
     https://repository.apache.org/content/repositories/$stagingrepoid/
 
+The npm packages of Wicket Islands are in the npm folder of the staging
+area. After a successful vote, these tarballs are published to npm as
+they are.
+
 The binaries are available in the above link, as are a staging
 repository for Maven. Typically the vote is on the source, but should
 you find a problem with one of the binaries, please let me know, I can
@@ -161,11 +191,14 @@ configure_release
 build_release
 
 generate_promotion_script
+generate_npm_publish_script "svn export --force https://dist.apache.org/repos/dist/release/wicket/$version/npm ."
 generate_rollback_script
 
 create_source_archives
 
 create_binaries
+
+create_npm_packages
 
 echo "Uploading release to dist.apache.org"
 pushd target/dist
@@ -228,7 +261,9 @@ To promote the release after a successful vote, run:
 
 This will promote the Nexus staging repository to Maven Central, and move
 the release artifacts from the staging area to dist.apache.org. It will
-also push the release tag $tag to origin and remove the build branch.
+also push the release tag $tag to origin and remove the build branch,
+and, as its last step, publish the npm packages of Wicket Islands with
+publish-npm-$version.sh
 
 You can read this message at a later time using:
 

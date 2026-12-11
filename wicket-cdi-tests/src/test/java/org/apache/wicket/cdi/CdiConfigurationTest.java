@@ -16,16 +16,21 @@
  */
 package org.apache.wicket.cdi;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import jakarta.enterprise.inject.spi.BeanManager;
 import jakarta.inject.Inject;
-import org.apache.wicket.Application;
 import org.apache.wicket.cdi.testapp.ModelWithInjectedDependency;
 import org.apache.wicket.cdi.testapp.TestConversationPage;
 import org.apache.wicket.cdi.testapp.TestPage;
+import org.apache.wicket.mock.MockApplication;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author jsarman
@@ -46,9 +51,83 @@ class CdiConfigurationTest extends WicketCdiTestCase
 	@Test
 	void testUsesCdiJUnitConfiguration()
 	{
-		configure(new CdiConfiguration().setBeanManager(beanManager));
+		configure(new CdiConfiguration(beanManager));
 		tester.startPage(TestPage.class);
 		tester.assertLabel("appscope", "Test ok");
+	}
+
+	@Test
+	void testUsesBeanManagerPassedToConstructor()
+	{
+		AtomicInteger calls = new AtomicInteger();
+		configure(new CdiConfiguration(countingBeanManager("createCreationalContext", calls)));
+		tester.startPage(TestPage.class);
+		tester.assertLabel("appscope", "Test ok");
+		assertTrue(calls.get() > 0);
+	}
+
+	@Test
+	void testBeanManagerIsKeptPerApplication()
+	{
+		configure(new CdiConfiguration());
+		tester.startPage(TestPage.class);
+
+		AtomicInteger calls = new AtomicInteger();
+		CdiWicketTester otherTester = newWicketTester(new MockApplication());
+		try
+		{
+			new CdiConfiguration(countingBeanManager("createCreationalContext", calls)).configure(
+				otherTester.getApplication());
+			otherTester.startPage(TestPage.class);
+			otherTester.assertLabel("appscope", "Test ok");
+			assertTrue(calls.get() > 0);
+		}
+		finally
+		{
+			otherTester.destroy();
+		}
+	}
+
+	@Test
+	void testInjectionTargetsAreKeptPerApplication()
+	{
+		configure(new CdiConfiguration(beanManager));
+		tester.startPage(TestPage.class);
+
+		AtomicInteger calls = new AtomicInteger();
+		BeanManager equalBeanManager = countingBeanManager("getInjectionTargetFactory", calls);
+		assertEquals(equalBeanManager, beanManager);
+		CdiWicketTester otherTester = newWicketTester(new MockApplication());
+		try
+		{
+			new CdiConfiguration(equalBeanManager).configure(otherTester.getApplication());
+			otherTester.startPage(TestPage.class);
+			otherTester.assertLabel("appscope", "Test ok");
+			assertTrue(calls.get() > 0);
+		}
+		finally
+		{
+			otherTester.destroy();
+		}
+	}
+
+	@Test
+	void testNullBeanManagerRejected()
+	{
+		assertThrows(IllegalArgumentException.class, () -> new CdiConfiguration(null));
+	}
+
+	@Test
+	void testBeanManagerNotAvailableBeforeConfigure()
+	{
+		assertThrows(IllegalStateException.class, () -> new CdiConfiguration().getBeanManager());
+	}
+
+	@Test
+	void testGetWithoutConfiguration()
+	{
+		assertThrows(IllegalStateException.class,
+			() -> CdiConfiguration.get(tester.getApplication()));
 	}
 
 	@Test
@@ -68,17 +147,6 @@ class CdiConfigurationTest extends WicketCdiTestCase
 	{
 		assertThrows(IllegalStateException.class, () -> {
 			new ModelWithInjectedDependency();
-		});
-
-	}
-
-	@Test
-	void testAlreadyConfigured()
-	{
-		configure(new CdiConfiguration());
-
-		assertThrows(IllegalStateException.class, () -> {
-			CdiConfiguration.get(Application.get()).setBeanManager(beanManager);
 		});
 
 	}
@@ -104,5 +172,24 @@ class CdiConfigurationTest extends WicketCdiTestCase
 			assertEquals(cp, config.getPropagation());
 		}
 		configure(config);
+	}
+
+	private BeanManager countingBeanManager(String methodName, AtomicInteger calls)
+	{
+		return (BeanManager)Proxy.newProxyInstance(getClass().getClassLoader(),
+			new Class<?>[] { BeanManager.class }, (proxy, method, args) -> {
+				if (method.getName().equals(methodName))
+				{
+					calls.incrementAndGet();
+				}
+				try
+				{
+					return method.invoke(beanManager, args);
+				}
+				catch (InvocationTargetException e)
+				{
+					throw e.getCause();
+				}
+			});
 	}
 }

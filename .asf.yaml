@@ -63,6 +63,7 @@ project:
       - /apache-wicket-*.tar.gz
     binary_artifact_paths:
       - /binaries/**
+      - /npm/**
     rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/master/.rat-excludes
     vote_recipients:
       to: dev@wicket.apache.org
