@@ -52,7 +52,8 @@ public enum CSPDirective {
 	BASE_URI("base-uri"),
 	/**
 	 * This directive was deprecated in CSP 2, but no longer in 3. Wicket will automatically add a
-	 * {@code frame-src} directive when {@code child-src} is added.
+	 * {@code frame-src} directive when {@code child-src} is added, and remove it again when
+	 * {@code child-src} is removed and no other value was added to it.
 	 */
 	FRAME_SRC("frame-src"),
 	FORM_ACTION("form-action"),

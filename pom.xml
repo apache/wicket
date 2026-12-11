@@ -1536,6 +1536,26 @@
 			</properties>
 		</profile>
 		<profile>
+			<!-- The source release is the git archive of the release tag. The source release assembly
+			     of the Apache parent packs the working tree, including the Node.js that the build
+			     installs into build-tools/minify, so it doesn't run. -->
+			<id>apache-release</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-assembly-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>source-release-assembly</id>
+								<phase>none</phase>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+		<profile>
 			<id>release</id>
 			<activation>
 				<activeByDefault>false</activeByDefault>
