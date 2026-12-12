@@ -61,6 +61,27 @@ vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
 
+### Patches supplied with a report are not used
+
+You are welcome to include a patch or a proposed fix with your report when it
+helps explain the issue. A patch often shows what you believe is wrong more
+precisely than a description does, and we will read it with that in mind.
+
+We will not apply it, however. The fix for a security issue is written by the
+Wicket maintainers. It has to address the root cause rather than the one path a
+report took to reach it, fit the design of the code around it, apply to every
+supported line, and sometimes change a contract in a way only the project can
+decide on. Working from a submitted patch narrows those choices before we have
+made them, and evaluating, discussing and attributing patches would add work to
+every report, while the fix we eventually release seldom resembles the patch
+that came with it.
+
+Credit follows from this. We credit you for finding and reporting the
+vulnerability, in the announcement and in the CVE record, and not for a patch,
+whether or not the released fix resembles it. Please do not ask for your patch
+to be used, or for separate credit for it: including one neither helps nor hurts
+the assessment of your report.
+
 ## Supported Versions
 
 Security fixes are applied to two release lines:
@@ -469,14 +490,21 @@ consults `OriginResourceIsolationPolicy` by default, for clients that send no
 [out of scope](#originresourceisolationpolicy-is-out-of-scope).
 
 This listener is opt-in and is not registered by default. Without it Wicket
-enforces no cross-origin boundary on listener invocation at all. `CryptoMapper`
-raises the cost of forging a URL but is not a substitute for it, for the reason
-below.
+enforces no cross-origin boundary on listener invocation at all.
+
+CSRF protection is guaranteed only by `ResourceIsolationRequestCycleListener`
+with `FetchMetadataResourceIsolationPolicy`. `CryptoMapper` provides none, and
+is not a substitute for the listener. It works on the text of the URL, on
+behalf of whatever request mappers it wraps, and has no knowledge of how those
+mappers select a listener, so it cannot guarantee that a request invokes only
+the listener its URL was issued for. The listener decides on the request
+handler the URL was mapped to, which holds regardless of which mappers are
+installed and how they encode their URLs.
 
 ### `CryptoMapper` is not an authorization mechanism
 
-`CryptoMapper` encrypts URLs so that page and component identifiers are not
-guessable. It raises the cost of forging a URL, but it is not an access-control
+`CryptoMapper` only keeps the contents of a URL confidential, such as page
+classes, page ids and component paths. It is not an access-control
 mechanism. Authorization must be enforced with `IAuthorizationStrategy` (or
 equivalent) so that it holds regardless of whether a URL was guessed,
 replayed, leaked through a referrer, or found in a log.
@@ -491,8 +519,8 @@ equal URLs are recognisable as equal, and that anyone holding the key can
 confirm a guessed URL by encrypting it themselves. With the default
 `KeyInSessionCryptFactory` the key is per session, so this is confined to a
 single user; with an application-wide key it is not. Encrypted URLs are
-therefore an obfuscation and a per-session CSRF token, never a secret in their
-own right — which is the same reason they are not an authorization mechanism.
+therefore an obfuscation, never a secret in their own right — which is the same
+reason they are not an authorization mechanism.
 Everything Wicket encrypts elsewhere, such as the page store, uses the randomized
 path and does not have this property.
 

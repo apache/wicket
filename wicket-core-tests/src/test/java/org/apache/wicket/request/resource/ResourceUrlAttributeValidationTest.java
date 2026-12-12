@@ -70,9 +70,9 @@ public class ResourceUrlAttributeValidationTest extends WicketTestCase
 	/**
 	 * The style is carried in the first query parameter's NAME, with an empty value. The {@code -} is
 	 * the attribute separator, so a {@code -} within the style itself has to be written as
-	 * {@code ~}: {@code ResourceUtil#unescapeAttributesSeparator} turns {@code (\w)~(\w)} back into
-	 * {@code -} after the split. Keeping one here means the validation is also shown to happen after
-	 * that restoration rather than before it.
+	 * {@code ~}: {@code ResourceUtil#unescapeAttributesSeparator} turns it back into {@code -} after
+	 * the split. Keeping one here means the validation is also shown to happen after that
+	 * restoration rather than before it.
 	 */
 	private static final String STYLE_WITH_SEPARATORS =
 		"en-" + "..%2F".repeat(PARENT_STEPS) + OUTSIDE_NAME.replace("-", "~").replace("/", "%2F");

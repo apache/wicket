@@ -47,6 +47,66 @@ github:
   pull_requests:
     del_branch_on_merge: true
 
+# Apache Trusted Releases (https://releases.apache.org) reads this block on every push to master.
+# Fields left out keep the value they have in ATR.
+project:
+  metadata:
+    key: wicket
+    committee: wicket
+    download_page: https://wicket.apache.org/versions/
+    lifecycle_page: https://wicket.apache.org/versions/
+    mailing_lists: https://wicket.apache.org/community/#lists
+    security_contact: security@apache.org
+    threat_model_link: https://github.com/apache/wicket/blob/master/SECURITY.md#security-model
+    threat_model_src_link: https://raw.githubusercontent.com/apache/wicket/master/SECURITY.md
+    standards:
+      - https://jakarta.ee/specifications/servlet/
+      - https://jakarta.ee/specifications/websocket/
+      - https://html.spec.whatwg.org/multipage/
+      - https://www.w3.org/TR/CSP3/
+    branch_template: "wicket-{cycle}.x"
+  policy:
+    source_artifact_paths:
+      - /apache-wicket-*.zip
+      - /apache-wicket-*.tar.gz
+    binary_artifact_paths:
+      - /binaries/**
+      - /npm/**
+    rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/master/.rat-excludes
+    vote_recipients:
+      to: dev@wicket.apache.org
+    min_hours: 72
+    start_vote_subject: "[VOTE] Release Apache {{PROJECT_NAME}} {{VERSION}}"
+    start_vote_template_url: https://raw.githubusercontent.com/apache/wicket/master/build-tools/atr/start-vote.txt
+    finish_vote_template_url: https://raw.githubusercontent.com/apache/wicket/master/build-tools/atr/finish-vote.txt
+    release_checklist: |
+      To check an Apache Wicket release candidate:
+
+      1. Verify the signature of each archive with `gpg --verify` against the KEYS file, and its
+         checksum with `sha512sum -c`.
+      2. Check that the source archives match the tagged commit. ATR compares them with the
+         commit in the vote email.
+      3. Check LICENSE and NOTICE, and that every file carries a license header or is listed in
+         `.rat-excludes`.
+      4. Unpack a source archive and build it with `mvn clean verify -Pjs-test`, on the Java
+         release the pom requires.
+      5. Point an application at the staging repository from the vote email and run it.
+    download_path_suffix: "{{VERSION}}"
+    auto_archive_prior_release: true
+    announce_release_subject: "[ANNOUNCE] Apache {{PROJECT_NAME}} {{VERSION}} released"
+    announce_release_template_url: https://raw.githubusercontent.com/apache/wicket/master/build-tools/atr/announce.txt
+    announce_recipients:
+      to: announce@apache.org
+      cc:
+        - dev@wicket.apache.org
+        - announce@wicket.apache.org
+        - users@wicket.apache.org
+  distributions:
+    - platform: maven
+      owner_namespace: org.apache.wicket
+      packages:
+        - wicket-core
+
 notifications:
   commits: commits@wicket.apache.org
   pullrequests: commits@wicket.apache.org

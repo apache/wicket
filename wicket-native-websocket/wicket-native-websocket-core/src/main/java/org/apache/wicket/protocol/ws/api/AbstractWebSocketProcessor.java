@@ -16,7 +16,11 @@
  */
 package org.apache.wicket.protocol.ws.api;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.wicket.Application;
@@ -28,6 +32,7 @@ import org.apache.wicket.authorization.IAuthorizationStrategy;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.page.IPageManager;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.WicketFilter;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
@@ -57,6 +62,7 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.cycle.RequestCycleContext;
+import org.apache.wicket.request.cycle.RequestCycleListenerCollection;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
@@ -109,6 +115,25 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 */
 	static final String PAGE_EXPIRED = "Page expired";
 
+	/**
+	 * The reason given to a client whose connection to a page a
+	 * {@link ResourceIsolationRequestCycleListener} refused. It is sent with close code
+	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
+	 * code of RFC 6455, which is the one a rejected connection already uses.
+	 */
+	static final String BLOCKED_BY_RESOURCE_ISOLATION = ResourceIsolationRequestCycleListener.ERROR_MESSAGE;
+
+	/**
+	 * The internal error close code of RFC 6455, sent to a client whose connection could not be
+	 * decided on because processing its {@link ConnectedMessage} failed.
+	 */
+	static final int INTERNAL_ERROR_CODE = 1011;
+
+	/**
+	 * The reason sent with {@link #INTERNAL_ERROR_CODE}.
+	 */
+	static final String INTERNAL_ERROR = "Internal error";
+
 	private final WebRequest webRequest;
 	private final int pageId;
 	private final String context;
@@ -121,6 +146,18 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private final IWebSocketConnectionRegistry connectionRegistry;
 	private final IWebSocketConnectionFilter connectionFilter;
 	private final HttpServletRequest servletRequest;
+
+	/**
+	 * The connection this processor was opened for, set by {@link #onConnect(IWebSocketConnection)}.
+	 */
+	private volatile IWebSocketConnection connection;
+
+	/**
+	 * Whether {@link #connection} was accepted and announced with a {@link ConnectedMessage}. Only
+	 * then are the frames and the close of the connection delivered, whether or not another
+	 * connection has taken its key in the registry since.
+	 */
+	private volatile boolean accepted;
 
 	/**
 	 * Constructor.
@@ -169,7 +206,17 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 
 		String baseUrl = request.getParameter(WebRequest.PARAM_AJAX_BASE_URL);
 		Checks.notNull(baseUrl, String.format("Request parameter '%s' is required!", WebRequest.PARAM_AJAX_BASE_URL));
-		this.baseUrl = Url.parse(baseUrl);
+		Url parsedBaseUrl = Url.parse(baseUrl);
+		parsedBaseUrl.setProtocol(null);
+		parsedBaseUrl.setHost(null);
+		parsedBaseUrl.setPort(null);
+		// a leading // in the path would render as an authority
+		List<String> segments = parsedBaseUrl.getSegments();
+		while (segments.size() > 2 && segments.get(0).isEmpty() && segments.get(1).isEmpty())
+		{
+			segments.remove(0);
+		}
+		this.baseUrl = parsedBaseUrl;
 
 		WicketFilter wicketFilter = application.getWicketFilter();
 		this.servletRequest = new ServletRequestCopy(request);
@@ -199,32 +246,41 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	}
 
 	/**
-	 * A helper that registers the opened connection in the application-level registry.
+	 * A helper that decides whether the opened connection is accepted, and registers it in the
+	 * application-level registry when it is.
 	 * <p>
-	 * The connection may already be closed again when this returns. Broadcasting the
-	 * {@link ConnectedMessage} looks up the page the connection was opened for, and when the page
-	 * store no longer holds it - after a restart or an eviction, the most common case - the
-	 * connection is removed from the registry and closed with the reason "Page expired". The same
-	 * broadcast is where the {@link IAuthorizationStrategy} is asked about a shared
-	 * {@link WebSocketResource}, and a refusal closes the connection there too. Both happen before
-	 * the transport registers its message handlers, so no frame of the client can be delivered to a
-	 * page that has expired or to a resource that was refused.
+	 * The connection may already be closed again when this returns. The
+	 * {@link IWebSocketConnectionFilter} is asked first. Broadcasting the {@link ConnectedMessage}
+	 * looks up the page the connection was opened for, and when the page store no longer holds it -
+	 * after a restart or an eviction, the most common case - the connection is closed with the
+	 * reason "Page expired". The same broadcast is where the {@link IAuthorizationStrategy} is
+	 * asked about a shared {@link WebSocketResource}, and where every
+	 * {@link ResourceIsolationRequestCycleListener} of the request cycle is asked about a
+	 * connection to a page; a refusal of either closes the connection there too. All of this
+	 * happens before the transport registers its message handlers, so no frame of the client can be
+	 * delivered to a page that has expired, or to a resource or a page that was refused. When
+	 * deciding fails with an exception, the connection is closed with close code
+	 * {@value #INTERNAL_ERROR_CODE} rather than left open without being accepted.
+	 * <p>
+	 * The connection is put into the registry only once all of these have accepted it, just before
+	 * the {@link ConnectedMessage} is delivered. A connection that is refused is therefore never
+	 * found by a push, and it does not take the place of a connection that is already registered
+	 * under the same key.
 	 *
 	 * @param connection
 	 *            the web socket connection to use to communicate with the client
 	 * @see #onOpen(Object)
 	 */
 	protected final void onConnect(final IWebSocketConnection connection) {
+		this.connection = connection;
 		IKey key = getRegistryKey();
-		connectionRegistry.setConnection(getApplication(), getSessionId(), key, connection);
 
 		if (connectionFilter != null)
 		{
 			ConnectionRejected connectionRejected = connectionFilter.doFilter(servletRequest);
 			if (connectionRejected != null)
 			{
-				broadcastMessage(new AbortedMessage(getApplication(), getSessionId(), key));
-				connectionRegistry.removeConnection(getApplication(), getSessionId(), key);
+				broadcastMessage(new AbortedMessage(getApplication(), getSessionId(), key), connection, webSocketSettings.isAsynchronousPush(), webSocketSettings.getAsynchronousPushTimeout());
 				connection.close(connectionRejected.getCode(), connectionRejected.getReason());
 				return;
 			}
@@ -233,14 +289,27 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		broadcastMessage(new ConnectedMessage(getApplication(), getSessionId(), key), connection, webSocketSettings.isAsynchronousPush(), webSocketSettings.getAsynchronousPushTimeout());
 	}
 
+	/**
+	 * Notifies the application that the connection was closed, and removes it from the registry.
+	 * <p>
+	 * Only the close of an accepted connection is announced. A connection that was refused was
+	 * never registered and was never announced with a {@link ConnectedMessage}, so its close is not
+	 * announced either. The connection is removed from the registry only while it is the one
+	 * registered under its key, so a newer connection that has taken the key stays registered.
+	 */
 	@Override
 	public void onClose(int closeCode, String message)
 	{
+		if (accepted == false)
+		{
+			return;
+		}
+
 		IKey key = getRegistryKey();
 		if (webSocketSettings.shouldNotifyOnCloseEvent(closeCode)) {
 			broadcastMessage(new ClosedMessage(getApplication(), getSessionId(), key, closeCode, message));
 		}
-		connectionRegistry.removeConnection(getApplication(), getSessionId(), key);
+		connectionRegistry.removeConnection(getApplication(), getSessionId(), key, connection);
 	}
 
 	@Override
@@ -252,10 +321,18 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		}
 	}
 
+	/**
+	 * Broadcasts a message over the connection of this processor, but only once that connection has
+	 * been accepted. A message for a connection that was refused, or that has not been decided on
+	 * yet, is dropped. A connection whose key another connection has taken since stays accepted,
+	 * and its messages are still broadcast over it.
+	 *
+	 * @param message
+	 *      the message to broadcast
+	 */
 	public final void broadcastMessage(final IWebSocketMessage message)
 	{
-		IKey key = getRegistryKey();
-		IWebSocketConnection connection = connectionRegistry.getConnection(application, sessionId, key);
+		IWebSocketConnection connection = accepted ? this.connection : null;
 		broadcastMessage(message, connection, webSocketSettings.isAsynchronousPush(), webSocketSettings.getAsynchronousPushTimeout());
 	}
 
@@ -270,12 +347,25 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * <p>
 	 *     A ConnectedMessage for a connection that named a shared {@link WebSocketResource} is where
 	 *     that resource is authorized. When the {@link IAuthorizationStrategy} refuses it, this
-	 *     method removes the connection from the registry and closes it with
+	 *     method closes the connection with
 	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} instead of
 	 *     broadcasting, so none of the callbacks of the resource is reached - not
 	 *     {@code onConnect()}, and not the {@code onClose()} that follows the close either, because
-	 *     the connection is no longer in the registry to be found. The decision is taken once, per
-	 *     connection; it is not repeated for the messages that follow on an accepted one.
+	 *     the connection was never accepted. The decision is taken once, per connection; it is not
+	 *     repeated for the messages that follow on an accepted one.
+	 * </p>
+	 * <p>
+	 *     A ConnectedMessage for a connection to a page is where every
+	 *     {@link ResourceIsolationRequestCycleListener} of the request cycle is asked about the
+	 *     handshake. When one of them refuses it, the connection is closed with
+	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} and the reason
+	 *     {@value #BLOCKED_BY_RESOURCE_ISOLATION} in the same way, and no behavior of the page is
+	 *     reached. This decision, too, is taken once per connection.
+	 * </p>
+	 * <p>
+	 *     A ConnectedMessage that passes these checks, for a page that the page store still holds,
+	 *     puts the connection into the registry before it is delivered, so that a callback reached
+	 *     by it can already find the connection there.
 	 * </p>
 	 * <p>
 	 *     The session is resolved again for every message, out of the HTTP session the connection
@@ -339,7 +429,7 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 
 				if (session == null)
 				{
-					connectionRegistry.removeConnection(application, sessionId, connection.getKey());
+					connectionRegistry.removeConnection(application, sessionId, connection.getKey(), connection);
 					LOG.debug("No Session could be found for session id '{}' and key '{}'!", sessionId, connection.getKey());
 					if (isSpecialMessage(message) == false)
 					{
@@ -352,7 +442,6 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 				{
 					LOG.warn("The IAuthorizationStrategy refused the WebSocketResource named '{}'. " +
 							"Closing the connection with key '{}'.", resourceName, connection.getKey());
-					connectionRegistry.removeConnection(application, sessionId, connection.getKey());
 					connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, NOT_AUTHORIZED);
 					return;
 				}
@@ -360,8 +449,26 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 				IPageManager pageManager = session.getPageManager();
 				Page page = getPage(pageManager);
 
+				if (message instanceof ConnectedMessage && isAllowedByResourceIsolation(requestCycle, page) == false)
+				{
+					LOG.warn("A ResourceIsolationRequestCycleListener refused the WebSocket connection " +
+							"to the page with id '{}'. Closing the connection with key '{}'.", pageId, connection.getKey());
+					pageManager.detach();
+					connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, BLOCKED_BY_RESOURCE_ISOLATION);
+					return;
+				}
+
 				if (page != null)
 				{
+					if (message instanceof ConnectedMessage)
+					{
+						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
+						if (connection == this.connection)
+						{
+							accepted = true;
+						}
+					}
+
 					WebSocketRequestHandler requestHandler = webSocketSettings.newWebSocketRequestHandler(page, connection);
 
 					WebSocketPayload<?> payload = createEventPayload(message, requestHandler);
@@ -376,7 +483,7 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 				}
 				else
 				{
-					connectionRegistry.removeConnection(application, sessionId, connection.getKey());
+					connectionRegistry.removeConnection(application, sessionId, connection.getKey(), connection);
 					LOG.debug("Page with id '{}' has expired. Closing the connection with key '{}'.",
 						pageId, connection.getKey());
 					if (isSpecialMessage(message) == false)
@@ -388,6 +495,10 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 			catch (Exception x)
 			{
 				LOG.error("An error occurred during processing of a WebSocket message", x);
+				if (message instanceof ConnectedMessage && accepted == false && connection == this.connection)
+				{
+					closeUndecided(connection);
+				}
 			}
 			finally
 			{
@@ -412,6 +523,18 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private static boolean isSpecialMessage(IWebSocketMessage message)
 	{
 		return message instanceof ClosedMessage || message instanceof ErrorMessage || message instanceof AbortedMessage;
+	}
+
+	private static void closeUndecided(IWebSocketConnection connection)
+	{
+		try
+		{
+			connection.close(INTERNAL_ERROR_CODE, INTERNAL_ERROR);
+		}
+		catch (Exception x)
+		{
+			LOG.debug("Could not close the WebSocket connection with key '{}'", connection.getKey(), x);
+		}
 	}
 
 	private RequestCycle createRequestCycle(WebSocketRequestMapper requestMapper, WebResponse webResponse)
@@ -470,6 +593,96 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		IResource resource = new SharedResourceReference(resourceName).getResource();
 
 		return authorizationStrategy.isResourceAuthorized(resource, new PageParameters());
+	}
+
+	/**
+	 * Asks every {@link ResourceIsolationRequestCycleListener} of the request cycle whether the
+	 * handshake that opened this connection may invoke listeners on the page it named. A connection
+	 * to a shared {@link WebSocketResource} is not asked about, and a listener that fails refuses.
+	 * <p>
+	 * Nor is a connection to a page the session does not have: there is no page to invoke a
+	 * listener on, and the connection is closed as expired without being registered, so a page
+	 * created later under the same id cannot inherit it. The client is told "Page expired" rather
+	 * than that it was refused, so that it knows a reload helps.
+	 *
+	 * @param requestCycle
+	 *      the request cycle that broadcasts the {@link ConnectedMessage}
+	 * @param page
+	 *      the page the connection was opened to, or {@code null} when the session has no such page
+	 * @return {@code false} when a listener refused the connection
+	 * @see ResourceIsolationRequestCycleListener#isListenerInvocationAllowed(HttpServletRequest, org.apache.wicket.request.component.IRequestablePage)
+	 */
+	private boolean isAllowedByResourceIsolation(RequestCycle requestCycle, Page page)
+	{
+		if (pageId == NO_PAGE_ID || page == null)
+		{
+			return true;
+		}
+
+		List<ResourceIsolationRequestCycleListener> listeners = new ArrayList<>();
+		collectResourceIsolationListeners(requestCycle.getListeners(), listeners);
+
+		HttpServletRequest handshake = new HttpSchemeRequest(servletRequest);
+		for (ResourceIsolationRequestCycleListener listener : listeners)
+		{
+			try
+			{
+				if (listener.isListenerInvocationAllowed(handshake, page) == false)
+				{
+					return false;
+				}
+			}
+			catch (RuntimeException x)
+			{
+				LOG.error("A ResourceIsolationRequestCycleListener failed to decide on a WebSocket connection", x);
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static void collectResourceIsolationListeners(Iterable<IRequestCycleListener> listeners,
+		List<ResourceIsolationRequestCycleListener> found)
+	{
+		for (IRequestCycleListener listener : listeners)
+		{
+			if (listener instanceof ResourceIsolationRequestCycleListener)
+			{
+				found.add((ResourceIsolationRequestCycleListener)listener);
+			}
+			else if (listener instanceof RequestCycleListenerCollection)
+			{
+				collectResourceIsolationListeners((RequestCycleListenerCollection)listener, found);
+			}
+		}
+	}
+
+	/**
+	 * The handshake as the HTTP request it is, with the {@code http} or {@code https} scheme that
+	 * an {@code Origin} header is compared with, rather than the {@code ws} or {@code wss} of
+	 * {@link ServletRequestCopy}.
+	 */
+	private static final class HttpSchemeRequest extends HttpServletRequestWrapper
+	{
+		private HttpSchemeRequest(HttpServletRequest request)
+		{
+			super(request);
+		}
+
+		@Override
+		public String getScheme()
+		{
+			String scheme = super.getScheme();
+			if ("wss".equalsIgnoreCase(scheme))
+			{
+				return "https";
+			}
+			if ("ws".equalsIgnoreCase(scheme))
+			{
+				return "http";
+			}
+			return scheme;
+		}
 	}
 
 	/**

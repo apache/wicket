@@ -27,6 +27,7 @@ import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.core.request.handler.ComponentNotFoundException;
 import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
 import org.apache.wicket.core.util.string.CssUtils;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupStream;
 import org.apache.wicket.markup.html.TransparentWebMarkupContainer;
@@ -249,21 +250,24 @@ public class AutoLabelResolver implements IComponentResolver
 			if (isValid() != valid)
 			{
 				target.appendJavaScript(String.format("Wicket.DOM.toggleClass('%s', '%s', %s);",
-						getLabelIdFor(component), component.getString(CSS_ERROR_KEY, null, CSS_ERROR_DEFAULT),
+						getLabelIdFor(component),
+						JavaScriptUtils.escapeQuotes(component.getString(CSS_ERROR_KEY, null, CSS_ERROR_DEFAULT)),
 						!valid));
 			}
 
 			if (isRequired() != required)
 			{
 				target.appendJavaScript(String.format("Wicket.DOM.toggleClass('%s', '%s', %s);",
-					getLabelIdFor(component), component.getString(CSS_REQUIRED_KEY, null, CSS_REQUIRED_DEFAULT),
+					getLabelIdFor(component),
+					JavaScriptUtils.escapeQuotes(component.getString(CSS_REQUIRED_KEY, null, CSS_REQUIRED_DEFAULT)),
 					required));
 			}
 
 			if (isEnabled() != enabled)
 			{
 				target.appendJavaScript(String.format("Wicket.DOM.toggleClass('%s', '%s', %s);",
-					getLabelIdFor(component), component.getString(CSS_DISABLED_KEY, null, CSS_DISABLED_DEFAULT),
+					getLabelIdFor(component),
+					JavaScriptUtils.escapeQuotes(component.getString(CSS_DISABLED_KEY, null, CSS_DISABLED_DEFAULT)),
 					!enabled));
 			}
 

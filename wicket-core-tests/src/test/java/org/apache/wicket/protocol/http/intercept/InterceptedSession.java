@@ -20,13 +20,15 @@ import org.apache.wicket.protocol.http.WebSession;
 import org.apache.wicket.request.Request;
 
 /**
- * Session that knows whether the visitor signed in.
+ * Session that knows whether the visitor signed in, and whether they accepted the terms.
  */
 public class InterceptedSession extends WebSession
 {
 	private static final long serialVersionUID = 1L;
 
 	private boolean signedIn;
+
+	private boolean termsAccepted;
 
 	/**
 	 * @param request
@@ -50,5 +52,21 @@ public class InterceptedSession extends WebSession
 	public void signIn()
 	{
 		signedIn = true;
+	}
+
+	/**
+	 * @return whether the visitor accepted the terms
+	 */
+	public boolean hasAcceptedTerms()
+	{
+		return termsAccepted;
+	}
+
+	/**
+	 * Accepts the terms.
+	 */
+	public void acceptTerms()
+	{
+		termsAccepted = true;
 	}
 }

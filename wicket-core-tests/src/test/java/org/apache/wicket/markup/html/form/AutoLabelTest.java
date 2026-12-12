@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Locale;
+
+import org.apache.wicket.Component;
 import org.apache.wicket.Page;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
@@ -30,6 +33,7 @@ import org.apache.wicket.markup.Markup;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.markup.html.panel.FeedbackPanel;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.resource.loader.IStringResourceLoader;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -247,6 +251,94 @@ class AutoLabelTest extends WicketTestCase
 		assertAutoLabelIsNotRefreshed("<label wicket:for='t'><span class='label-text'>field</span></label>");
 	}
 
+	/**
+	 * The error class from the resource bundle is written into a JavaScript string literal when an
+	 * Ajax submit fails validation, also without {@code wicket:auto}.
+	 */
+	@Test
+	void errorClassIsEscapedForJavaScript()
+	{
+		installCssClassLoader();
+		TestPage page = new TestPage("<label wicket:for='t'><span class='label-text'>field</span></label>");
+		page.field.setRequired(true);
+		tester.startPage(page);
+
+		tester.executeAjaxEvent(page.submit, "click");
+
+		assertResponseContains(toggleString(page.field, "err\\'\\\\or", true));
+	}
+
+	/**
+	 * The required class from the resource bundle is written into a JavaScript string literal.
+	 */
+	@Test
+	void requiredClassIsEscapedForJavaScript()
+	{
+		installCssClassLoader();
+		TestPage page = new TestPage("<label wicket:for='t' wicket:auto='true'><span class='label-text'>field</span></label>");
+		page.field.setRequired(true);
+		tester.startPage(page);
+
+		tester.executeAjaxEvent(page.toggleRequired, "click");
+
+		assertResponseContains(toggleString(page.field, "req\\'\\\\uired", false));
+	}
+
+	/**
+	 * The disabled class from the resource bundle is written into a JavaScript string literal.
+	 */
+	@Test
+	void disabledClassIsEscapedForJavaScript()
+	{
+		installCssClassLoader();
+		TestPage page = new TestPage("<label wicket:for='t' wicket:auto='true'><span class='label-text'>field</span></label>");
+		tester.startPage(page);
+
+		tester.executeAjaxEvent(page.toggleEnabled, "click");
+
+		assertResponseContains(toggleString(page.field, "dis\\'\\\\abled", true));
+	}
+
+	private void installCssClassLoader()
+	{
+		tester.getApplication().getResourceSettings().getStringResourceLoaders().add(0,
+			new IStringResourceLoader()
+			{
+				@Override
+				public String loadStringResource(Class<?> clazz, String key, Locale locale,
+					String style, String variation)
+				{
+					if (AutoLabelResolver.CSS_ERROR_KEY.equals(key))
+					{
+						return "err'\\or";
+					}
+					if (AutoLabelResolver.CSS_REQUIRED_KEY.equals(key))
+					{
+						return "req'\\uired";
+					}
+					if (AutoLabelResolver.CSS_DISABLED_KEY.equals(key))
+					{
+						return "dis'\\abled";
+					}
+					return null;
+				}
+
+				@Override
+				public String loadStringResource(Component component, String key, Locale locale,
+					String style, String variation)
+				{
+					return loadStringResource((Class<?>)null, key, locale, style, variation);
+				}
+			});
+	}
+
+	private void assertResponseContains(String fragment)
+	{
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains(fragment),
+			"fragment: [" + fragment + "] not found in response: [" + response + "]");
+	}
+
 	private void assertAutoLabelIsNotRefreshed(String autoLabelMarkup)
 	{
 		assertThrows(AssertionError.class,
@@ -298,6 +390,8 @@ class AutoLabelTest extends WicketTestCase
 
 		AjaxLink<Void> toggleRequired;
 
+		AjaxLink<Void> toggleEnabled;
+
 		AjaxLink<Void> clearErrors;
 
 		AjaxLink<Void> addError;
@@ -342,6 +436,18 @@ class AutoLabelTest extends WicketTestCase
 
 			add(toggleRequired);
 
+			toggleEnabled = new AjaxLink<Void>("toggleEnabled")
+			{
+				@Override
+				public void onClick(AjaxRequestTarget target)
+				{
+					field.setEnabled(!field.isEnabled());
+					target.add(field, feedback);
+				}
+			};
+
+			add(toggleEnabled);
+
 			clearErrors = new AjaxLink<Void>("clearErrors") {
 				@Override
 				public void onClick(AjaxRequestTarget target) {
@@ -366,6 +472,7 @@ class AutoLabelTest extends WicketTestCase
 		{
 			return Markup.of("<html><body><div wicket:id='feedback'></div><form wicket:id='f'>\n" + labelMarkup +
 				"\n<input type='text' wicket:id='t'/>\n<a wicket:id='submit'>Submit</a></form>\n<a wicket:id='toggleRequired'>Toggle required</a>" +
+				"\n<a wicket:id='toggleEnabled'>Toggle enabled</a>" +
 					"\n<a wicket:id='clearErrors'>clearErrors</a>\n<a wicket:id='addError'>addError</a></body></html>");
 		}
 	}

@@ -35,8 +35,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests that {@link AuthenticatedWebSession#signIn(String, String)} renews the session id, so that
- * an id that was known before the authentication cannot be used afterwards.
+ * Tests that {@link AuthenticatedWebSession#signIn(String, String)} and
+ * {@link AuthenticatedWebSession#signIn(boolean)} renew the session id, so that an id that was known
+ * before the session was signed in cannot be used afterwards.
  */
 class SignInSessionIdTest
 {
@@ -114,6 +115,110 @@ class SignInSessionIdTest
 		assertFalse(session.signIn("user", "wrong"));
 
 		assertFalse(session.isSignedIn());
+	}
+
+	/**
+	 * Signing a session in without credentials, as a persistent login token or an external sign in
+	 * does, renews its id just like an authentication does.
+	 */
+	@Test
+	void tokenSignInRenewsTheSessionId()
+	{
+		String anonymousId = session.getId();
+		assertNotNull(anonymousId, "the session has to be bound for its id to mean anything");
+
+		session.signIn(true);
+
+		assertTrue(session.isSignedIn());
+		assertNotEquals(anonymousId, session.getId(),
+			"signing the session in has to renew the session id");
+	}
+
+	/**
+	 * And it does so every time, also on a session that is already signed in.
+	 */
+	@Test
+	void everyFurtherTokenSignInRenewsTheSessionIdAgain()
+	{
+		session.signIn(true);
+		String firstId = session.getId();
+
+		session.signIn(true);
+
+		assertTrue(session.isSignedIn());
+		assertNotEquals(firstId, session.getId(),
+			"signing the session in again has to renew the session id as well");
+	}
+
+	/**
+	 * A session that was signed in with a password and is then signed in by other means gets a new
+	 * id for the second sign in too.
+	 */
+	@Test
+	void tokenSignInAfterPasswordSignInRenewsTheSessionId()
+	{
+		assertTrue(session.signIn("user", PASSWORD));
+		String passwordId = session.getId();
+
+		session.signIn(true);
+
+		assertTrue(session.isSignedIn());
+		assertNotEquals(passwordId, session.getId(),
+			"signing the session in has to renew the session id after a password sign in as well");
+	}
+
+	/**
+	 * An application that already renews the id itself before signing the session in keeps working:
+	 * the id is simply renewed a second time.
+	 */
+	@Test
+	void renewalByTheApplicationBeforeTokenSignInStillWorks()
+	{
+		String anonymousId = session.getId();
+
+		session.changeSessionId();
+		String renewedId = session.getId();
+		assertNotEquals(anonymousId, renewedId);
+
+		session.signIn(true);
+
+		assertTrue(session.isSignedIn());
+		assertNotNull(session.getId());
+		assertNotEquals(anonymousId, session.getId(),
+			"the id known before the sign in must not be the id of the signed in session");
+	}
+
+	/**
+	 * Clearing the flag only clears the flag: the session keeps its id and stays bound.
+	 */
+	@Test
+	void tokenSignOutKeepsTheSessionId()
+	{
+		session.signIn(true);
+		String signedInId = session.getId();
+
+		session.signIn(false);
+
+		assertFalse(session.isSignedIn());
+		assertEquals(signedInId, session.getId());
+	}
+
+	/**
+	 * A session that has no container session yet gets one when it is signed in, so that the sign in
+	 * outlives the request.
+	 */
+	@Test
+	void tokenSignInBindsATemporarySession()
+	{
+		tester.destroy();
+		tester = new WicketTester(new TestApplication());
+		TestSession temporarySession = (TestSession)tester.getSession();
+		assertTrue(temporarySession.isTemporary(), "the session must not be bound yet");
+
+		temporarySession.signIn(true);
+
+		assertTrue(temporarySession.isSignedIn());
+		assertFalse(temporarySession.isTemporary(), "signing the session in has to bind it");
 	}
 
 	/**
