@@ -22,13 +22,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests that the text {@literal <wicket:label>} takes from a model or from a resource bundle is
  * escaped, while the markup it takes from its own tag body is not.
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AutoLabelEscapeMarkupTest extends WicketTestCase
 {
 	/** The label the tag body is used for, which has neither a model nor a bundle entry. */
@@ -63,7 +66,9 @@ class AutoLabelEscapeMarkupTest extends WicketTestCase
 		tester.startPage(new LabelPage("<script>x=0</script>"));
 
 		String response = tester.getLastResponseAsString();
-		assertTrue(response.contains("&lt;script&gt;x=0&lt;/script&gt;"),
+		String fieldId = tester.getComponentFromLastRenderedPage("form:fromModel").getMarkupId();
+		assertTrue(response.contains(
+			"for=\"" + fieldId + "\">&lt;script&gt;x=0&lt;/script&gt;</label>"),
 			"label from the model should be escaped");
 		assertFalse(response.contains("<script>x=0</script>"),
 			"label from the model should not reach the markup as markup");
@@ -76,7 +81,10 @@ class AutoLabelEscapeMarkupTest extends WicketTestCase
 		tester.startPage(new LabelPage(""));
 
 		String response = tester.getLastResponseAsString();
-		assertTrue(response.contains("&lt;script&gt;x=1&lt;/script&gt;"),
+		String fieldId = tester.getComponentFromLastRenderedPage("form:fromDefaultLabel")
+			.getMarkupId();
+		assertTrue(response.contains(
+			"for=\"" + fieldId + "\">&lt;script&gt;x=1&lt;/script&gt;</label>"),
 			"default label should be escaped");
 		assertFalse(response.contains("<script>x=1</script>"),
 			"default label should not reach the markup as markup");
@@ -89,7 +97,9 @@ class AutoLabelEscapeMarkupTest extends WicketTestCase
 		tester.startPage(new LabelPage(""));
 
 		String response = tester.getLastResponseAsString();
-		assertTrue(response.contains("&lt;script&gt;x=2&lt;/script&gt;"),
+		String fieldId = tester.getComponentFromLastRenderedPage("form:fromKey").getMarkupId();
+		assertTrue(response.contains(
+			"for=\"" + fieldId + "\">&lt;script&gt;x=2&lt;/script&gt;</label>"),
 			"label from a message key should be escaped");
 		assertFalse(response.contains("<script>x=2</script>"),
 			"label from a message key should not reach the markup as markup");

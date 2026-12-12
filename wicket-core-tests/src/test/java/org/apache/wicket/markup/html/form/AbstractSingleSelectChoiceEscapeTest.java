@@ -24,11 +24,14 @@ import java.util.Arrays;
 
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
+import org.apache.wicket.markup.Markup;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,6 +39,7 @@ import org.junit.jupiter.api.Test;
  * of every other option is. The display value is looked up by an overridable method, so it is not
  * necessarily the plain text from a resource bundle that the default implementation returns.
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AbstractSingleSelectChoiceEscapeTest extends WicketTestCase
 {
 	private static final String MARKUP = "<script>x=1</script>";
@@ -129,6 +133,18 @@ class AbstractSingleSelectChoiceEscapeTest extends WicketTestCase
 		assertTrue(response.contains(ESCAPED), "the default option body should be escaped");
 		assertFalse(response.contains(MARKUP),
 			"the default option body should not reach the markup as markup");
+	}
+
+	@Test
+	void regularOptionBodyIsEscaped()
+	{
+		DropDownChoice<String> choice = new DropDownChoice<>("dropdown", Model.of("A"),
+			Arrays.asList("A", "<b class=\"m\">A&B</b>"));
+		tester.startComponentInPage(choice, Markup.of("<select wicket:id=\"dropdown\"></select>"));
+
+		assertTrue(tester.getLastResponseAsString().contains(
+			"value=\"1\">&lt;b class=&quot;m&quot;&gt;A&amp;B&lt;/b&gt;</option>"),
+			"the regular option body should be escaped");
 	}
 
 	/**

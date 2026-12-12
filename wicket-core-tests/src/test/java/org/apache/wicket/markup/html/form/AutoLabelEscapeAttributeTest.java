@@ -24,9 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.lang.Exceptions;
 import org.apache.wicket.util.string.StringValueConversionException;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Test;
  * 
  * @see AutoLabelEscapeMarkupTest for the escaping this attribute opts out of
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AutoLabelEscapeAttributeTest extends WicketTestCase
 {
 	/** Label of the component whose tag says escape="false". */
