@@ -28,13 +28,13 @@ Wicket.Event.add(window, 'domready', function() {
 		'<li textvalue="Antwerp" data-country="BE">Antwerp</li>' +
 		'</ul>';
 
-	let originalAjax, originalLogError;
+	let originalAjax;
 
 	// Opens the popup with the given choices and calls back once its items can be clicked.
-	function showChoices(callback, markup) {
+	function showChoices(callback) {
 		Wicket.Ajax.ajax = function(attrs) {
 			attrs.sh.forEach(function(handler) {
-				handler(attrs, null, markup || choices, 'success');
+				handler(attrs, null, choices, 'success');
 			});
 		};
 		new Wicket.AutoComplete({ c: 'acInput', u: 'autocomplete' }, { throttleDelay: 1 });
@@ -58,11 +58,9 @@ Wicket.Event.add(window, 'domready', function() {
 	module("Wicket.AutoComplete selection", {
 		beforeEach: function() {
 			originalAjax = Wicket.Ajax.ajax;
-			originalLogError = Wicket.Log.error;
 		},
 		afterEach: function() {
 			Wicket.Ajax.ajax = originalAjax;
-			Wicket.Log.error = originalLogError;
 			const container = document.getElementById('acInput-autocomplete-container');
 			if (container) {
 				container.parentNode.removeChild(container);
@@ -109,47 +107,22 @@ Wicket.Event.add(window, 'domready', function() {
 		});
 	});
 
-	test("a deprecated onselect expression still gets the text value as arguments[0]", assert => {
+	test("a legacy onselect attribute is ignored when selecting a choice", assert => {
 		const done = assert.async();
 		showChoices(function(input, items) {
+			items[0].setAttribute('onselect',
+				"document.getElementById('acInput').dataset.legacySelection = 'ran'");
 			let selected;
-			input.addEventListener('wicket-autocomplete-select', function(event) {
+			input.parentNode.addEventListener('wicket-autocomplete-select', function(event) {
 				selected = event.detail.value;
-			});
+			}, { once: true });
 
 			items[0].click();
 
-			assert.equal(selected, 'Amsterdam!');
-			assert.equal(input.value, 'Amsterdam!');
+			assert.strictEqual(input.dataset.legacySelection, undefined, 'the legacy expression stays unused');
+			assert.strictEqual(selected, 'Amsterdam', 'the select event bubbles with the choice text');
+			assert.strictEqual(input.value, 'Amsterdam', 'the input receives the choice text');
 			done();
-		}, '<ul>' +
-			'<li textvalue="Amsterdam" onselect="arguments[0] + &quot;!&quot;">Amsterdam</li>' +
-			'<li textvalue="Antwerp">Antwerp</li>' +
-			'</ul>');
-	});
-
-	test("a deprecated onselect expression that fails is logged and the text value is used", assert => {
-		const done = assert.async();
-		const logged = [];
-		Wicket.Log.error = function() {
-			logged.push(Array.prototype.slice.call(arguments));
-		};
-		showChoices(function(input, items) {
-			let selected;
-			input.addEventListener('wicket-autocomplete-select', function(event) {
-				selected = event.detail.value;
-			});
-
-			items[0].click();
-
-			assert.equal(logged.length, 1);
-			assert.ok(logged[0][1] instanceof EvalError);
-			assert.equal(selected, 'Amsterdam');
-			assert.equal(input.value, 'Amsterdam');
-			done();
-		}, '<ul>' +
-			'<li textvalue="Amsterdam" onselect="throw new EvalError(&quot;unsafe-eval is not allowed&quot;)">Amsterdam</li>' +
-			'<li textvalue="Antwerp">Antwerp</li>' +
-			'</ul>');
+		});
 	});
 });
