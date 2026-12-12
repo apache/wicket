@@ -147,6 +147,20 @@ class AbstractSingleSelectChoiceEscapeTest extends WicketTestCase
 			"the regular option body should be escaped");
 	}
 
+	@Test
+	void regularOptionBodyIsNotEscapedWhenEscapeModelStringsIsFalse()
+	{
+		String markup = "<b class=\"m\">A&B</b>";
+		DropDownChoice<String> choice = new DropDownChoice<>("dropdown", Model.of("A"),
+			Arrays.asList("A", markup));
+		choice.setEscapeModelStrings(false);
+		tester.startComponentInPage(choice, Markup.of("<select wicket:id=\"dropdown\"></select>"));
+
+		assertTrue(tester.getLastResponseAsString().contains(
+			"value=\"1\">" + markup + "</option>"),
+			"escaping is off, so the regular option body should be written as is");
+	}
+
 	/**
 	 * The escaping follows escapeModelStrings, like the other options, so an application that means
 	 * to put markup in the default option can still do so.
