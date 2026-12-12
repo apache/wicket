@@ -99,20 +99,6 @@ These change what users see, and can be switched off:
 - Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
 - An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
 
-## Autocomplete choices use the selection event
-
-Wicket 12 removes `AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression(T)` ([#2050](https://github.com/apache/wicket/issues/2050)). If your renderer overrides it, remove the override. Wicket no longer evaluates a choice's `onselect` attribute when the user selects that choice.
-
-Move the selection logic into a `wicket-autocomplete-select` listener on the input. Return any per-choice values from `getChoiceData(T)`. For example, a renderer that returns an entry named `code` can use its value as the selected text:
-
-```javascript
-input.addEventListener('wicket-autocomplete-select', event => {
-    event.detail.value = event.detail.item.dataset.code;
-});
-```
-
-The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
-
 ## Dependencies
 
 Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.
@@ -129,6 +115,23 @@ Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:
 `IPageAndComponentProvider` has a new method without a default implementation, `hasComponent()` ([#1653](https://github.com/apache/wicket/issues/1653)). Wicket's `PageAndComponentProvider` implements it, so a provider that extends that class needs no change. A class of your own that implements the interface directly no longer compiles until it implements the method.
 
 Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.
+
+## Autocomplete choices use the selection event
+
+Wicket 12 removes `AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression(T)` ([#2050](https://github.com/apache/wicket/issues/2050)). Wicket no longer evaluates a choice's `onselect` attribute when the user selects that choice.
+
+Search your application code and custom renderers for `getOnSelectJavaScriptExpression`. An override without `@Override` can still compile after the upgrade. Wicket no longer calls that method, so remove it and move its selection logic into a `wicket-autocomplete-select` listener on the input. Return any per-choice values from `getChoiceData(T)`. In this example the listener uses the renderer's `code` entry as the selected text.
+
+```javascript
+const input = document.getElementById('my-autocomplete');
+input.addEventListener('wicket-autocomplete-select', event => {
+    event.detail.value = event.detail.item.dataset.code;
+});
+```
+
+Replace `my-autocomplete` with the field's rendered HTML ID. Register the listener after the input is in the DOM. For an example using the field's `renderHead()` with `OnDomReadyHeaderItem`, see the [`AbstractAutoCompleteRenderer` Javadoc](wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/autocomplete/AbstractAutoCompleteRenderer.java).
+
+The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
 
 ## New abstract methods for the data part of an Ajax response
 
