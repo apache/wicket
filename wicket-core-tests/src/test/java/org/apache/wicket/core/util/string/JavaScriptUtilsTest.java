@@ -118,4 +118,15 @@ class JavaScriptUtilsTest
 
 		assertThat(escaped).isEqualTo("a\\\\\\';b");
 	}
+
+	/**
+	 * A literal line terminator cannot appear in a JavaScript string literal, so a value
+	 * carrying one would leave the generated script unparseable.
+	 */
+	@Test
+	void escapeQuotesEscapesLineTerminators()
+	{
+		assertThat(JavaScriptUtils.escapeQuotes("a\nb\rc" + (char)0x2028 + "d" + (char)0x2029 + "e'f"))
+			.isEqualTo("a\\nb\\rc\\u2028d\\u2029e\\'f");
+	}
 }
