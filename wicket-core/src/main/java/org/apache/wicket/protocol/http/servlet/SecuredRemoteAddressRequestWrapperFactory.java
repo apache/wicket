@@ -51,7 +51,7 @@ import org.slf4j.LoggerFactory;
  * {@link java.util.regex.Pattern} library)</td>
  * <td>Class A, B and C <a href="http://en.wikipedia.org/wiki/Private_network">private network IP
  * address blocks</a> : 10\.\d{1,3}\.\d{1,3}\.\d{1,3}, 192\.168\.\d{1,3}\.\d{1,3},
- * 172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
+ * 172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
  * 127\.\d{1,3}\.\d{1,3}\.\d{1,3}</td>
  * </tr>
  * </table>
@@ -100,7 +100,7 @@ public class SecuredRemoteAddressRequestWrapperFactory extends AbstractRequestWr
 		private Pattern[] securedRemoteAddresses = new Pattern[] {
 				Pattern.compile("10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("192\\.168\\.\\d{1,3}\\.\\d{1,3}"),
-				Pattern.compile("172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}"),
+				Pattern.compile("172\\.(?:1[6-9]|2\\d|3[0-1])\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("169\\.254\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}") };
 
@@ -108,7 +108,7 @@ public class SecuredRemoteAddressRequestWrapperFactory extends AbstractRequestWr
 		 * Comma delimited list of secured remote addresses. Expressed with regular expressions.
 		 * <p>
 		 * Default value : 10\.\d{1,3}\.\d{1,3}\.\d{1,3}, 192\.168\.\d{1,3}\.\d{1,3},
-		 * 172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
+		 * 172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
 		 * 127\.\d{1,3}\.\d{1,3}\.\d{1,3}
 		 * 
 		 * @param comaDelimitedSecuredRemoteAddresses

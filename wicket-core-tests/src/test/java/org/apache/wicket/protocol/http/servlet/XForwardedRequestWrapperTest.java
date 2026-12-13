@@ -16,8 +16,12 @@
  */
 package org.apache.wicket.protocol.http.servlet;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -214,5 +218,61 @@ class XForwardedRequestWrapperTest extends WicketTestCase
 		// @TODO should there be any header in the response ????
 		// assertEquals("140.211.11.130", resp.getHeader("x-forwarded-for"));
 		// assertEquals("proxy1", resp.getHeader("x-forwarded-by"));
+	}
+
+	/**
+	 * Multiple X-Forwarded-For headers must be combined left-to-right before walking right-to-left.
+	 */
+	@Test
+	void multipleXForwardedForHeaders()
+	{
+		filter.getConfig().setAllowedInternalProxies("192\\.168\\.0\\.10");
+		filter.getConfig().setRemoteIPHeader("x-forwarded-for");
+		filter.getConfig().setProxiesHeader("x-forwarded-by");
+
+		request.setRemoteAddr("192.168.0.10");
+		request.addHeader("x-forwarded-for", "203.0.113.5");
+		request.addHeader("x-forwarded-for", "198.51.100.7, 192.168.0.10");
+
+		HttpServletRequest resp = filter.getWrapper(request);
+		assertEquals("198.51.100.7", resp.getRemoteAddr());
+		assertEquals("203.0.113.5", resp.getHeader("x-forwarded-for"));
+		assertEquals(null, resp.getHeader("x-forwarded-by"));
+	}
+
+	/**
+	 * Default 172.16/12 internal proxy pattern must require literal dots.
+	 */
+	@Test
+	void default172PatternEscapesDots()
+	{
+		request.setRemoteAddr("172.16.0.1");
+		assertTrue(filter.needsWrapper(request));
+
+		request.setRemoteAddr("172.16x1y2");
+		assertFalse(filter.needsWrapper(request));
+	}
+
+	/**
+	 * Leading and trailing whitespace in X-Forwarded-For values and null remoteAddr handling.
+	 */
+	@Test
+	void whitespaceTrimAndNullRemoteAddr()
+	{
+		filter.getConfig().setAllowedInternalProxies("192\\.168\\.0\\.10");
+		filter.getConfig().setRemoteIPHeader("x-forwarded-for");
+
+		request.setRemoteAddr("192.168.0.10");
+		request.addHeader("x-forwarded-for", " 140.211.11.130, 192.168.0.10 ");
+
+		HttpServletRequest resp = filter.getWrapper(request);
+		assertEquals("140.211.11.130", resp.getRemoteAddr());
+		assertEquals(null, resp.getHeader("x-forwarded-for"));
+
+		assertArrayEquals(new String[0], AbstractRequestWrapperFactory.commaDelimitedListToStringArray("   "));
+		assertFalse(AbstractRequestWrapperFactory.matchesOne(null, Pattern.compile("127\\.0\\.0\\.1")));
+		assertFalse(AbstractRequestWrapperFactory.matchesOne("127.0.0.1", (Pattern[])null));
+		request.setRemoteAddr(null);
+		assertFalse(filter.needsWrapper(request));
 	}
 }

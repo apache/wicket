@@ -16,13 +16,17 @@
  */
 package org.apache.wicket.protocol.http.servlet;
 
+import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,7 +92,7 @@ import org.slf4j.LoggerFactory;
  * <td>Comma delimited list of regular expressions (in the syntax supported by the
  * {@link java.util.regex.Pattern} library)</td>
  * <td>10\.\d{1,3}\.\d{1,3}\.\d{1,3}, 192\.168\.\d{1,3}\.\d{1,3},
- * 172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
+ * 172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
  * 127\.\d{1,3}\.\d{1,3}\.\d{1,3} <br/>
  * By default, 10/8, 192.168/16, 172.16/12, 169.254/16 and 127/8 are allowed</td>
  * </tr>
@@ -471,7 +475,7 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 		private Pattern[] allowedInternalProxies = new Pattern[] {
 				Pattern.compile("10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("192\\.168\\.\\d{1,3}\\.\\d{1,3}"),
-				Pattern.compile("172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}"),
+				Pattern.compile("172\\.(?:1[6-9]|2\\d|3[0-1])\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("169\\.254\\.\\d{1,3}\\.\\d{1,3}"),
 				Pattern.compile("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}") };
 
@@ -479,7 +483,7 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 		 * Comma delimited list of internal proxies. Expressed with regular expressions.
 		 * <p>
 		 * Default value : 10\.\d{1,3}\.\d{1,3}\.\d{1,3}, 192\.168\.\d{1,3}\.\d{1,3},
-		 * 172\\.(?:1[6-9]|2\\d|3[0-1]).\\d{1,3}.\\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
+		 * 172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}, 169\.254\.\d{1,3}\.\d{1,3},
 		 * 127\.\d{1,3}\.\d{1,3}\.\d{1,3}
 		 * 
 		 * @param allowedInternalProxies
@@ -664,7 +668,32 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 		// In java 6, proxiesHeaderValue should be declared as a java.util.Deque
 		LinkedList<String> proxiesHeaderValue = new LinkedList<String>();
 
-		String[] remoteIPHeaderValue = commaDelimitedListToStringArray(request.getHeader(config.remoteIPHeader));
+		List<String> remoteIPHeaderValues = new ArrayList<>();
+		Enumeration<String> headerValues = request.getHeaders(config.remoteIPHeader);
+		if (headerValues != null)
+		{
+			while (headerValues.hasMoreElements())
+			{
+				for (String value : commaDelimitedListToStringArray(headerValues.nextElement()))
+				{
+					if (!Strings.isEmpty(value))
+					{
+						remoteIPHeaderValues.add(value);
+					}
+				}
+			}
+		}
+		else
+		{
+			for (String value : commaDelimitedListToStringArray(request.getHeader(config.remoteIPHeader)))
+			{
+				if (!Strings.isEmpty(value))
+				{
+					remoteIPHeaderValues.add(value);
+				}
+			}
+		}
+		String[] remoteIPHeaderValue = remoteIPHeaderValues.toArray(new String[0]);
 
 		// loop on remoteIPHeaderValue to find the first trusted remote ip and to build the
 		// proxies chain
