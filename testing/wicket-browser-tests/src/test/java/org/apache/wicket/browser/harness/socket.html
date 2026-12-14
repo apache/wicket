@@ -35,11 +35,13 @@
 				}
 			}
 
-			function connect(url) {
+			function connect(url, ping) {
 				const socket = new WebSocket(url);
 				socket.onopen = function () {
 					record('opened');
-					socket.send('ping');
+					if (ping) {
+						socket.send('ping');
+					}
 				};
 				socket.onmessage = function (event) {
 					record('message ' + event.data);
@@ -53,12 +55,13 @@
 			}
 
 			// Chrome sends a WebSocket over HTTP/2 only on a connection it already has
-			const url = new URL(new URLSearchParams(location.search).get('url'));
+			const params = new URLSearchParams(location.search);
+			const url = new URL(params.get('url'));
 			const origin = url.protocol.replace('ws', 'http') + '//' + url.host;
 			fetch(origin + '/static/connect', { mode: 'no-cors', credentials: 'include' })
 				.catch(function () {})
 				.then(function () {
-					connect(url.href);
+					connect(url.href, params.has('ping'));
 				});
 		})();
 	</script>

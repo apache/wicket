@@ -17,7 +17,6 @@
 package org.apache.wicket.browser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -44,10 +43,9 @@ class CrossSiteWebSocketTest extends BrowserTestCase
 		Client client = open(browser, protocol, engine);
 		String url = openSocketPage(client, client.app("socket"));
 
-		List<String> events = connectFrom(client, Client.CROSS_SITE_HOST, url, protocol);
+		List<String> events = connectFrom(client, Client.CROSS_SITE_HOST, url, protocol, false);
 
 		assertEquals(REFUSED, last(events), client.describe());
-		assertFalse(events.contains(ECHO), client.describe());
 		assertEquals(1, Probe.count(Probe.CONNECTED), client.describe());
 	}
 
@@ -58,7 +56,7 @@ class CrossSiteWebSocketTest extends BrowserTestCase
 		Client client = open(browser, protocol, engine);
 		String url = openSocketPage(client, client.app("socket"));
 
-		List<String> events = connectFrom(client, Client.SAME_SITE_HOST, url, protocol);
+		List<String> events = connectFrom(client, Client.SAME_SITE_HOST, url, protocol, false);
 
 		assertEquals(REFUSED, last(events), client.describe());
 		assertEquals(1, Probe.count(Probe.CONNECTED), client.describe());
@@ -75,16 +73,19 @@ class CrossSiteWebSocketTest extends BrowserTestCase
 		Client client = open(browser, protocol, engine);
 		String url = openSocketPage(client, client.unprotected("socket"));
 
-		List<String> events = connectFrom(client, Client.CROSS_SITE_HOST, url, protocol);
+		List<String> events = connectFrom(client, Client.CROSS_SITE_HOST, url, protocol, true);
 
 		assertTrue(events.contains(ECHO), client.describe());
 		assertEquals(2, Probe.count(Probe.CONNECTED), client.describe());
 	}
 
+	// Unread data from the client can turn Jetty's refusal into a reset the browser reports as 1006
 	private static List<String> connectFrom(Client client, String host, String url,
-		Protocol protocol)
+		Protocol protocol, boolean ping)
 	{
-		client.get(client.staticPage(host, "socket.html", Map.of("url", url)));
+		Map<String, String> parameters = ping ? Map.of("url", url, "ping", "")
+			: Map.of("url", url);
+		client.get(client.staticPage(host, "socket.html", parameters));
 		List<String> events = awaitOutcome(client);
 
 		List<RequestLog.Entry> handshakes = client.handshakes();
