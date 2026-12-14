@@ -19,15 +19,15 @@ package org.apache.wicket.markup.html.form.upload;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.fileupload2.core.FileItem;
-import org.apache.wicket.Session;
 import org.apache.wicket.WicketRuntimeException;
-import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.file.Files;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.lang.Args;
@@ -247,6 +247,12 @@ public class FileUpload
 	 * <p>
 	 * Only use this if you actually need a {@link File} to work with, in all other cases use
 	 * {@link #getInputStream()} or {@link #getBytes()}
+	 * <p>
+	 * The temporary directory of the system is shared with every other user of the machine, so
+	 * the file is created readable and writable by its owner alone on a POSIX file system, under
+	 * a name that says nothing about the request the upload arrived in: the name of a file in
+	 * that directory is readable by everyone who can list it. Deleting the file is the caller's
+	 * responsibility.
 	 *
 	 * @since 1.2
 	 *
@@ -255,10 +261,12 @@ public class FileUpload
 	 */
 	public final File writeToTempFile() throws Exception
 	{
-		String sessionId = Session.exists() ? Session.get().getId() : "";
-		String tempFileName = sessionId + "_" + RequestCycle.get().getStartTime();
-		File temp = File.createTempFile(tempFileName, Files.cleanupFilename(item.getFieldName()));
-		writeTo(temp);
-		return temp;
+		Path temp = java.nio.file.Files.createTempFile("wicket-upload-", ".tmp");
+		try (InputStream input = item.getInputStream();
+			OutputStream output = java.nio.file.Files.newOutputStream(temp))
+		{
+			IOUtils.copy(input, output);
+		}
+		return temp.toFile();
 	}
 }
