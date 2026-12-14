@@ -465,14 +465,28 @@ class DeviceBoundSessionsTest
 		tester.startPage(StartPage.class);
 
 		assertTrue(missing.get().isCookiePresent());
-		assertTrue(missing.get().isCrossSite());
+		assertTrue(missing.get().isCrossOrigin());
 		assertEquals("quota_exceeded", missing.get().getSkippedRefresh());
+
+		missing.set(null);
+		withoutBoundCookie();
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, "same-site");
+		tester.startPage(StartPage.class);
+
+		assertTrue(missing.get().isCrossOrigin());
+
+		missing.set(null);
+		withoutBoundCookie();
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, "same-origin");
+		tester.startPage(StartPage.class);
+
+		assertFalse(missing.get().isCrossOrigin());
 
 		withoutBoundCookie();
 		tester.startPage(StartPage.class);
 
 		assertFalse(missing.get().isCookiePresent());
-		assertFalse(missing.get().isCrossSite());
+		assertFalse(missing.get().isCrossOrigin());
 		assertNull(missing.get().getSkippedRefresh());
 	}
 
