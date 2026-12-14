@@ -33,9 +33,9 @@ The listener is configured through _ResourceIsolationConfiguration_, which we ge
  }
 ----
 
-_setEnabled(false)_ turns the protection off. An application must not add a _ResourceIsolationRequestCycleListener_ to its request cycle listeners itself while the configuration is enabled: it would run next to the default one, and the application refuses to start.
+_setEnabled(false)_ turns the protection off. An application must not add a _ResourceIsolationRequestCycleListener_ to its request cycle listeners itself, whether the configuration is enabled or not: the application refuses to start when it finds one. A subclass of the listener is registered through the configuration instead, as shown below.
 
-By default _ResourceIsolationRequestCycleListener_ checks only event handlers requests, i.e. a cross-origin requests cannot execute _Link.onClick()_ or submit forms (_Form.onSubmit()_). Any request to render pages are still allowed so Wicket pages could be easily embedded in other applications. To extend CSRF protection to pages we can register a subclass of the listener that overrides _isChecked(IRequestHandler handler)_ to make it return always _true_. The configuration creates the listener with a factory, which we replace:
+By default _ResourceIsolationRequestCycleListener_ checks only event handlers requests, i.e. a cross-origin requests cannot execute _Link.onClick()_ or submit forms (_Form.onSubmit()_). Any request to render pages are still allowed so Wicket pages could be easily embedded in other applications. To extend CSRF protection to page renders we can register a subclass of the listener that overrides _isChecked(IRequestHandler handler)_ to check _RenderPageRequestHandler_ as well. The configuration creates the listener with a factory, which we replace:
 
 [source,java]
 ----
@@ -46,8 +46,8 @@ By default _ResourceIsolationRequestCycleListener_ checks only event handlers re
 	.setListenerFactory(configuration -> new ResourceIsolationRequestCycleListener(configuration) {
 	    @Override
 	    protected boolean isChecked(IRequestHandler handler) {
-	        //check everything
-	        return true;
+	        // check page renders too
+	        return super.isChecked(handler) || handler instanceof RenderPageRequestHandler;
 	    }
 	});
   // ...

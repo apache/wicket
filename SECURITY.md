@@ -194,6 +194,8 @@ as is anything else in `ResourceIsolationRequestCycleListener` itself.
 Nor does it cover the WebSocket handshake. From Wicket 12 on,
 `wicket-native-websocket` adds `OriginResourceIsolationPolicy` as a fallback
 policy, wrapped in a `WebSocketHandshakePolicy` that consults it only for a
+handshake: the request the WebSocket support marks as the handshake the container
+accepted, which over HTTP/2 carries no `Upgrade` or `Sec-WebSocket-Key`, or a
 request carrying `Upgrade: websocket`, `Sec-WebSocket-Key` and
 `Sec-WebSocket-Version`. Chromium sends no Fetch Metadata with a WebSocket
 handshake, so this is what decides its handshakes. The limits listed above do not

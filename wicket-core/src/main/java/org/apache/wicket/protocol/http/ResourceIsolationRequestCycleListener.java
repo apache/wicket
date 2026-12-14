@@ -59,15 +59,16 @@ import org.slf4j.LoggerFactory;
  * This {@link RequestCycle} listener ensures resource isolation, adding a layer of protection for
  * modern browsers that prevent <em>Cross-Site Request Forgery</em> attacks.
  * <p>
- * {@link WebApplication} registers it by default, created from the
- * {@link ResourceIsolationConfiguration} in
+ * {@link WebApplication} registers it by default, ahead of the request cycle listeners of the
+ * application, created from the {@link ResourceIsolationConfiguration} in
  * {@link org.apache.wicket.settings.SecuritySettings#getResourceIsolationConfiguration()}. That
  * configuration selects the {@link IResourceIsolationPolicy}s - only
  * {@link FetchMetadataResourceIsolationPolicy} by default - the actions to take and the URL paths
  * that are exempted because they are intended to be used cross-site. A subclass is registered
  * through {@link ResourceIsolationConfiguration#setListenerFactory(java.util.function.Function)}.
- * An application must not add a listener of this class to its request cycle listeners while the
- * configuration is enabled: {@link WebApplication} refuses to start when it finds one.
+ * An application must not add a listener of this class to its request cycle listeners itself:
+ * {@link WebApplication} refuses to start when it finds one, whether the configuration is enabled
+ * or not.
  * <p>
  * Learn more about Fetch Metadata and resource isolation at
  * <a href="https://web.dev/fetch-metadata">https://web.dev/fetch-metadata/</a>
@@ -198,8 +199,9 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 *            the policies to check requests against.
 	 * @deprecated configure the listener through
 	 *             {@link org.apache.wicket.settings.SecuritySettings#getResourceIsolationConfiguration()},
-	 *             which {@link WebApplication} registers it from, or create it with
-	 *             {@link #ResourceIsolationRequestCycleListener(ResourceIsolationConfiguration)}
+	 *             which {@link WebApplication} registers it from; a subclass returned by
+	 *             {@link ResourceIsolationConfiguration#setListenerFactory(java.util.function.Function)}
+	 *             uses {@link #ResourceIsolationRequestCycleListener(ResourceIsolationConfiguration)}
 	 */
 	@Deprecated(since = "12.0.0", forRemoval = true)
 	public ResourceIsolationRequestCycleListener(IResourceIsolationPolicy... policies)

@@ -25,7 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
+import org.apache.wicket.protocol.http.IResourceIsolationPolicy.RequestType;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
+import org.apache.wicket.protocol.http.OriginResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
@@ -100,18 +102,6 @@ class DefaultWebSocketResourceIsolationTest
 		assertTrue(fallback.get(0) instanceof WebSocketHandshakePolicy);
 	}
 
-	@Test
-	void aHandshakeWithFetchMetadataIsAccepted()
-	{
-		RecordingPage page = startPage();
-
-		WebSocketTester webSocket = new WebSocketTester(tester, page);
-		webSocket.sendMessage("message");
-
-		assertTrue(webSocket.isConnectionOpen());
-		assertEquals(List.of("message"), RecordingPage.MESSAGES);
-	}
-
 	/**
 	 * Chromium sends no Fetch Metadata with a handshake, only {@code Origin}.
 	 */
@@ -142,6 +132,46 @@ class DefaultWebSocketResourceIsolationTest
 	}
 
 	/**
+	 * A sandboxed frame on any site opens a handshake with {@code Origin: null}.
+	 */
+	@Test
+	void aHandshakeFromAnOpaqueOriginIsDisallowed()
+	{
+		WebSocketHandshakePolicy policy = new WebSocketHandshakePolicy(
+			new OriginResourceIsolationPolicy());
+		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
+			tester.getHttpSession(), null);
+		request.setMethod("GET");
+		request.setHeader("Upgrade", "websocket");
+		request.setHeader("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
+		request.setHeader("Sec-WebSocket-Version", "13");
+		request.setHeader(WebRequest.HEADER_ORIGIN, "null");
+
+		assertEquals(ResourceIsolationOutcome.DISALLOWED,
+			policy.isRequestAllowed(request, null, RequestType.LISTENER));
+	}
+
+	/**
+	 * A handshake over HTTP/2 is an extended {@code CONNECT} without {@code Upgrade} and
+	 * {@code Sec-WebSocket-Key}.
+	 */
+	@Test
+	void aSameOriginHandshakeOverHttp2WithoutFetchMetadataIsAccepted()
+	{
+		RecordingPage page = startPage();
+
+		MockHttpServletRequest request = newHandshake(page);
+		request.setHeader("Sec-WebSocket-Version", "13");
+		request.setHeader(WebRequest.HEADER_ORIGIN,
+			request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort());
+		TestWebSocketProcessor processor = open(request);
+		processor.onMessage("message");
+
+		assertTrue(processor.getTestConnection().isOpen());
+		assertEquals(List.of("message"), RecordingPage.MESSAGES);
+	}
+
+	/**
 	 * Messages carry no headers of their own, so only the handshake is judged.
 	 */
 	@Test
@@ -154,6 +184,7 @@ class DefaultWebSocketResourceIsolationTest
 		webSocket.sendMessage("one");
 		webSocket.sendMessage("two");
 
+		assertTrue(webSocket.isConnectionOpen());
 		assertEquals(List.of("one", "two"), RecordingPage.MESSAGES);
 		assertEquals(1, asked.get());
 	}
@@ -187,12 +218,7 @@ class DefaultWebSocketResourceIsolationTest
 
 	private TestWebSocketProcessor open(RecordingPage page, String... headers)
 	{
-		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
-			tester.getHttpSession(), null);
-		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
-		request.addParameter("pageId", String.valueOf(page.getPageId()));
-		request.addParameter("context", RecordingPage.class.getName());
-		request.setMethod("GET");
+		MockHttpServletRequest request = newHandshake(page);
 		request.setHeader("Upgrade", "websocket");
 		request.setHeader("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
 		request.setHeader("Sec-WebSocket-Version", "13");
@@ -200,6 +226,22 @@ class DefaultWebSocketResourceIsolationTest
 		{
 			request.setHeader(headers[i], headers[i + 1]);
 		}
+		return open(request);
+	}
+
+	private MockHttpServletRequest newHandshake(RecordingPage page)
+	{
+		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
+			tester.getHttpSession(), null);
+		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
+		request.addParameter("pageId", String.valueOf(page.getPageId()));
+		request.addParameter("context", RecordingPage.class.getName());
+		request.setMethod("GET");
+		return request;
+	}
+
+	private TestWebSocketProcessor open(MockHttpServletRequest request)
+	{
 		TestWebSocketProcessor processor = new TestWebSocketProcessor(request,
 			tester.getApplication())
 		{

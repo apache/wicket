@@ -166,7 +166,9 @@ getSecuritySettings().getResourceIsolationConfiguration()
 
 ### An application that registers the listener itself does not start
 
-If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleListeners()`, the application now fails to start with an `IllegalStateException`, because it would run next to the one Wicket registers. Move its configuration to the settings: the arguments of the constructor become `setPolicies(...)`, and `setUnknownOutcomeAction`, `setDisallowedOutcomeAction`, `setErrorCode`, `setErrorMessage` and `addExemptedPaths` move to the configuration unchanged. Those methods, and the constructor that takes policies, are deprecated on the listener. To keep registering a listener of your own, call `setEnabled(false)` on the configuration first. A listener added after `init()` is not detected, and then runs next to the default one.
+If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleListeners()`, the application now fails to start with an `IllegalStateException`, also when the configuration is disabled, because the listener Wicket registers is the only one there may be. Move its configuration to the settings: the arguments of the constructor become `setPolicies(...)`, and `setUnknownOutcomeAction`, `setDisallowedOutcomeAction`, `setErrorCode`, `setErrorMessage` and `addExemptedPaths` move to the configuration unchanged. Those methods, and the constructor that takes policies, are deprecated on the listener. A subclass is registered with `setListenerFactory`. A listener added after `init()` is not detected, and then runs next to the default one.
+
+The default listener is registered ahead of the request cycle listeners the application adds, so it sees every request before they do.
 
 `WebSocketAwareResourceIsolationRequestCycleListener` is deprecated as well. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, so the subclass adds nothing.
 

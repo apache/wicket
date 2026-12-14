@@ -71,8 +71,9 @@ public class ResourceIsolationConfiguration
 
 	/**
 	 * Sets whether {@link WebApplication} registers the listener. Disabling it removes the
-	 * protection against <em>Cross-Site Request Forgery</em> that the listener gives, unless the
-	 * application provides its own.
+	 * protection against <em>Cross-Site Request Forgery</em> that the listener gives. It does not
+	 * allow the application to register a {@link ResourceIsolationRequestCycleListener} itself:
+	 * {@link WebApplication} refuses to start when it finds one.
 	 *
 	 * @param enabled
 	 *            {@code false} to register no listener

@@ -800,20 +800,18 @@ public abstract class WebApplication extends Application
 
 		ResourceIsolationConfiguration isolationConfig = getSecuritySettings()
 			.getResourceIsolationConfiguration();
+		if (containsResourceIsolationListener(getRequestCycleListeners()))
+		{
+			throw new IllegalStateException("The application registered a " +
+				ResourceIsolationRequestCycleListener.class.getSimpleName() +
+				" of its own. Configure the one Wicket registers through " +
+				"getSecuritySettings().getResourceIsolationConfiguration() instead, with " +
+				"setListenerFactory() for a subclass.");
+		}
 		if (isolationConfig.isEnabled())
 		{
-			if (containsResourceIsolationListener(getRequestCycleListeners()))
-			{
-				throw new IllegalStateException("The application registered a " +
-					ResourceIsolationRequestCycleListener.class.getSimpleName() +
-					" of its own, next to the one Wicket registers by default. Configure the " +
-					"default one through " +
-					"getSecuritySettings().getResourceIsolationConfiguration() instead, with " +
-					"setListenerFactory() for a subclass, or disable it there with " +
-					"setEnabled(false) to keep registering your own.");
-			}
-			getRequestCycleListeners()
-				.add(isolationConfig.getListenerFactory().apply(isolationConfig));
+			getRequestCycleListeners().addFirst(Args.notNull(
+				isolationConfig.getListenerFactory().apply(isolationConfig), "listener"));
 		}
 	}
 

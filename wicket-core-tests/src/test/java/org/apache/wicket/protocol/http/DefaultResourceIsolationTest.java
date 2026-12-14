@@ -31,6 +31,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.request.cycle.IRequestCycleListener;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.cycle.RequestCycleListenerCollection;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.util.tester.WicketTester;
@@ -165,16 +166,49 @@ class DefaultResourceIsolationTest
 	}
 
 	@Test
-	void anApplicationMayRegisterItsOwnListenerWhenTheDefaultIsDisabled()
+	void anApplicationMayNotRegisterItsOwnListenerWhenTheDefaultIsDisabled()
 	{
 		ResourceIsolationRequestCycleListener own = new ResourceIsolationRequestCycleListener(
 			new ResourceIsolationConfiguration());
-		start(app -> {
+
+		assertThrows(IllegalStateException.class, () -> start(app -> {
 			app.getSecuritySettings().getResourceIsolationConfiguration().setEnabled(false);
 			app.getRequestCycleListeners().add(own);
+		}));
+	}
+
+	/**
+	 * The listener records where a request came from before a listener of the application can
+	 * interrupt it, so that the destination it remembers is judged by that origin when resumed.
+	 */
+	@Test
+	void theListenerBeginsTheRequestBeforeTheApplicationsListeners()
+	{
+		List<String> order = new ArrayList<>();
+		start(app -> {
+			app.getSecuritySettings().getResourceIsolationConfiguration().setListenerFactory(
+				configuration -> new ResourceIsolationRequestCycleListener(configuration)
+				{
+					@Override
+					public void onBeginRequest(RequestCycle cycle)
+					{
+						order.add("isolation");
+						super.onBeginRequest(cycle);
+					}
+				});
+			app.getRequestCycleListeners().add(new IRequestCycleListener()
+			{
+				@Override
+				public void onBeginRequest(RequestCycle cycle)
+				{
+					order.add("application");
+				}
+			});
 		});
 
-		assertEquals(List.of(own), isolationListeners());
+		tester.startPage(FirstPage.class);
+
+		assertEquals(List.of("isolation", "application"), order.subList(0, 2));
 	}
 
 	private void start(Consumer<WebApplication> init)
