@@ -17,9 +17,10 @@
 package org.apache.wicket.markup;
 
 /**
- * This class is for framework purposes only, which is why the class is (default) protected.
+ * This class is for framework purposes only.
  * <p>
- * A RawMarkup element represents a hunk of unparsed HTML containing any arbitrary content.
+ * A RawMarkup element represents a hunk of unparsed HTML containing any arbitrary content. <b>It
+ * is written to the response as is, without escaping.</b>
  * 
  * @see MarkupElement
  * @author Jonathan Locke
