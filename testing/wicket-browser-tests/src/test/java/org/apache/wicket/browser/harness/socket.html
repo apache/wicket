@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!--
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+-->
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>Opens a WebSocket to the URL in its "url" parameter</title>
+</head>
+<body>
+	<ol id="events"></ol>
+	<script>
+		(function () {
+			'use strict';
+
+			function record(text) {
+				const item = document.createElement('li');
+				item.textContent = text;
+				document.getElementById('events').appendChild(item);
+				if (window.parent !== window) {
+					window.parent.postMessage(text, '*');
+				}
+			}
+
+			function connect(url) {
+				const socket = new WebSocket(url);
+				socket.onopen = function () {
+					record('opened');
+					socket.send('ping');
+				};
+				socket.onmessage = function (event) {
+					record('message ' + event.data);
+				};
+				socket.onclose = function (event) {
+					record('closed ' + event.code + ' ' + event.reason);
+				};
+				socket.onerror = function () {
+					record('error');
+				};
+			}
+
+			// Chrome sends a WebSocket over HTTP/2 only on a connection it already has
+			const url = new URL(new URLSearchParams(location.search).get('url'));
+			const origin = url.protocol.replace('ws', 'http') + '//' + url.host;
+			fetch(origin + '/static/connect', { mode: 'no-cors', credentials: 'include' })
+				.catch(function () {})
+				.then(function () {
+					connect(url.href);
+				});
+		})();
+	</script>
+</body>
+</html>
