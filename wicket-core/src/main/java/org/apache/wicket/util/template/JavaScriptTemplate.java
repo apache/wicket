@@ -25,6 +25,11 @@ import org.apache.wicket.core.util.string.JavaScriptUtils;
 
 /**
  * Decorates a <code>TextTemplate</code> with JavaScript tags.
+ * <p>
+ * <b>The result is a &lt;script&gt; element that is meant to be written to the markup as is,
+ * without escaping.</b> The values interpolated into the decorated template must be escaped for
+ * JavaScript by the code that supplies them.
+ * </p>
  * 
  * @author Eelco Hillenius
  * @since 1.2.6

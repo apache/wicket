@@ -2014,9 +2014,18 @@ public class Form<T> extends WebMarkupContainer
 	}
 
 	/**
+	 * Writes the given query parameters to the buffer as hidden &lt;input&gt; elements. The default
+	 * implementation decodes each name and value and escapes it with
+	 * {@link Strings#escapeMarkup(CharSequence)}.
+	 * <p>
+	 * <b>What an override appends to the buffer ends up in the markup as is, without
+	 * escaping.</b>
+	 * </p>
 	 *
 	 * @param params
+	 *            the URL encoded parameters, each of the form {@code name=value}
 	 * @param buffer
+	 *            the buffer to append the markup to
 	 */
 	protected void writeParamsAsHiddenFields(String[] params, AppendingStringBuffer buffer)
 	{

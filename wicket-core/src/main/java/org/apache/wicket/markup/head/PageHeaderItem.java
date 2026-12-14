@@ -19,6 +19,10 @@ package org.apache.wicket.markup.head;
 /**
  * A special {@link StringHeaderItem} that is used for the &lt;head&gt; of a page, including the
  * &lt;wicket:head&gt; for subclasses of a page.
+ * <p>
+ * Like any {@link StringHeaderItem}, <b>the string is written to the &lt;head&gt; as is, without
+ * escaping</b>. It is meant to carry markup taken from the page's markup files.
+ * </p>
  * 
  * @author papegaaij
  */
@@ -29,6 +33,7 @@ public class PageHeaderItem extends StringHeaderItem
 	 * Construct.
 	 * 
 	 * @param string
+	 *            markup to be rendered to head as is, without escaping
 	 */
 	public PageHeaderItem(CharSequence string)
 	{

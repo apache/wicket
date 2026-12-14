@@ -888,6 +888,11 @@ public abstract class FormComponent<T> extends LabeledWebMarkupContainer
 	/**
 	 * Gets current value for a form component, which can be either input data entered by the user,
 	 * or the component's model object if no input was provided.
+	 * <p>
+	 * Both are escaped with {@link Strings#escapeMarkup(CharSequence)} only while
+	 * {@link #getEscapeModelStrings()} is set. With the flag cleared, the input is returned as it
+	 * came from the client and the model value as {@link #getModelValue()} returns it.
+	 * </p>
 	 * 
 	 * @return The value
 	 */
@@ -1309,6 +1314,11 @@ public abstract class FormComponent<T> extends LabeledWebMarkupContainer
 	}
 
 	/**
+	 * The default returns {@link #getDefaultModelObjectAsString()}, which escapes the value
+	 * according to {@link #getEscapeModelStrings()}. <b>The return value is used as is</b>: a
+	 * component such as {@link TextArea} writes it into its body without escaping it again, so an
+	 * override must escape it the same way while the flag is set.
+	 * 
 	 * @return Value to return when model value is needed
 	 */
 	protected String getModelValue()
