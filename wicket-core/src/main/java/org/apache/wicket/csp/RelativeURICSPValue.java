@@ -19,7 +19,6 @@ package org.apache.wicket.csp;
 import java.net.URI;
 import java.net.URISyntaxException;
 
-import org.apache.wicket.request.UrlUtils;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.lang.Args;
 
@@ -53,13 +52,14 @@ public class RelativeURICSPValue implements CSPRenderable
 	@Override
 	public void checkValidityForSrc()
 	{
-		if (!UrlUtils.isRelative(relativeUri))
-		{
-			throw new IllegalArgumentException("Expected a relative URI, but got " + relativeUri);
-		}
 		try
 		{
-			new URI("https://example.com/" + relativeUri);
+			URI uri = new URI(relativeUri);
+			if (uri.getScheme() != null || uri.getRawAuthority() != null)
+			{
+				throw new IllegalArgumentException(
+					"Expected a relative URI, but got " + relativeUri);
+			}
 		}
 		catch (URISyntaxException urise)
 		{

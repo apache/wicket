@@ -17,6 +17,8 @@
 package org.apache.wicket.csp;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -160,41 +162,30 @@ class CSPDirectiveTest {
                 configuration.renderHeaderValue(null, null));
     }
 
-    @Test
-    void reportUriAcceptsRelativePath()
+    @ParameterizedTest
+    @ValueSource(strings = { "cspviolation", "/csp-report" })
+    void reportUriAcceptsRelativePath(String path)
     {
-        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().reportBackAt("cspviolation");
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().reportBackAt(path);
 
-        assertEquals("cspviolation",
+        assertEquals(path,
                 configuration.getDirectives().get(CSPDirective.REPORT_URI).get(0).toString());
     }
 
-    @Test
-    void reportUriRejectsAbsoluteUrl()
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://evil.example/report",
+            "http://report.example.com",
+            "//evil.example/report",
+            "https:evil.example/r",
+            "javascript:alert(1)",
+            "data:text/plain,x",
+            "csp violation"
+    })
+    void reportUriRejectsInvalidOrNonRelativePath(String path)
     {
         assertThrows(IllegalArgumentException.class,
-                () -> new CSPHeaderConfiguration().reportBackAt("https://evil.example/report"));
-    }
-
-    @Test
-    void reportUriRejectsProtocolRelativeUrl()
-    {
-        assertThrows(IllegalArgumentException.class,
-                () -> new CSPHeaderConfiguration().reportBackAt("//evil.example/report"));
-    }
-
-    @Test
-    void reportUriRejectsMalformedPath()
-    {
-        assertThrows(IllegalArgumentException.class,
-                () -> new CSPHeaderConfiguration().reportBackAt("csp violation"));
-    }
-
-    @Test
-    void reportUriRejectsAbsoluteUriValue()
-    {
-        assertThrows(IllegalArgumentException.class, () ->
-                CSPDirective.REPORT_URI.checkValueForDirective(new RelativeURICSPValue("http://report.example.com"), List.of()));
+                () -> new CSPHeaderConfiguration().reportBackAt(path));
     }
 
     @Test
