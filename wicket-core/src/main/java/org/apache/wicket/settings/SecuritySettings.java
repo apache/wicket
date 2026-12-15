@@ -87,10 +87,10 @@ public class SecuritySettings
 	private CrossOriginEmbedderPolicyConfiguration crossOriginEmbedderPolicyConfiguration = new CrossOriginEmbedderPolicyConfiguration(
 		CoepMode.REPORTING);
 
-	/** Authorizer for component instantiations */
 	private final ResourceIsolationConfiguration resourceIsolationConfiguration =
 		new ResourceIsolationConfiguration();
 
+	/** Authorizer for component instantiations */
 	private static final IUnauthorizedComponentInstantiationListener DEFAULT_UNAUTHORIZED_COMPONENT_INSTANTIATION_LISTENER = new IUnauthorizedComponentInstantiationListener()
 	{
 		/**

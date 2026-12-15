@@ -30,10 +30,14 @@ import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPoli
 import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER;
 import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.VARY_HEADER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.RequestType;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.request.component.IRequestablePage;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.BeforeEach;
@@ -242,6 +246,26 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 	}
 
 	/**
+	 * Browsers send no Fetch Metadata over plain HTTP to a host other than localhost, so the cause
+	 * of the refusal is logged once, and not for requests that are not refused for that reason.
+	 */
+	@Test
+	void aPlainHttpRefusalWithoutFetchMetadataIsWarnedAboutOnce()
+	{
+		MockHttpServletRequest plainHttp = newRequest();
+		MockHttpServletRequest secure = newRequest();
+		secure.setSecure(true);
+		MockHttpServletRequest withFetchMetadata = newRequest();
+		withFetchMetadata.setHeader(SEC_FETCH_SITE_HEADER, CROSS_SITE);
+
+		assertFalse(listener.warnOnceIfRefusedForPlainHttp(plainHttp, CsrfAction.ALLOW));
+		assertFalse(listener.warnOnceIfRefusedForPlainHttp(secure, CsrfAction.ABORT));
+		assertFalse(listener.warnOnceIfRefusedForPlainHttp(withFetchMetadata, CsrfAction.ABORT));
+		assertTrue(listener.warnOnceIfRefusedForPlainHttp(plainHttp, CsrfAction.ABORT));
+		assertFalse(listener.warnOnceIfRefusedForPlainHttp(plainHttp, CsrfAction.SUPPRESS));
+	}
+
+	/**
 	 * Tests that a POST is not a simple top-level navigation request and is blocked
 	 */
 	@Test
@@ -333,6 +357,11 @@ public class ResourceIsolationRequestCycleListenerTest extends WicketTestCase
 
 		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, CROSS_SITE);
 		assertRequestAccepted();
+	}
+
+	private MockHttpServletRequest newRequest()
+	{
+		return new MockHttpServletRequest(tester.getApplication(), tester.getHttpSession(), null);
 	}
 
 	private void assertRequestAborted()

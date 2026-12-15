@@ -41,7 +41,6 @@ import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
-import org.apache.wicket.protocol.ws.WebSocketAwareResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.ws.WebSocketHandshakePolicy;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
@@ -159,29 +158,13 @@ class WebSocketResourceIsolationTest
 	}
 
 	/**
-	 * The variant meant for applications that use WebSockets skips the messages, but not the
-	 * connection they are sent over.
-	 */
-	@Test
-	void theWebSocketAwareListenerRefusesACrossSiteConnection()
-	{
-		register(new WebSocketAwareResourceIsolationRequestCycleListener());
-		RecordingPage page = startPage();
-
-		TestWebSocketProcessor processor = connect(page.getPageId(), SEC_FETCH_SITE, "cross-site");
-		processor.onMessage(MESSAGE);
-
-		assertRefused(processor);
-	}
-
-	/**
 	 * A sibling origin, such as another subdomain, is refused unless the application trusts the
 	 * origins of its own site.
 	 */
 	@Test
 	void aSameSiteConnectionIsRefusedByDefault()
 	{
-		register(new WebSocketAwareResourceIsolationRequestCycleListener());
+		register(new ResourceIsolationRequestCycleListener());
 		RecordingPage page = startPage();
 
 		TestWebSocketProcessor processor = connect(page.getPageId(), SEC_FETCH_SITE, "same-site");

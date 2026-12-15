@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -170,6 +171,8 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	private final Set<String> exemptedPaths = new HashSet<>();
 	
 	private final List<IResourceIsolationPolicy> resourceIsolationPolicies = new ArrayList<>();
+
+	private final AtomicBoolean plainHttpWarned = new AtomicBoolean();
 
 	/**
 	 * The key {@link #recordOrigin(HttpServletRequest)} records the request method under. Not a
@@ -488,6 +491,7 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 			}
 			else if (ResourceIsolationOutcome.UNKNOWN.equals(outcome))
 			{
+				warnOnceIfRefusedForPlainHttp(containerRequest, unknownOutcomeAction);
 				unknownOutcomeAction.apply(this, containerRequest, targetedPage);
 			}
 		}
@@ -568,6 +572,7 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 		else if (ResourceIsolationOutcome.UNKNOWN.equals(outcome))
 		{
 			action = unknownOutcomeAction;
+			warnOnceIfRefusedForPlainHttp(request, action);
 		}
 		else
 		{
@@ -674,6 +679,25 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 			}
 		}
 		return ResourceIsolationOutcome.UNKNOWN;
+	}
+
+	boolean warnOnceIfRefusedForPlainHttp(HttpServletRequest request, CsrfAction action)
+	{
+		if (action == CsrfAction.ALLOW || request.isSecure() ||
+			!Strings.isEmpty(
+				request.getHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER)) ||
+			!plainHttpWarned.compareAndSet(false, true))
+		{
+			return false;
+		}
+		log.warn("A request over plain HTTP to {} carried no Fetch Metadata and was refused. " +
+			"Browsers send Fetch Metadata only to HTTPS and localhost. Serve the application " +
+			"over HTTPS, have the servlet container handle the forwarded headers when a proxy " +
+			"terminates TLS, or allow requests with an unknown outcome with " +
+			"setUnknownOutcomeAction(CsrfAction.ALLOW) on " +
+			"SecuritySettings#getResourceIsolationConfiguration(). This is logged only once.",
+			request.getRequestURL());
+		return true;
 	}
 
 	private static ResourceIsolationOutcome stricter(ResourceIsolationOutcome one,

@@ -170,19 +170,33 @@ If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleLi
 
 The default listener is registered ahead of the request cycle listeners the application adds, so it sees every request before they do.
 
-`WebSocketAwareResourceIsolationRequestCycleListener` is deprecated as well. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, so the subclass adds nothing.
+`WebSocketAwareResourceIsolationRequestCycleListener` has been removed: remove its registration. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, which is all the subclass did.
 
 ### Requests without Fetch Metadata are aborted
 
 By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Until Wicket 11, its default constructor also added `OriginResourceIsolationPolicy`, which decided requests without `Sec-Fetch-*` headers by their `Origin` or `Referer`. Now the outcome of such a request is unknown, and an unknown outcome aborts a listener invocation. This affects:
 
 - browsers that send no Fetch Metadata;
-- pages served over plain HTTP to a host other than `localhost`, because browsers send Fetch Metadata only to secure origins;
+- pages served over plain HTTP to a host other than `localhost`, because browsers send Fetch Metadata only to secure origins. The listener logs a warning the first time it refuses such a request;
 - HTTP clients other than browsers, and proxies that remove these headers.
 
 `setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
 
+### WebSocket connections
+
 With `wicket-native-websocket`, the opening of a WebSocket connection to a page is judged by the same configuration. Chromium sends no Fetch Metadata with a WebSocket handshake, so `wicket-native-websocket` adds a fallback policy that judges a handshake without it by its `Origin`. It is added with `addFallbackPolicies`, so it stays when the application calls `setPolicies`.
+
+That fallback accepts only an `Origin` that matches the scheme, host and port the servlet container reports for the handshake. Behind a proxy that terminates TLS, the container itself has to handle the forwarded headers, for example with Tomcat's `RemoteIpValve` or Jetty's `ForwardedRequestCustomizer`. Otherwise every connection from Chromium is closed with code 1008, while other browsers, which do send Fetch Metadata, connect. `XForwardedRequestWrapperFactory` does not apply to WebSocket connections.
+
+An application that accepts other origins as well, for example with `setSameSiteAllowed(true)`, accepts them on a handshake without Fetch Metadata with a handshake policy of its own, which is consulted before the fallback:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+		new WebSocketHandshakePolicy(new OriginResourceIsolationPolicy().addAcceptedOrigin("example.com")));
+```
+
+`addAcceptedOrigin("example.com")` accepts `example.com` and every subdomain of it.
 
 ### Tests
 
