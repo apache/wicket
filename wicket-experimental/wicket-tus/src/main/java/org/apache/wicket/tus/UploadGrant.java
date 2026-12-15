@@ -119,7 +119,8 @@ public record UploadGrant(String uploadFieldId, String context, long fileMaxSize
 		return UPLOAD_ID + '=' + encoded(uploadFieldId) + '&' +
 			FILE_MAX_SIZE + '=' + fileMaxSize + '&' +
 			UPLOAD_TOKEN + '=' + encoded(token(signer, owner)) + '&' +
-			EXPIRES + '=' + expires + (context != null ? '&' + CONTEXT + '=' + encoded(context) : "");
+			EXPIRES + '=' + expires +
+			(context != null ? '&' + CONTEXT + '=' + encoded(context) : "");
 	}
 
 	/**

@@ -18,7 +18,6 @@ package org.apache.wicket.tus;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Serializable;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.StringJoiner;
 import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
@@ -53,14 +53,13 @@ import org.slf4j.LoggerFactory;
  * carries the name the file was stored under in the header {@value #FILE_NAME_HEADER}.
  * <p>
  * It uses nothing but the JDK: an adapter reads its request as a {@link TusRequest}, and writes the
- * {@link TusAnswer} to its response.
+ * {@link TusAnswer} to its response. Like its registry, it lives in memory and is not
+ * serializable.
  *
  * @since 12.0.0
  */
-public class TusHandler implements Serializable
+public class TusHandler
 {
-	private static final long serialVersionUID = 1L;
-
 	private static final Logger LOG = LoggerFactory.getLogger(TusHandler.class);
 
 	/** The version of tus spoken. */
@@ -104,7 +103,12 @@ public class TusHandler implements Serializable
 
 	private static final int BUFFER = 64 * 1024;
 
-	private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.RFC_1123_DATE_TIME
+	/**
+	 * The IMF-fixdate of RFC 7231 that tus asks for, whose day has two digits, unlike that of
+	 * {@link DateTimeFormatter#RFC_1123_DATE_TIME}.
+	 */
+	private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter
+		.ofPattern("EEE, dd MMM yyyy HH:mm:ss 'GMT'", Locale.ENGLISH)
 		.withZone(ZoneOffset.UTC);
 
 	private final UploadRegistry registry;
@@ -271,6 +275,8 @@ public class TusHandler implements Serializable
 
 	private TusAnswer head(UploadGrant grant, ResumableUpload upload, TusAnswer answer)
 	{
+		// what a cache kept would tell the client a stale offset
+		answer.header("Cache-Control", "no-store");
 		if (upload == null)
 		{
 			return answer.status(404);
@@ -282,6 +288,10 @@ public class TusHandler implements Serializable
 		}
 		answer.header("Upload-Offset", String.valueOf(upload.getOffset()));
 		answer.header("Upload-Length", String.valueOf(upload.getLength()));
+		if (!upload.getMetadata().isEmpty())
+		{
+			answer.header("Upload-Metadata", metadataHeaderOf(upload.getMetadata()));
+		}
 		if (upload.isStored() && grant.uploadFieldId().equals(upload.getStoredFieldId()))
 		{
 			answer.header(FILE_NAME_HEADER, upload.getStoredName());
@@ -517,5 +527,19 @@ public class TusHandler implements Serializable
 			}
 		}
 		return metadata;
+	}
+
+	/**
+	 * @param metadata
+	 *            the pairs of an upload's {@code Upload-Metadata}
+	 * @return the header again, its values in base64
+	 */
+	static String metadataHeaderOf(Map<String, String> metadata)
+	{
+		Base64.Encoder base64 = Base64.getEncoder();
+		StringJoiner header = new StringJoiner(",");
+		metadata.forEach((key, value) -> header.add(value.isEmpty() ? key
+			: key + " " + base64.encodeToString(value.getBytes(StandardCharsets.UTF_8))));
+		return header.toString();
 	}
 }

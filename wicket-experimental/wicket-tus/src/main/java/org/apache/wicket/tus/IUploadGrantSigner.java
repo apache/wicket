@@ -56,7 +56,8 @@ public interface IUploadGrantSigner extends Serializable
 
 	/**
 	 * Tells whether the key ends with the HTTP session: then a grant holds as long as the session
-	 * that rendered it, and does not expire by default, see {@link UploadRegistry#getGrantExpiry()}.
+	 * that rendered it, and does not expire by default, see
+	 * {@link UploadRegistry#getGrantExpiry()}.
 	 *
 	 * @return whether the key ends with the session, {@code false} by default
 	 */

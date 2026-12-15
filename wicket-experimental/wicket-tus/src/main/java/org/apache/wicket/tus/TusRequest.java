@@ -20,8 +20,10 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * A request of the tus protocol, as the {@link TusHandler} reads it: a servlet request, a request of
- * a web framework or of a server that is no servlet container adapts to it.
+ * A request of the tus protocol, as the {@link TusHandler} reads it: a servlet request, a request
+ * of a web framework or of a server that is no servlet container adapts to it.
+ * <p>
+ * The handler reads a request in the thread that called it, and keeps nothing of it afterwards.
  *
  * @since 12.0.0
  */
@@ -33,8 +35,12 @@ public interface TusRequest
 	String getMethod();
 
 	/**
+	 * Reads a header. Its name is matched ignoring case, as in HTTP: an adapter backed by a map of
+	 * its own has to find {@code Upload-Offset} however the client wrote it, and HTTP/2 sends every
+	 * name in lower case.
+	 *
 	 * @param name
-	 *            the name of a header
+	 *            the name of a header, in any case
 	 * @return its first value, {@code null} without one
 	 */
 	String getHeader(String name);
@@ -44,13 +50,19 @@ public interface TusRequest
 	 *
 	 * @param name
 	 *            the name of a parameter of the query
-	 * @return its first value, {@code null} without one
+	 * @return its first value, percent-decoded, {@code null} without one
 	 */
 	String getQueryParameter(String name);
 
 	/**
-	 * @return the path of the URL, without the query, which the address of a new upload is made
-	 *         relative to
+	 * Tells the path of the URL as the client sent it, as a servlet's {@code getRequestURI()}
+	 * does: from its leading slash, with the context path, without the query and not decoded. The
+	 * handler only reads its last segment, leaving out the path parameters after a {@code ;}, such
+	 * as a {@code jsessionid}: the address of a new upload, in the header {@code Location}, is that
+	 * segment, a slash and the id of the upload, or the id alone after a path ending with a slash,
+	 * relative to the URL of the request.
+	 *
+	 * @return the path of the URL
 	 */
 	String getPath();
 
@@ -68,7 +80,11 @@ public interface TusRequest
 	long getContentLength();
 
 	/**
-	 * @return the body, a chunk of a file
+	 * Gives the body, a chunk of a file. The handler asks for it at most once, in a {@code PATCH}
+	 * it takes, reads it to its end or to the length of the chunk at most, and closes it, whether
+	 * reading it succeeded or not.
+	 *
+	 * @return the body
 	 * @throws IOException
 	 *             when it cannot be read
 	 */

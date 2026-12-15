@@ -18,7 +18,6 @@ package org.apache.wicket.tus;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -69,18 +68,19 @@ import org.slf4j.LoggerFactory;
  * characters.</li>
  * </ul>
  * <p>
- * Every limit is read through its getter, which a subclass may override, for an adapter that keeps
- * the settings elsewhere for example.
+ * Every limit is read through its getter, which a subclass may override, to take a limit from
+ * elsewhere for example.
  * <p>
  * An {@link #setUploadsTracker(IUploadsTracker) uploads tracker} hears of each upload created, of
  * its bytes, of its file stored and of its end, and lists the uploads of an owner.
+ * <p>
+ * The registry lives in memory for as long as the application that serves it: it is not
+ * serializable.
  *
  * @since 12.0.0
  */
-public class UploadRegistry implements Serializable
+public class UploadRegistry
 {
-	private static final long serialVersionUID = 1L;
-
 	private static final Logger LOG = LoggerFactory.getLogger(UploadRegistry.class);
 
 	/** The size of a file at most, by default: a gigabyte. */
@@ -122,10 +122,9 @@ public class UploadRegistry implements Serializable
 
 	private final IUploadReceiver receiver;
 
-	private final transient Map<String, ResumableUpload> uploads = new ConcurrentHashMap<>();
+	private final Map<String, ResumableUpload> uploads = new ConcurrentHashMap<>();
 
-	private final transient Map<String, Set<ResumableUpload>> uploadsByOwner =
-		new ConcurrentHashMap<>();
+	private final Map<String, Set<ResumableUpload>> uploadsByOwner = new ConcurrentHashMap<>();
 
 	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
 	private final AtomicLong heldBytes = new AtomicLong();
@@ -134,7 +133,7 @@ public class UploadRegistry implements Serializable
 	 * Held, shared, to tell the tracker of an event, and alone to mark it destroyed, once every
 	 * request telling it something is done.
 	 */
-	private final transient ReentrantReadWriteLock tracking = new ReentrantReadWriteLock();
+	private final ReentrantReadWriteLock tracking = new ReentrantReadWriteLock();
 
 	private volatile boolean destroyed;
 
@@ -164,7 +163,7 @@ public class UploadRegistry implements Serializable
 
 	private int maxMetadataLength = DEFAULT_MAX_METADATA_LENGTH;
 
-	private IUploadGrantSigner grantSigner = HmacGrantSigner.random();
+	private IUploadGrantSigner grantSigner;
 
 	private Duration grantExpiry;
 
@@ -175,7 +174,8 @@ public class UploadRegistry implements Serializable
 	private volatile Instant swept = Instant.EPOCH;
 
 	/**
-	 * Creates the registry.
+	 * Creates the registry, signing the grants with a key of its own, see
+	 * {@link HmacGrantSigner#random()}.
 	 *
 	 * @param folder
 	 *            the folder of the bytes of unfinished uploads, which holds nothing else: the
@@ -185,8 +185,25 @@ public class UploadRegistry implements Serializable
 	 */
 	public UploadRegistry(Path folder, IUploadReceiver receiver)
 	{
+		this(folder, receiver, HmacGrantSigner.random());
+	}
+
+	/**
+	 * Creates the registry.
+	 *
+	 * @param folder
+	 *            the folder of the bytes of unfinished uploads, which holds nothing else: the
+	 *            files the uploads of an earlier run left there are deleted
+	 * @param receiver
+	 *            where the files go once they are whole
+	 * @param grantSigner
+	 *            what signs the grants, see {@link #setGrantSigner(IUploadGrantSigner)}
+	 */
+	public UploadRegistry(Path folder, IUploadReceiver receiver, IUploadGrantSigner grantSigner)
+	{
 		this.folder = Objects.requireNonNull(folder, "folder");
 		this.receiver = Objects.requireNonNull(receiver, "receiver");
+		this.grantSigner = Objects.requireNonNull(grantSigner, "grantSigner");
 		deleteFiles();
 	}
 
@@ -259,8 +276,8 @@ public class UploadRegistry implements Serializable
 
 	/**
 	 * Sets the number of unfinished uploads an owner has at once at most. The registry remembers as
-	 * many uploads of the owner whose file went to the receiver, for a client asking how they ended,
-	 * and forgets the oldest of them beyond.
+	 * many uploads of the owner whose file went to the receiver, for a client asking how they
+	 * ended, and forgets the oldest of them beyond.
 	 *
 	 * @param maxUploadsPerOwner
 	 *            the number, {@link #DEFAULT_MAX_UPLOADS_PER_OWNER} by default
@@ -434,12 +451,12 @@ public class UploadRegistry implements Serializable
 
 	/**
 	 * Sets how long an upload whose file went to the receiver is kept without news of the client,
-	 * when that is shorter than its {@link #setExpiry(Duration) expiry}. It is kept only for a client
-	 * that lost the answer completing it and asks how it ended: one that comes back later is told
-	 * there is no such upload, and sends the whole file again. Such an upload holds no bytes and
-	 * counts against no limit, and an owner keeps at most {@link #setMaxUploadsPerOwner(int) as many
-	 * as it may run at once}, the oldest forgotten first, so by default it is kept as long as an
-	 * unfinished upload of its owner.
+	 * when that is shorter than its {@link #setExpiry(Duration) expiry}. It is kept only for a
+	 * client that lost the answer completing it and asks how it ended: one that comes back later is
+	 * told there is no such upload, and sends the whole file again. Such an upload holds no bytes
+	 * and counts against no limit, and an owner keeps at most {@link #setMaxUploadsPerOwner(int) as
+	 * many as it may run at once}, the oldest forgotten first, so by default it is kept as long as
+	 * an unfinished upload of its owner.
 	 *
 	 * @param storedExpiry
 	 *            the expiry, {@code null} by default for that of an unfinished upload
@@ -463,8 +480,9 @@ public class UploadRegistry implements Serializable
 
 	/**
 	 * Sets what signs the grants of the fields, the id of a field and the limits of its uploads,
-	 * and checks those the clients send with each request. By default it is an
-	 * {@link HmacGrantSigner#random()}, whose key the registry keeps in memory.
+	 * and checks those the clients send with each request. By default it is the one the registry
+	 * was created with, an {@link HmacGrantSigner#random()} unless told otherwise, whose key the
+	 * registry keeps in memory.
 	 * <p>
 	 * The uploads themselves are kept in memory: a key that outlives a restart does not let an
 	 * upload outlive it.
@@ -576,8 +594,8 @@ public class UploadRegistry implements Serializable
 
 	/**
 	 * Sets how long a request waits for another one writing the same upload, a chunk sent again
-	 * while the first one still arrives for example, before it is answered {@code 423 Locked}, which
-	 * the client tries again after a while.
+	 * while the first one still arrives for example, before it is answered {@code 423 Locked},
+	 * which the client tries again after a while.
 	 *
 	 * @param lockTimeout
 	 *            the timeout, {@link #DEFAULT_LOCK_TIMEOUT} by default

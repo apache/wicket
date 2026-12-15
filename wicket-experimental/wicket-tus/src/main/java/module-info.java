@@ -18,6 +18,4 @@ module org.apache.wicket.tus {
     requires org.slf4j;
 
     exports org.apache.wicket.tus;
-
-    opens org.apache.wicket.tus;
 }

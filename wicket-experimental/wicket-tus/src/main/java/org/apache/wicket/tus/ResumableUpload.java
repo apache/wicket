@@ -72,7 +72,7 @@ public final class ResumableUpload
 	/** Set once the upload is to be deleted as soon as no request writes it. */
 	private volatile boolean ending;
 
-	/** Set once the reference forgot the upload. */
+	/** Set once the registry forgot the upload. */
 	private volatile boolean forgotten;
 
 	ResumableUpload(String id, String owner, String context, boolean endingWithSession,

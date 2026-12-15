@@ -16,8 +16,6 @@
  */
 package org.apache.wicket.tus;
 
-import java.io.Serializable;
-
 /**
  * Receives the whole file of an upload from the {@link UploadRegistry}, and stores it where the
  * application takes it from.
@@ -25,7 +23,7 @@ import java.io.Serializable;
  * @since 12.0.0
  */
 @FunctionalInterface
-public interface IUploadReceiver extends Serializable
+public interface IUploadReceiver
 {
 	/**
 	 * Stores the file of an upload all of whose bytes arrived. It is in

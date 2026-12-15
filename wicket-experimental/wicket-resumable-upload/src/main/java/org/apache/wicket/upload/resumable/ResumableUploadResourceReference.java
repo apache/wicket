@@ -24,6 +24,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.wicket.Application;
@@ -70,21 +71,21 @@ import org.slf4j.LoggerFactory;
  * a folder, {@link #getFolder()}, until the file is whole. What the server knows of the uploads is
  * kept in memory.
  * <p>
- * Every request carries the id of the upload field, the context of its uploads and the size of
- * each of its files at most, its grant, signed by the field with the
+ * Every request carries the id of the upload field, the context of its uploads and the size of each
+ * of its files at most, its grant, signed by the field with the
  * {@link #setGrantSigner(IUploadGrantSigner) signer of the grants}, so the browser cannot change
- * them. Each request for an upload is held to the grant it carries: the upload has to be one of
- * its context, and its file no larger than the grant allows. An upload belongs to an owner, {@link #getCurrentOwner()}: by
- * default the HTTP session that created it, so that the requests of another session are told there
- * is no such upload, and a request without a session creates none. The grant is made for the owner
- * of the page that rendered it, and refused to any other. An application whose users sign in can
- * make an upload belong to its user instead, and outlive the session: once the user is back, in a
- * new session, the field offers to go on with it. The signer's key decides whether a page rendered
- * in the earlier session can go on too: by default the key is one of the session, so the page has
- * to be loaded again; with a key of the application, {@link HmacGrantSigner}, the page goes on as
- * long as its grant has not {@link #setGrantExpiry(Duration) expired}. A request without the
- * header {@code Tus-Resumable} is refused, which a form of another site cannot send without asking
- * the browser first.
+ * them. Each request for an upload is held to the grant it carries: the upload has to be one of its
+ * context, and its file no larger than the grant allows. An upload belongs to an owner,
+ * {@link #getCurrentOwner()}: by default the HTTP session that created it, so that the requests of
+ * another session are told there is no such upload, and a request without a session creates none.
+ * The grant is made for the owner of the page that rendered it, and refused to any other. An
+ * application whose users sign in can make an upload belong to its user instead, and outlive the
+ * session: once the user is back, in a new session, the field offers to go on with it. The signer's
+ * key decides whether a page rendered in the earlier session can go on too: by default the key is
+ * one of the session, so the page has to be loaded again; with a key of the application,
+ * {@link HmacGrantSigner}, the page goes on as long as its grant has not
+ * {@link #setGrantExpiry(Duration) expired}. A request without the header {@code Tus-Resumable} is
+ * refused, which a form of another site cannot send without asking the browser first.
  * <p>
  * An {@link #setUploadsTracker(IUploadsTracker) uploads tracker} hears of each upload created, of
  * its bytes, of its file stored and of its end, and lists the uploads of an owner: a field offers
@@ -121,7 +122,11 @@ import org.slf4j.LoggerFactory;
  * <p>
  * The protocol, the uploads and their limits are those of the module {@code wicket-tus}, which
  * needs no Wicket: the reference adapts its {@link TusHandler} and {@link UploadRegistry} to the
- * application, its sessions and its {@link IUploadsFileManager}.
+ * application, its sessions and its {@link IUploadsFileManager}. Its settings are those of the
+ * registry, which its setters pass them to and its getters, final, read them from: a limit taken
+ * from the configuration of the application is set as the application starts. The registry, and
+ * so the uploads, live in memory for as long as the application: a copy of the reference made by
+ * serializing it has none.
  * <p>
  * It belongs to the experimental module {@code wicket-resumable-upload}, whose API may still change.
  *
@@ -189,41 +194,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	private final boolean ownFolder;
 
-	private final Registry registry;
+	private final transient Registry registry;
 
 	private final AtomicBoolean listening = new AtomicBoolean();
-
-	private Bytes maxFileSize = DEFAULT_MAX_FILE_SIZE;
-
-	private Bytes maxChunkSize = DEFAULT_MAX_CHUNK_SIZE;
-
-	private int maxUploadsPerOwner = DEFAULT_MAX_UPLOADS_PER_OWNER;
-
-	private Bytes maxBytesPerOwner;
-
-	private Bytes maxTotalBytes;
-
-	private Bytes minFreeSpace = DEFAULT_MIN_FREE_SPACE;
-
-	private Duration expiry = DEFAULT_EXPIRY;
-
-	private Duration ownerExpiry;
-
-	private Duration emptyExpiry = DEFAULT_EMPTY_EXPIRY;
-
-	private Duration storedExpiry;
-
-	private Duration expiryCheckInterval = DEFAULT_EXPIRY_CHECK_INTERVAL;
-
-	private Duration lockTimeout = DEFAULT_LOCK_TIMEOUT;
-
-	private int maxMetadataLength = DEFAULT_MAX_METADATA_LENGTH;
-
-	private IUploadGrantSigner grantSigner = new CryptFactoryGrantSigner();
-
-	private Duration grantExpiry;
-
-	private IUploadsTracker uploadsTracker;
 
 	/**
 	 * Creates the reference, keeping the bytes of unfinished uploads in a new folder in the
@@ -372,9 +345,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/**
 	 * @return the size of a file at most
 	 */
-	public Bytes getMaxFileSize()
+	public final Bytes getMaxFileSize()
 	{
-		return maxFileSize;
+		return Bytes.bytes(registry.getMaxFileSize());
 	}
 
 	/**
@@ -386,16 +359,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxFileSize(Bytes maxFileSize)
 	{
-		this.maxFileSize = Args.notNull(maxFileSize, "maxFileSize");
+		registry.setMaxFileSize(bytesOf(maxFileSize, "maxFileSize"));
 		return this;
 	}
 
 	/**
 	 * @return the number of bytes a request carries at most
 	 */
-	public Bytes getMaxChunkSize()
+	public final Bytes getMaxChunkSize()
 	{
-		return maxChunkSize;
+		return Bytes.bytes(registry.getMaxChunkSize());
 	}
 
 	/**
@@ -406,18 +379,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxChunkSize(Bytes maxChunkSize)
 	{
-		Args.notNull(maxChunkSize, "maxChunkSize");
-		Args.isTrue(maxChunkSize.bytes() > 0, "maxChunkSize must be positive");
-		this.maxChunkSize = maxChunkSize;
+		registry.setMaxChunkSize(bytesOf(maxChunkSize, "maxChunkSize"));
 		return this;
 	}
 
 	/**
 	 * @return the number of uploads an owner, a session by default, has running at once at most
 	 */
-	public int getMaxUploadsPerOwner()
+	public final int getMaxUploadsPerOwner()
 	{
-		return maxUploadsPerOwner;
+		return registry.getMaxUploadsPerOwner();
 	}
 
 	/**
@@ -431,8 +402,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxUploadsPerOwner(int maxUploadsPerOwner)
 	{
-		Args.isTrue(maxUploadsPerOwner > 0, "maxUploadsPerOwner must be positive");
-		this.maxUploadsPerOwner = maxUploadsPerOwner;
+		registry.setMaxUploadsPerOwner(maxUploadsPerOwner);
 		return this;
 	}
 
@@ -440,10 +410,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return the size of the unfinished uploads of an owner, a session by default, together at
 	 *         most
 	 */
-	public Bytes getMaxBytesPerOwner()
+	public final Bytes getMaxBytesPerOwner()
 	{
-		return maxBytesPerOwner != null ? maxBytesPerOwner
-			: Bytes.bytes(Math.min(Long.MAX_VALUE / 4, getMaxFileSize().bytes()) * 4);
+		return Bytes.bytes(registry.getMaxBytesPerOwner());
 	}
 
 	/**
@@ -455,17 +424,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxBytesPerOwner(Bytes maxBytesPerOwner)
 	{
-		this.maxBytesPerOwner = maxBytesPerOwner;
+		registry.setMaxBytesPerOwner(maxBytesPerOwner != null ? maxBytesPerOwner.bytes() : null);
 		return this;
 	}
 
 	/**
 	 * @return the bytes received of the unfinished uploads of all owners together at most
 	 */
-	public Bytes getMaxTotalBytes()
+	public final Bytes getMaxTotalBytes()
 	{
-		return maxTotalBytes != null ? maxTotalBytes
-			: Bytes.bytes(Math.min(Long.MAX_VALUE / 10, getMaxBytesPerOwner().bytes()) * 10);
+		return Bytes.bytes(registry.getMaxTotalBytes());
 	}
 
 	/**
@@ -483,7 +451,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxTotalBytes(Bytes maxTotalBytes)
 	{
-		this.maxTotalBytes = maxTotalBytes;
+		registry.setMaxTotalBytes(maxTotalBytes != null ? maxTotalBytes.bytes() : null);
 		return this;
 	}
 
@@ -491,9 +459,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return the space the uploads leave free on the disk of the folder, checked as each chunk
 	 *         arrives
 	 */
-	public Bytes getMinFreeSpace()
+	public final Bytes getMinFreeSpace()
 	{
-		return minFreeSpace;
+		return Bytes.bytes(registry.getMinFreeSpace());
 	}
 
 	/**
@@ -504,16 +472,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMinFreeSpace(Bytes minFreeSpace)
 	{
-		this.minFreeSpace = Args.notNull(minFreeSpace, "minFreeSpace");
+		registry.setMinFreeSpace(bytesOf(minFreeSpace, "minFreeSpace"));
 		return this;
 	}
 
 	/**
 	 * @return how long an upload is kept without news of the browser
 	 */
-	public Duration getExpiry()
+	public final Duration getExpiry()
 	{
-		return expiry;
+		return registry.getExpiry();
 	}
 
 	/**
@@ -524,9 +492,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setExpiry(Duration expiry)
 	{
-		Args.notNull(expiry, "expiry");
-		Args.isTrue(!expiry.isNegative() && !expiry.isZero(), "expiry must be positive");
-		this.expiry = expiry;
+		registry.setExpiry(expiry);
 		return this;
 	}
 
@@ -534,9 +500,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return how long an upload that belongs to an owner other than its session is kept without
 	 *         news of the browser
 	 */
-	public Duration getOwnerExpiry()
+	public final Duration getOwnerExpiry()
 	{
-		return ownerExpiry != null ? ownerExpiry : getExpiry();
+		return registry.getOwnerExpiry();
 	}
 
 	/**
@@ -551,18 +517,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setOwnerExpiry(Duration ownerExpiry)
 	{
-		Args.isTrue(ownerExpiry == null || (!ownerExpiry.isNegative() && !ownerExpiry.isZero()),
-			"ownerExpiry must be positive");
-		this.ownerExpiry = ownerExpiry;
+		registry.setOwnerExpiry(ownerExpiry);
 		return this;
 	}
 
 	/**
 	 * @return how long an upload that received no bytes yet is kept without news of the browser
 	 */
-	public Duration getEmptyExpiry()
+	public final Duration getEmptyExpiry()
 	{
-		return emptyExpiry;
+		return registry.getEmptyExpiry();
 	}
 
 	/**
@@ -576,10 +540,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setEmptyExpiry(Duration emptyExpiry)
 	{
-		Args.notNull(emptyExpiry, "emptyExpiry");
-		Args.isTrue(!emptyExpiry.isNegative() && !emptyExpiry.isZero(),
-			"emptyExpiry must be positive");
-		this.emptyExpiry = emptyExpiry;
+		registry.setEmptyExpiry(emptyExpiry);
 		return this;
 	}
 
@@ -587,9 +548,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return how long an upload whose file went to the file manager is kept without news of the
 	 *         browser, {@code null} for as long as an unfinished upload of its owner
 	 */
-	public Duration getStoredExpiry()
+	public final Duration getStoredExpiry()
 	{
-		return storedExpiry;
+		return registry.getStoredExpiry();
 	}
 
 	/**
@@ -608,18 +569,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setStoredExpiry(Duration storedExpiry)
 	{
-		Args.isTrue(storedExpiry == null || (!storedExpiry.isNegative() && !storedExpiry.isZero()),
-			"storedExpiry must be positive");
-		this.storedExpiry = storedExpiry;
+		registry.setStoredExpiry(storedExpiry);
 		return this;
 	}
 
 	/**
 	 * @return what signs the grants of the fields and checks those the browser sends
 	 */
-	public IUploadGrantSigner getGrantSigner()
+	public final IUploadGrantSigner getGrantSigner()
 	{
-		return grantSigner;
+		return registry.getGrantSigner();
 	}
 
 	/**
@@ -641,7 +600,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setGrantSigner(IUploadGrantSigner grantSigner)
 	{
-		this.grantSigner = Args.notNull(grantSigner, "grantSigner");
+		registry.setGrantSigner(grantSigner);
 		return this;
 	}
 
@@ -649,13 +608,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return how long after a page rendered the grant of its field lets the browser start uploads,
 	 *         {@code null} when the grants do not expire
 	 */
-	public Duration getGrantExpiry()
+	public final Duration getGrantExpiry()
 	{
-		if (grantExpiry != null)
-		{
-			return grantExpiry;
-		}
-		return getGrantSigner().isBoundToSession() ? null : getOwnerExpiry();
+		return registry.getGrantExpiry();
 	}
 
 	/**
@@ -676,18 +631,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setGrantExpiry(Duration grantExpiry)
 	{
-		Args.isTrue(grantExpiry == null || (!grantExpiry.isNegative() && !grantExpiry.isZero()),
-			"grantExpiry must be positive");
-		this.grantExpiry = grantExpiry;
+		registry.setGrantExpiry(grantExpiry);
 		return this;
 	}
 
 	/**
 	 * @return what keeps track of the uploads, and lists those of an owner
 	 */
-	public IUploadsTracker getUploadsTracker()
+	public final IUploadsTracker getUploadsTracker()
 	{
-		return uploadsTracker != null ? uploadsTracker : registry.heldUploads();
+		return registry.getUploadsTracker();
 	}
 
 	/**
@@ -707,7 +660,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setUploadsTracker(IUploadsTracker uploadsTracker)
 	{
-		this.uploadsTracker = Args.notNull(uploadsTracker, "uploadsTracker");
+		registry.setUploadsTracker(uploadsTracker);
 		if (Application.exists())
 		{
 			// destroyed with the application, whether an upload came or not
@@ -717,6 +670,10 @@ public class ResumableUploadResourceReference extends ResourceReference
 	}
 
 	/**
+	 * Lists the uploads the reference holds, as the tracker by default does. An application that
+	 * lists them otherwise sets a tracker of its own, see
+	 * {@link #setUploadsTracker(IUploadsTracker)}.
+	 *
 	 * @param context
 	 *            a context, see {@link ResumableUploadToResourceField#setUploadContext(String)},
 	 *            {@code null} for every context
@@ -726,16 +683,17 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 *         first: it keeps one whose file went to the file manager only for a browser asking how
 	 *         it ended, see {@link #setStoredExpiry(Duration)}, and is no record of the files stored
 	 */
-	public List<TrackedUpload> getUploads(String context, String owner)
+	public final List<TrackedUpload> getUploads(String context, String owner)
 	{
-		Args.notNull(owner, "owner");
 		return registry.getUploads(context, owner);
 	}
 
 	/**
 	 * Deletes an upload the reference holds, and its bytes, unless a request writes them: the user
 	 * discarded it, or the application took the file it stored, which stays with the file manager.
-	 * The tracker hears of it, {@link IUploadsTracker#onDeleted(String, TrackedUpload)}.
+	 * The tracker hears of it, {@link IUploadsTracker#onDeleted(String, TrackedUpload)}. The
+	 * tracker by default deletes an upload so; an application that deletes them otherwise sets a
+	 * tracker of its own, see {@link #setUploadsTracker(IUploadsTracker)}.
 	 *
 	 * @param owner
 	 *            the owner of the upload
@@ -744,7 +702,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * @return whether the reference deleted it: not when it holds no such upload of the owner, or
 	 *         a request keeps writing it
 	 */
-	public boolean deleteUpload(String owner, String uploadId)
+	public final boolean deleteUpload(String owner, String uploadId)
 	{
 		return registry.deleteUpload(owner, uploadId);
 	}
@@ -752,9 +710,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/**
 	 * @return how often, at most, the requests look for uploads that expired
 	 */
-	public Duration getExpiryCheckInterval()
+	public final Duration getExpiryCheckInterval()
 	{
-		return expiryCheckInterval;
+		return registry.getExpiryCheckInterval();
 	}
 
 	/**
@@ -768,18 +726,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setExpiryCheckInterval(Duration expiryCheckInterval)
 	{
-		Args.notNull(expiryCheckInterval, "expiryCheckInterval");
-		Args.isTrue(!expiryCheckInterval.isNegative(), "expiryCheckInterval must not be negative");
-		this.expiryCheckInterval = expiryCheckInterval;
+		registry.setExpiryCheckInterval(expiryCheckInterval);
 		return this;
 	}
 
 	/**
 	 * @return how long a request waits for another one writing the same upload
 	 */
-	public Duration getLockTimeout()
+	public final Duration getLockTimeout()
 	{
-		return lockTimeout;
+		return registry.getLockTimeout();
 	}
 
 	/**
@@ -793,18 +749,16 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setLockTimeout(Duration lockTimeout)
 	{
-		Args.notNull(lockTimeout, "lockTimeout");
-		Args.isTrue(!lockTimeout.isNegative(), "lockTimeout must not be negative");
-		this.lockTimeout = lockTimeout;
+		registry.setLockTimeout(lockTimeout);
 		return this;
 	}
 
 	/**
 	 * @return the length of the header {@code Upload-Metadata} at most
 	 */
-	public int getMaxMetadataLength()
+	public final int getMaxMetadataLength()
 	{
-		return maxMetadataLength;
+		return registry.getMaxMetadataLength();
 	}
 
 	/**
@@ -818,8 +772,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 */
 	public ResumableUploadResourceReference setMaxMetadataLength(int maxMetadataLength)
 	{
-		Args.isTrue(maxMetadataLength > 0, "maxMetadataLength must be positive");
-		this.maxMetadataLength = maxMetadataLength;
+		registry.setMaxMetadataLength(maxMetadataLength);
 		return this;
 	}
 
@@ -961,120 +914,22 @@ public class ResumableUploadResourceReference extends ResourceReference
 	}
 
 	/**
-	 * The uploads of the reference, held to the limits its getters return, and stored with its
-	 * file manager.
+	 * @return the number of bytes of a setting that must not be {@code null}
+	 */
+	private static long bytesOf(Bytes bytes, String name)
+	{
+		return Objects.requireNonNull(bytes, name).bytes();
+	}
+
+	/**
+	 * The uploads of the reference, stored with its file manager and read through its
+	 * {@link ResumableUploadResourceReference#wrapBody(InputStream, ResumableUpload)}.
 	 */
 	private final class Registry extends UploadRegistry
 	{
-		private static final long serialVersionUID = 1L;
-
 		Registry()
 		{
-			super(folder.toPath(), new Receiver(fileManager));
-		}
-
-		/**
-		 * @return the tracker of the registry by default, which lists the uploads it holds
-		 */
-		IUploadsTracker heldUploads()
-		{
-			return super.getUploadsTracker();
-		}
-
-		@Override
-		public long getMaxFileSize()
-		{
-			return ResumableUploadResourceReference.this.getMaxFileSize().bytes();
-		}
-
-		@Override
-		public long getMaxChunkSize()
-		{
-			return ResumableUploadResourceReference.this.getMaxChunkSize().bytes();
-		}
-
-		@Override
-		public int getMaxUploadsPerOwner()
-		{
-			return ResumableUploadResourceReference.this.getMaxUploadsPerOwner();
-		}
-
-		@Override
-		public long getMaxBytesPerOwner()
-		{
-			return ResumableUploadResourceReference.this.getMaxBytesPerOwner().bytes();
-		}
-
-		@Override
-		public long getMaxTotalBytes()
-		{
-			return ResumableUploadResourceReference.this.getMaxTotalBytes().bytes();
-		}
-
-		@Override
-		public long getMinFreeSpace()
-		{
-			return ResumableUploadResourceReference.this.getMinFreeSpace().bytes();
-		}
-
-		@Override
-		public Duration getExpiry()
-		{
-			return ResumableUploadResourceReference.this.getExpiry();
-		}
-
-		@Override
-		public Duration getOwnerExpiry()
-		{
-			return ResumableUploadResourceReference.this.getOwnerExpiry();
-		}
-
-		@Override
-		public Duration getEmptyExpiry()
-		{
-			return ResumableUploadResourceReference.this.getEmptyExpiry();
-		}
-
-		@Override
-		public Duration getStoredExpiry()
-		{
-			return ResumableUploadResourceReference.this.getStoredExpiry();
-		}
-
-		@Override
-		public IUploadGrantSigner getGrantSigner()
-		{
-			return ResumableUploadResourceReference.this.getGrantSigner();
-		}
-
-		@Override
-		public Duration getGrantExpiry()
-		{
-			return ResumableUploadResourceReference.this.getGrantExpiry();
-		}
-
-		@Override
-		public IUploadsTracker getUploadsTracker()
-		{
-			return ResumableUploadResourceReference.this.getUploadsTracker();
-		}
-
-		@Override
-		public Duration getExpiryCheckInterval()
-		{
-			return ResumableUploadResourceReference.this.getExpiryCheckInterval();
-		}
-
-		@Override
-		public Duration getLockTimeout()
-		{
-			return ResumableUploadResourceReference.this.getLockTimeout();
-		}
-
-		@Override
-		public int getMaxMetadataLength()
-		{
-			return ResumableUploadResourceReference.this.getMaxMetadataLength();
+			super(folder.toPath(), new Receiver(fileManager), new CryptFactoryGrantSigner());
 		}
 
 		@Override

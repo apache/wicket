@@ -41,7 +41,9 @@ import javax.crypto.spec.SecretKeySpec;
  *
  * {@link #random()} makes a key of its own, which the application keeps in memory: it holds beyond
  * the sessions, but not beyond a restart. A subclass may keep a key in each HTTP session, which
- * ends with it, see {@link #HmacGrantSigner(KeySource, KeySource)}.
+ * ends with it, see {@link #HmacGrantSigner(KeySource, KeySource)}; it then overrides
+ * {@link #isBoundToSession()} to return {@code true}, else its grants expire after the expiry of
+ * the uploads of an owner other than the session, see {@link UploadRegistry#getGrantExpiry()}.
  *
  * @since 12.0.0
  */
@@ -87,8 +89,8 @@ public class HmacGrantSigner implements IUploadGrantSigner
 	 * @param signingKey
 	 *            gives the key to sign with, of {@link #MIN_KEY_LENGTH} bytes at least
 	 * @param verifyingKey
-	 *            gives the key to check with, {@code null} when there is none, and then no grant
-	 *            holds
+	 *            gives the key to check with; the key it gives is {@code null} when there is none,
+	 *            and then no grant holds
 	 */
 	protected HmacGrantSigner(KeySource signingKey, KeySource verifyingKey)
 	{
@@ -144,8 +146,9 @@ public class HmacGrantSigner implements IUploadGrantSigner
 	{
 		if (key == null || key.length < MIN_KEY_LENGTH)
 		{
-			throw new IllegalStateException("The key of an " + HmacGrantSigner.class.getSimpleName() +
-				" has to have " + MIN_KEY_LENGTH + " bytes at least");
+			throw new IllegalStateException("The key of an " +
+				HmacGrantSigner.class.getSimpleName() + " has to have " + MIN_KEY_LENGTH +
+				" bytes at least");
 		}
 		try
 		{

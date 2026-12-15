@@ -30,8 +30,9 @@ import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Answers the requests of tus for the uploads of a {@link ResumableUploadResourceReference}: it
- * reads the servlet request as a {@link TusRequest}, lets the {@link org.apache.wicket.tus.TusHandler}
- * of the reference answer it for the owner and the session of the request, and writes the answer.
+ * reads the servlet request as a {@link TusRequest}, lets the
+ * {@link org.apache.wicket.tus.TusHandler} of the reference answer it for the owner and the session
+ * of the request, and writes the answer.
  */
 class ResumableUploadResource implements IResource
 {

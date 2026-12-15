@@ -126,8 +126,8 @@ public interface IUploadsTracker extends Serializable
 	/**
 	 * The registry is destroyed, as the application stops: it told the tracker of the uploads it
 	 * deleted, and the tracker lets go of what it holds, the connections to its database for
-	 * example. The registry calls it from {@link UploadRegistry#destroy()}, and does not call it for
-	 * a tracker another one replaced.
+	 * example. The registry calls it from {@link UploadRegistry#destroy()}, and does not call it
+	 * for a tracker another one replaced.
 	 */
 	default void destroy()
 	{

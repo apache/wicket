@@ -109,11 +109,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	/** Whether the file manager fails to store a file. */
 	private static boolean failingToStore;
 
-	/** What the reference's getters return instead of its settings; theirs when null. */
-	private static Bytes overriddenMaxFileSize;
-
-	private static Integer overriddenMaxUploadsPerOwner;
-
 	@TempDir
 	static Path folder;
 
@@ -162,20 +157,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 					{
 						return owner != null ? owner : super.getCurrentOwner();
 					}
-
-					@Override
-					public Bytes getMaxFileSize()
-					{
-						return overriddenMaxFileSize != null ? overriddenMaxFileSize
-							: super.getMaxFileSize();
-					}
-
-					@Override
-					public int getMaxUploadsPerOwner()
-					{
-						return overriddenMaxUploadsPerOwner != null ? overriddenMaxUploadsPerOwner
-							: super.getMaxUploadsPerOwner();
-					}
 				}.setMaxFileSize(Bytes.bytes(100)).setMaxChunkSize(Bytes.bytes(40)));
 			}
 
@@ -196,8 +177,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		breakAt = -1;
 		owner = null;
 		failingToStore = false;
-		overriddenMaxFileSize = null;
-		overriddenMaxUploadsPerOwner = null;
 		clock = new MutableClock(Instant.parse("2026-11-24T10:00:00Z"));
 		reference().setClock(clock);
 		tester.getSession().bind();
@@ -720,7 +699,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		assertEquals(reference().getExpiry(), reference().getOwnerExpiry());
 	}
 
-
 	@Test
 	void refusesMetadataLongerThanItTakes()
 	{
@@ -731,7 +709,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 			"Upload-Metadata", "filename eHg="), null));
 		assertThrows(IllegalArgumentException.class, () -> reference().setMaxMetadataLength(0));
 	}
-
 
 	@Test
 	void keepsTheUploadsOfAnOwnerBeyondItsSession()
@@ -896,7 +873,7 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		}
 		assertTrue(reference().getGrantSigner() instanceof CryptFactoryGrantSigner,
 			"the crypt of the application, a key of the session, by default");
-		assertThrows(IllegalArgumentException.class, () -> reference().setGrantSigner(null));
+		assertThrows(NullPointerException.class, () -> reference().setGrantSigner(null));
 	}
 
 	@Test
@@ -1058,7 +1035,7 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		String url = create(10, "a.txt");
 		assertEquals(204, patch(url, 0, bytes(10, 0)));
 		assertNotNull(header(ResumableUploadResourceReference.FILE_NAME_HEADER));
-		assertThrows(IllegalArgumentException.class, () -> reference().setUploadsTracker(null));
+		assertThrows(NullPointerException.class, () -> reference().setUploadsTracker(null));
 	}
 
 	@Test
@@ -1176,7 +1153,8 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		failingToStore = true;
 		assertEquals(500, patch(url, 0, bytes(10, 0)));
 		assertEquals(FileUploadToResourceField.UPLOAD_FAILED_RESOURCE_KEY,
-			header(ResumableUploadResourceReference.ERROR_HEADER), "which the script does not try again");
+			header(ResumableUploadResourceReference.ERROR_HEADER),
+			"which the script does not try again");
 		assertNull(find(url), "deleted with its bytes");
 		assertEquals(0, reference().heldBytes());
 		assertEquals(404, send("HEAD", url, Map.of(), null));
@@ -1303,12 +1281,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 			"not listed once stored");
 	}
 
-
-
-
-
-
-
 	@Test
 	void keepsAStoredUploadForABrowserAskingHowItEnded()
 	{
@@ -1360,10 +1332,9 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	}
 
 	@Test
-	void holdsUploadsToTheLimitsItsGettersReturn()
+	void holdsUploadsToTheLimitsItPassesToItsRegistry()
 	{
-		overriddenMaxFileSize = Bytes.bytes(200);
-		overriddenMaxUploadsPerOwner = 2;
+		reference().setMaxFileSize(Bytes.bytes(200)).setMaxUploadsPerOwner(2);
 		renderAgain();
 		assertEquals(200, settings().getLong("fileMaxSize"));
 		assertEquals(800, reference().getMaxBytesPerOwner().bytes(), "four files at most");
@@ -1373,12 +1344,17 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		assertEquals(403, send("POST", PATH, Map.of("Upload-Length", "1"), null));
 		assertEquals(ResumableUploadToResourceField.TOO_MANY_UPLOADS_RESOURCE_KEY,
 			header(ResumableUploadResourceReference.ERROR_HEADER));
+		assertThrows(NullPointerException.class, () -> reference().setMaxFileSize(null));
+		assertThrows(IllegalArgumentException.class,
+			() -> reference().setMaxChunkSize(Bytes.bytes(0)));
+		assertThrows(IllegalArgumentException.class, () -> reference().setMaxUploadsPerOwner(0));
 	}
 
 	@Test
 	void speaksTheKeysAndParametersOfTheUploadFields()
 	{
-		assertEquals(FileUploadToResourceField.UPLOAD_FAILED_RESOURCE_KEY, TusHandler.UPLOAD_FAILED);
+		assertEquals(FileUploadToResourceField.UPLOAD_FAILED_RESOURCE_KEY,
+			TusHandler.UPLOAD_FAILED);
 		assertEquals(Form.UPLOAD_TOO_LARGE_RESOURCE_KEY, TusHandler.CHUNK_TOO_LARGE);
 		assertEquals(AbstractFileUploadResource.UPLOAD_ID, UploadGrant.UPLOAD_ID);
 		assertEquals(AbstractFileUploadResource.FILE_MAX_SIZE, UploadGrant.FILE_MAX_SIZE);
@@ -1416,7 +1392,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 			other.destroy();
 		}
 	}
-
 
 	/** What the field was given of an uploaded file. */
 	private record FileUploadToResourceFieldInfo(String clientFileName, byte[] bytes)

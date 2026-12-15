@@ -28,9 +28,9 @@
 	<packaging>jar</packaging>
 	<name>Wicket tus</name>
 	<description>
-		The server side of the tus protocol 1.0, for resumable uploads, on the JDK alone: the protocol
-		over a request and an answer of its own, the uploads with their limits and expiry, the signed
-		grants and the tracker of the uploads. Wicket Resumable Upload adapts it to Wicket; a plain
-		servlet or another framework can use it as well.
+		The server side of the tus protocol 1.0, for resumable uploads, on the JDK alone: the
+		protocol over a request and an answer of its own, the uploads with their limits and expiry,
+		the signed grants and the tracker of the uploads. Wicket Resumable Upload adapts it to
+		Wicket; a plain servlet or another framework can use it as well.
 	</description>
 </project>
