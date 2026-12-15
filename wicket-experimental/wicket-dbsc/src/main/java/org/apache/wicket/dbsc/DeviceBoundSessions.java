@@ -25,13 +25,16 @@ import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.RestartResponseException;
 import org.apache.wicket.Session;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Request;
+import org.apache.wicket.request.RequestHandlerExecutor.ReplaceHandlerException;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
@@ -77,7 +80,8 @@ import com.github.openjson.JSONObject;
  * <ul>
  * <li>It protects the requests Wicket handles for a session the browser has registered. Once a
  * session is bound, such a request without a valid bound cookie goes to
- * {@link #onMissingCredential(RequestCycle, MissingCredential)}, which ends the session.</li>
+ * {@link #onMissingCredential(RequestCycle, MissingCredential)}, which rejects the request and
+ * gives cross-origin page navigations a chance to refresh before ending the session.</li>
  * <li>Browsers without DBSC ignore the registration, and their sessions keep working unbound, as
  * does every session in the short time between {@link #start()} and the registration.</li>
  * <li>It does not stop malware that is running on the device, which can use the browser's key
@@ -266,11 +270,16 @@ public class DeviceBoundSessions
 	 * lost registration response or an error from the refresh endpoint.</li>
 	 * </ul>
 	 * <p>
-	 * It invalidates the session and redirects the browser to the page the request came from,
-	 * which then starts without a session: an application with a sign-in page asks the user to
-	 * sign in again. The request does not reach its page, behavior or resource. For a session
-	 * whose cookies were copied, the first request from the copy ends the session, which signs the
-	 * user out.
+	 * A cross-origin top-level GET that renders a page receives a small HTML document that
+	 * reloads the same URL. The browser can then refresh the bound cookie from the application's
+	 * own origin. Other cross-origin HTTP requests receive 403 without ending the session; in
+	 * particular, a listener invocation must not be replayed as a same-origin request.
+	 * <p>
+	 * For other requests, including a reload that still lacks a valid cookie, it invalidates the
+	 * session and redirects the browser to the page the request came from, which then starts
+	 * without a session. The rejected request does not reach its page, behavior or resource.
+	 * Install any stricter origin checks for page renders before this module so they see the
+	 * original request.
 	 * <p>
 	 * Override it to log the attempt, to answer in another way or to tell the cases above apart.
 	 * Stop the request by throwing, for instance an {@link AbortWithHttpErrorCodeException} with
@@ -286,9 +295,54 @@ public class DeviceBoundSessions
 	 */
 	protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
 	{
+		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse response &&
+			response.isHeaderSupported())
+		{
+			throw new ReplaceHandlerException(crossOriginResponse(cycle), true);
+		}
 		Session.get().invalidate();
 		UrlRenderer renderer = cycle.getUrlRenderer();
 		throw new RedirectToUrlException(renderer.renderUrl(renderer.getBaseUrl()));
+	}
+
+	private static IRequestHandler crossOriginResponse(RequestCycle cycle)
+	{
+		WebRequest request = (WebRequest)cycle.getRequest();
+		boolean reload = BoundCredentialCheck.isPageRender(cycle) && !request.isAjax() &&
+			request.getContainerRequest() instanceof HttpServletRequest servletRequest &&
+			"GET".equals(servletRequest.getMethod()) &&
+			"navigate".equals(request.getHeader("Sec-Fetch-Mode")) &&
+			"document".equals(request.getHeader("Sec-Fetch-Dest"));
+		return requestCycle -> {
+			WebResponse response = (WebResponse)requestCycle.getResponse();
+			response.disableCaching();
+			if (reload)
+			{
+				response.setStatus(HttpServletResponse.SC_OK);
+				response.setContentType("text/html; charset=UTF-8");
+				response.setHeader("X-Frame-Options", "DENY");
+				response.addHeader("Content-Security-Policy",
+					"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; " +
+						"form-action 'none'");
+				response.write("""
+					<!DOCTYPE html>
+					<html lang="en">
+					<head>
+					<meta charset="UTF-8">
+					<meta http-equiv="refresh" content="0">
+					<title>Refreshing session</title>
+					</head>
+					<body>
+					<p>Refreshing your session. Reload this page if it does not continue.</p>
+					</body>
+					</html>
+					""");
+			}
+			else
+			{
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			}
+		};
 	}
 
 	/**
