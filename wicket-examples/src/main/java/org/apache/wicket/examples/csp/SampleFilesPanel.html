@@ -1,0 +1,29 @@
+<html xmlns:wicket="http://wicket.apache.org" xml:lang="en" lang="en">
+<body>
+<wicket:panel>
+
+    <p><wicket:message key="description"/></p>
+    <div class="sample-files">
+        <table>
+            <thead>
+                <tr>
+                    <th><wicket:message key="file"/></th>
+                    <th><wicket:message key="contentTypes"/></th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr wicket:id="files">
+                    <td wicket:id="name">[file name]</td>
+                    <td>
+                        <p wicket:id="note">[a note on the file]</p>
+                        <wicket:container wicket:id="contentTypes"><a wicket:id="link">[content type]</a> </wicket:container>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+        <iframe wicket:id="frame" title="The file of the link clicked last"></iframe>
+    </div>
+
+</wicket:panel>
+</body>
+</html>

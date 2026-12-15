@@ -33,5 +33,7 @@ public class CspApplication extends WicketExampleApplication
 		super.init();
 
 		mountPage("noncedemo", NonceDemoPage.class);
+		SampleFileReference.all()
+			.forEach(reference -> mountResource("files/" + reference.getName(), reference));
 	}
 }

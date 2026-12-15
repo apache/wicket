@@ -99,6 +99,8 @@ public class NonceDemoPage extends WicketExamplePage
 				target.add(blacktext);
 			}
 		}.setOutputMarkupId(true));
+
+		add(new SampleFilesPanel("files"));
 	}
 
 	@Override
