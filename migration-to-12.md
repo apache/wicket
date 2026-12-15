@@ -180,3 +180,12 @@ For the stylesheets, scripts and images that a page loads nothing changes. This 
 - an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
 
 In development mode the violations are reported back to the application and logged, as they are for pages.
+
+## The strict Content Security Policy has the embedding protection
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.
+
+This affects:
+
+- an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
+- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.

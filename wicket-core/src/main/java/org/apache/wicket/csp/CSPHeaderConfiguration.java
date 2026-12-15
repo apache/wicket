@@ -126,11 +126,19 @@ public class CSPHeaderConfiguration
 	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
-	 * {@code frame-src 'self'} {@code base-uri 'self'}. This will allow most resources to be loaded
-	 * from {@code 'self'} (the current host). Scripts and styles are only allowed when rendered with
-	 * the correct nonce.
+	 * {@code frame-src 'self'} {@code base-uri 'self'}, and those of
+	 * {@link #enableStrictEmbeddingProtection()}: {@code frame-ancestors 'self'}
+	 * {@code object-src 'none'}. This will allow most resources to be loaded from {@code 'self'}
+	 * (the current host). Scripts and styles are only allowed when rendered with the correct
+	 * nonce.
 	 * Wicket will automatically add the nonces to the {@code script} and {@code link} (CSS)
 	 * elements and to the headers.
+	 * <p>
+	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
+	 * host. An application that is embedded by another host on purpose adds that host to
+	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
+	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
+	 * before a value is added to it.
 	 * <p>
 	 * A {@code report-uri} that is already configured is kept.
 	 *
@@ -146,12 +154,14 @@ public class CSPHeaderConfiguration
 			.add(FONT_SRC, SELF)
 			.add(MANIFEST_SRC, SELF)
 			.add(CHILD_SRC, SELF)
-			.add(BASE_URI, SELF);
+			.add(BASE_URI, SELF)
+			.enableStrictEmbeddingProtection();
 	}
 
 	/**
 	 * Hardens the CSP configuration by adding {@code frame-ancestors 'self'} to prevent embedding
-	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution.
+	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution. {@link #strict()}
+	 * already has both.
 	 *
 	 * @return {@code this} for chaining.
 	 */
