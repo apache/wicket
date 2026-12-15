@@ -42,6 +42,8 @@ import org.apache.wicket.core.request.mapper.PackageMapper;
 import org.apache.wicket.core.request.mapper.ResourceMapper;
 import org.apache.wicket.core.util.file.WebApplicationPath;
 import org.apache.wicket.core.util.resource.ClassPathResourceFinder;
+import org.apache.wicket.csp.CSPDirective;
+import org.apache.wicket.csp.CSPDirectiveSrcValue;
 import org.apache.wicket.csp.CSPHeaderConfiguration;
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.MarkupType;
@@ -154,6 +156,8 @@ public abstract class WebApplication extends Application
 	private RuntimeConfigurationType configurationType;
 	
 	private ContentSecurityPolicySettings cspSettings;
+
+	private ContentSecurityPolicySettings resourceCspSettings;
 
 	/**
 	 * Covariant override for easy getting the current {@link WebApplication} without having to cast
@@ -758,6 +762,9 @@ public abstract class WebApplication extends Application
 		// Configure the app.
 		configure();
 		getCspSettings().blocking().strict();
+		getResourceCspSettings().blocking()
+			.add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
+			.add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.SELF);
 		if (getConfigurationType() == RuntimeConfigurationType.DEVELOPMENT)
 		{
 			// Add optional sourceFolder for resources.
@@ -767,6 +774,7 @@ public abstract class WebApplication extends Application
 				getResourceSettings().getResourceFinders().add(new Path(resourceFolder));
 			}
 			getCspSettings().blocking().reportBack();
+			getResourceCspSettings().blocking().reportBack();
 		}
 	}
 
@@ -777,6 +785,9 @@ public abstract class WebApplication extends Application
 
 		if (getCspSettings().isEnabled()) {
 			getCspSettings().install(this);
+		}
+		if (getResourceCspSettings().isEnabled()) {
+			getResourceCspSettings().install(this);
 		}
 
 		// enable coop and coep listeners if specified in security settings
@@ -1106,7 +1117,8 @@ public abstract class WebApplication extends Application
 	}
 	
 	/**
-	 * Returns the {@link ContentSecurityPolicySettings} for this application. See
+	 * Returns the {@link ContentSecurityPolicySettings} for this application, which hold the CSP
+	 * of its pages. The one of its resources is in {@link #getResourceCspSettings()}. See
 	 * {@link ContentSecurityPolicySettings} and {@link CSPHeaderConfiguration} for instructions on
 	 * configuring the CSP for your specific needs.
 	 * 
@@ -1132,5 +1144,63 @@ public abstract class WebApplication extends Application
 	public void setCspSettings(ContentSecurityPolicySettings cspSettings)
 	{
 		this.cspSettings = cspSettings;
+	}
+
+	/**
+	 * Returns the {@link ContentSecurityPolicySettings} that hold the CSP the resources of this
+	 * application are served with. They are independent of {@link #getCspSettings()}: disabling
+	 * or changing the CSP of the pages leaves the one of the resources as it is.
+	 * <p>
+	 * A browser shows the response of a resource as a document whenever its content type allows
+	 * that and it is not an attachment: a file served inline as HTML, SVG or XML, or without a
+	 * content type. This is the policy such a document is held to. It starts as
+	 * {@code default-src 'none'; frame-ancestors 'self'}, under which the document runs no script
+	 * and loads nothing, its own styles and images included, and only a page of the application
+	 * can show it in a frame. To allow some of that again:
+	 *
+	 * <pre>
+	 * {@code
+	 *  getResourceCspSettings().blocking()
+	 *      .add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)
+	 *      .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF);
+	 * }
+	 * </pre>
+	 *
+	 * The headers make no difference to a stylesheet, a script or an image that a page loads.
+	 * They do apply to a script that a page starts as a worker: the worker runs under the policy
+	 * of its own response, and under the default one it can neither import scripts nor connect to
+	 * the server. A script inside a PDF document is run by the PDF viewer of the browser, which
+	 * the headers do not govern.
+	 * <p>
+	 * Resources are left out with
+	 * {@link ContentSecurityPolicySettings#setProtectedResourceFilter(java.util.function.Predicate)}.
+	 * The members of the settings that concern pages, such as
+	 * {@link ContentSecurityPolicySettings#setProtectedFilter(java.util.function.Predicate)}, have
+	 * no effect on them.
+	 *
+	 * @return The {@link ContentSecurityPolicySettings} for the resources of this application.
+	 * @since 12.0.0
+	 */
+	public final ContentSecurityPolicySettings getResourceCspSettings()
+	{
+		checkSettingsAvailable();
+
+		if (resourceCspSettings == null)
+		{
+			resourceCspSettings = new ContentSecurityPolicySettings(this);
+		}
+		return resourceCspSettings;
+	}
+
+	/**
+	 * Sets the settings of the CSP that resources are served with.
+	 *
+	 * @param resourceCspSettings
+	 *            the new settings
+	 * @since 12.0.0
+	 */
+	public void setResourceCspSettings(ContentSecurityPolicySettings resourceCspSettings)
+	{
+		this.resourceCspSettings = resourceCspSettings;
 	}
 }

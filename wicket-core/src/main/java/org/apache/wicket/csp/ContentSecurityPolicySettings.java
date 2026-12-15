@@ -26,6 +26,8 @@ import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.resource.AbstractResource;
+import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.util.lang.Args;
 
 import java.util.Collections;
@@ -51,6 +53,11 @@ import java.util.function.Supplier;
  * </pre>
  * 
  * See {@link CSPHeaderConfiguration} for more details on specifying the configuration.
+ * <p>
+ * An application has two of these settings, which are independent: the ones of
+ * {@link WebApplication#getCspSettings()} hold the policy of its pages, and the ones of
+ * {@link WebApplication#getResourceCspSettings()} the policy its resources are served with.
+ * Disabling or changing one leaves the other as it is.
  *
  * @see <a href="https://www.w3.org/TR/CSP2/">https://www.w3.org/TR/CSP2</a>
  * @see <a href=
@@ -83,6 +90,8 @@ public class ContentSecurityPolicySettings
 	private final CSPHeaderWriter cspHeaderWriter;
 
 	private Predicate<WebPage> protectedFilter = page -> true;
+
+	private Predicate<IResource> protectedResourceFilter = resource -> true;
 
 	private Supplier<String> nonceCreator;
 
@@ -153,6 +162,41 @@ public class ContentSecurityPolicySettings
 	public boolean mustProtect(WebPage page)
 	{
 		return isEnabled() && protectedFilter.test(page);
+	}
+
+	/**
+	 * Sets the predicate that determines which resources are served with the headers. A resource
+	 * the predicate rejects is served without them, so the document the browser makes of its
+	 * response is held to no policy. It is read on the settings of
+	 * {@link WebApplication#getResourceCspSettings()} only.
+	 *
+	 * @param protectedResourceFilter
+	 *            The new filter, must not be null.
+	 * @return {@code this} for chaining.
+	 * @since 12.0.0
+	 */
+	public ContentSecurityPolicySettings setProtectedResourceFilter(
+		Predicate<IResource> protectedResourceFilter)
+	{
+		Args.notNull(protectedResourceFilter, "protectedResourceFilter");
+		this.protectedResourceFilter = protectedResourceFilter;
+		return this;
+	}
+
+	/**
+	 * Should the given resource be served with the headers. {@link AbstractResource} asks this of
+	 * the settings of {@link WebApplication#getResourceCspSettings()} and writes them with
+	 * {@link #getHeaderWriter()}; an {@link IResource} that does not extend it does both itself.
+	 *
+	 * @param resource
+	 *            the resource being served
+	 * @return <code>true</code> by default for all resources, while the settings are enabled
+	 * @see #setProtectedResourceFilter(Predicate)
+	 * @since 12.0.0
+	 */
+	public boolean mustProtect(IResource resource)
+	{
+		return isEnabled() && protectedResourceFilter.test(resource);
 	}
 
 	/**
@@ -256,9 +300,10 @@ public class ContentSecurityPolicySettings
 
 	/**
 	 * Installs these settings in the application: mounts the mapper that logs the violations
-	 * reported back to it and makes the header items of a page carry the nonce. Writing the
-	 * headers does not depend on this call: pages write them whenever the settings are enabled.
-	 * {@link WebApplication} calls it when it starts, if the settings are enabled by then.
+	 * reported back to it and, for the settings of {@link WebApplication#getCspSettings()}, makes
+	 * the header items of a page carry the nonce. Writing the headers does not depend on this
+	 * call: pages and resources write them whenever their settings are enabled.
+	 * {@link WebApplication} calls it when it starts, for the settings that are enabled by then.
 	 *
 	 * @param application
 	 *            the application these settings belong to
@@ -266,9 +311,12 @@ public class ContentSecurityPolicySettings
 	 */
 	public void install(WebApplication application)
 	{
-		application.getHeaderResponseDecorators()
-			.addPreResourceAggregationDecorator(
-				response -> new CSPNonceHeaderResponseDecorator(response, this));
+		if (this == application.getCspSettings())
+		{
+			application.getHeaderResponseDecorators()
+				.addPreResourceAggregationDecorator(
+					response -> new CSPNonceHeaderResponseDecorator(response, this));
+		}
 		application.mount(new ReportCSPViolationMapper(this));
 	}
 

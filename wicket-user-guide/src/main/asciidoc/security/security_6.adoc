@@ -76,6 +76,44 @@ The option needs jQuery 4, which is the default, or the jQuery-free Ajax impleme
 
 With this option enabled, JavaScript of your application that passes Ajax call listeners, preconditions or dynamic extra parameters to _Wicket.Ajax_ as strings instead of functions will not run, because strings would have to be compiled first. Wicket itself always renders them as functions.
 
+=== The Content Security Policy of resources
+
+The policy described so far is the one of the pages. Resources are served with a policy of their own, managed by a second _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getResourceCspSettings()_. For the stylesheets, scripts and images a page loads it makes no difference. It does for a resource the browser opens as a document of its own, in a tab or in a frame: a file served inline as HTML, SVG or XML, or without a content type, which leaves the browser to guess one. Such a document belongs to the origin of your application, and the policy of the resources is the one it is held to. By default it is:
+
+----
+Content-Security-Policy: default-src 'none'; frame-ancestors 'self'
+----
+
+Under this policy the document runs no script and loads nothing, its own styles and images included, and only a page of the current host can show it in a frame. In developer mode the reporting directive is added, as it is for pages. The settings are of the same type as those of the pages, so the policy is tuned in the same way. The code below lets a document such as a generated HTML report keep its inline styles and its images:
+
+[source,java]
+----
+  getResourceCspSettings().blocking()
+      .add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)
+      .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF);
+----
+
+A resource that needs more than the others, for example because its scripts have to run, can be left out. It is then served without the headers:
+
+[source,java]
+----
+  getResourceCspSettings().setProtectedResourceFilter(resource -> !(resource instanceof ReportResource));
+----
+
+The two policies are independent of each other. _getCspSettings().blocking().disabled()_ disables the one of the pages only, so an application that wants no Content Security Policy at all also calls:
+
+[source,java]
+----
+  getResourceCspSettings().blocking().disabled();
+----
+
+A few things to keep in mind:
+
+* A script that a page starts as a worker runs under the policy of its own response, not under the one of the page. Under the default policy a worker served by a resource can neither call _importScripts()_ nor connect to the server, with _fetch()_ for example. Leave such a resource out with the filter.
+* An audio or video file that the browser opens on its own, in a tab or in a frame, is not played by every browser under the default policy. Add _CSPDirective.MEDIA_SRC_ with _CSPDirectiveSrcValue.SELF_ to allow it.
+* A script inside a PDF document is run by the PDF viewer of the browser, which the headers do not govern.
+* The headers are written by _AbstractResource_. A resource that implements _IResource_ without extending it has to write them itself, with _getResourceCspSettings().getHeaderWriter().write(...)_.
+
 === Guidelines for strict CSP support
 
 To comply to the strict CSP set by default, you'll need to follow a few rules. Most importantly, you cannot use inline styling or Javascript. This includes:
