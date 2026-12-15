@@ -17,15 +17,21 @@
 package org.apache.wicket.markup.html.form.upload;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.nio.file.FileSystems;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItem;
@@ -33,6 +39,7 @@ import org.apache.wicket.util.file.File;
 import org.apache.wicket.util.file.FileCleaner;
 import org.apache.wicket.util.file.FileCleanerTrackerAdapter;
 import org.apache.wicket.util.file.IFileCleaner;
+import org.apache.wicket.util.string.Strings;
 import org.apache.wicket.util.tester.FormTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
@@ -132,6 +139,59 @@ class FileUploadTest extends WicketTestCase
 		}
 		finally
 		{
+			if (tmp != null && tmp.exists())
+			{
+				tmp.delete();
+			}
+		}
+	}
+
+	/**
+	 * The temporary file lands in a directory the other users of the machine can read and list, so
+	 * neither the upload nor the path it is reachable under may be exposed to them.
+	 *
+	 * @throws IOException
+	 */
+	@Test
+	void writeToTempFileIsNotExposedToOtherUsers() throws IOException
+	{
+		assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
+
+		tester.startPage(TestPage.class);
+
+		// the mock session has no id of its own until something asks the container for one
+		tester.getSession().bind();
+
+		File tmp = null;
+		java.io.File written = null;
+		try
+		{
+			tmp = FileUploadFieldTest.writeTestFile(1);
+			FormTester formtester = tester.newFormTester("form");
+			formtester.setFile("upload", tmp, "text/plain");
+			formtester.submit();
+
+			String sessionId = tester.getSession().getId();
+			assertFalse(Strings.isEmpty(sessionId));
+
+			written = ((TestPage)tester.getLastRenderedPage()).testFile;
+			assertNotNull(written);
+
+			assertFalse(written.getAbsolutePath().contains(sessionId),
+				"the path carries the session id: " + written.getAbsolutePath());
+
+			Set<PosixFilePermission> permissions = java.nio.file.Files
+				.getPosixFilePermissions(written.toPath().getParent());
+			assertEquals(EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
+				PosixFilePermission.OWNER_EXECUTE), permissions);
+		}
+		finally
+		{
+			if (written != null)
+			{
+				written.delete();
+				written.getParentFile().delete();
+			}
 			if (tmp != null && tmp.exists())
 			{
 				tmp.delete();
