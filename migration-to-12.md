@@ -165,3 +165,19 @@ This affects:
 To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.
 
 Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
+
+## Byte ranges: suffix ranges in `CONTENT_RANGE_STARTBYTE`, and 416 for unsatisfiable ranges
+
+`AbstractResource` now answers the byte ranges of RFC 9110 the way it defines them ([#1676](https://github.com/apache/wicket/issues/1676)). A suffix range such as `bytes=-500` gets the last 500 bytes, where it got the first 501. A range that starts at or past the end of the content gets `416 Range Not Satisfiable` with `Content-Range: bytes */<length>`, no body and caching disabled, where it got a 206 with an empty body. An invalid range such as `bytes=20-10`, or a header that cannot be parsed, is ignored and the whole content is served with 200, where it got a wrong part of the content or a 500. Of a header with several ranges only the first is served, as before; if it starts past the end, the whole content is served with 200.
+
+This changes the values behind `AbstractResource.CONTENT_RANGE_STARTBYTE` and `CONTENT_RANGE_ENDBYTE`:
+
+- For a suffix range, `CONTENT_RANGE_STARTBYTE` holds the negated suffix length, `-500`, and `CONTENT_RANGE_ENDBYTE` holds -1. Before, they held 0 and 500. For `bytes=-0`, which selects no bytes, the start is `Long.MAX_VALUE`.
+- Neither key is set for an invalid range, including `bytes=-`, or for a header that cannot be parsed.
+- `CONTENT_RANGE_ENDBYTE` may still lie past the end of the content.
+
+A resource that passes both values to `PartWriterCallback`, as `PackageResource` and `FileSystemResource` do, needs no change. A resource that skips to the start of the range itself, or writes a `Content-Range` from the values, has to resolve the start against the content length first, with `AbstractResource.firstBytePosition(startbyte, contentLength)`, and end the range at `contentLength - 1` at the latest. Otherwise its body no longer matches the `Content-Range` that `AbstractResource` writes: for `bytes=-5` on 25 bytes the header says `bytes 20-24/25`, while `skip(-5)` skips nothing and the whole content goes out.
+
+`AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
+
+`PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
