@@ -39,7 +39,7 @@ public class LinkTest extends WicketTestCase
         var csp = application.getCspSettings();
         csp.blocking().strict();
         // MockApplication disables CSP during initialization, before the decorator is installed.
-        csp.enforce(application);
+        csp.install(application);
         MockPageWithLink page = new MockPageWithLink();
         page.add(new PopupCloseLink<>(MockPageWithLink.LINK_ID));
         tester.startPage(page);

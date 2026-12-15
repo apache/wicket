@@ -255,16 +255,35 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Enforce CSP settings on an application.
-	 * 
+	 * Installs these settings in the application: mounts the mapper that logs the violations
+	 * reported back to it and makes the header items of a page carry the nonce. Writing the
+	 * headers does not depend on this call: pages write them whenever the settings are enabled.
+	 * {@link WebApplication} calls it when it starts, if the settings are enabled by then.
+	 *
 	 * @param application
-	 *            application
+	 *            the application these settings belong to
+	 * @since 12.0.0
 	 */
-	public void enforce(WebApplication application)
+	public void install(WebApplication application)
 	{
 		application.getHeaderResponseDecorators()
-			.addPreResourceAggregationDecorator(response -> new CSPNonceHeaderResponseDecorator(response, this));
+			.addPreResourceAggregationDecorator(
+				response -> new CSPNonceHeaderResponseDecorator(response, this));
 		application.mount(new ReportCSPViolationMapper(this));
+	}
+
+	/**
+	 * Does what {@link #install(WebApplication)} does.
+	 *
+	 * @param application
+	 *            application
+	 * @deprecated the headers are written without this call, so it enforces nothing. Use
+	 *             {@link #install(WebApplication)}.
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
+	public void enforce(WebApplication application)
+	{
+		install(application);
 	}
 
 	/**

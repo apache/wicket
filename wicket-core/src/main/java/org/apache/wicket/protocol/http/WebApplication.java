@@ -776,7 +776,7 @@ public abstract class WebApplication extends Application
 		super.validateInit();
 
 		if (getCspSettings().isEnabled()) {
-			getCspSettings().enforce(this);
+			getCspSettings().install(this);
 		}
 
 		// enable coop and coep listeners if specified in security settings
