@@ -161,6 +161,21 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void aValueTheDirectiveAlreadyHoldsIsNotAddedAgain()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.IMG_SRC, "https://images.example")
+                .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
+                .add(CSPDirective.IMG_SRC, "https://images.example")
+                .add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.NONE)
+                .add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.NONE);
+
+        assertEquals("img-src 'self' https://images.example; object-src 'none'",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
     void presetsDoNotRequireTrustedTypes()
     {
         CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();

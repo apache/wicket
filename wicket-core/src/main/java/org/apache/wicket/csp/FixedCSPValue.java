@@ -23,7 +23,8 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.string.Strings;
 
 /**
- * A simple CSP value that renders the string specified.
+ * A simple CSP value that renders the string specified. Two of them are equal when they render
+ * the same string.
  * 
  * @author papegaaij
  */
@@ -80,6 +81,18 @@ public class FixedCSPValue implements CSPRenderable
 		{
 			throw new IllegalArgumentException("Illegal URI for -src directive", urise);
 		}
+	}
+
+	@Override
+	public boolean equals(Object obj)
+	{
+		return obj instanceof FixedCSPValue other && value.equals(other.value);
+	}
+
+	@Override
+	public int hashCode()
+	{
+		return value.hashCode();
 	}
 
 	@Override

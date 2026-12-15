@@ -307,9 +307,9 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Adds the given values to the CSP directive on this configuration. A {@code report-uri} holds
-	 * a single URI, so values for {@link CSPDirective#REPORT_URI} replace the one that is already
-	 * configured.
+	 * Adds the given values to the CSP directive on this configuration. A value the directive
+	 * already holds is not added again. A {@code report-uri} holds a single URI, so values for
+	 * {@link CSPDirective#REPORT_URI} replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -329,7 +329,8 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds a free-form value to a directive for the CSP header. This is primarily meant to used for
-	 * URIs. A {@code report-uri} holds a single URI, so values for {@link CSPDirective#REPORT_URI}
+	 * URIs. A value the directive already holds is not added again. A {@code report-uri} holds a
+	 * single URI, so values for {@link CSPDirective#REPORT_URI}
 	 * replace the one that is already configured.
 	 *
 	 * @param directive
@@ -433,6 +434,10 @@ public class CSPHeaderConfiguration
 				new ClonedCSPValue(this, CSPDirective.CHILD_SRC));
 		}
 		List<CSPRenderable> values = directives.computeIfAbsent(directive, x -> new ArrayList<>());
+		if (values.contains(value))
+		{
+			return;
+		}
 		directive.checkValueForDirective(value, values);
 		values.add(value);
 	}
