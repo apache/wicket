@@ -241,9 +241,8 @@ final class IslandSupport implements IClusterable
 	 * mounted. It is plain HTML: an island has no children, so a tag Wicket would process is
 	 * refused rather than dropped. The stream is left where it was.
 	 */
-	static CharSequence readPlaceholder(MarkupStream markupStream)
+	static CharSequence readPlaceholder(MarkupStream markupStream, ComponentTag openTag)
 	{
-		ComponentTag openTag = markupStream.getPreviousTag();
 		if (!openTag.isOpen())
 		{
 			return "";
@@ -333,8 +332,7 @@ final class IslandSupport implements IClusterable
 	}
 
 	/**
-	 * The properties of the page, the same for every island on it, unless an island has a locale
-	 * of its own.
+	 * The properties of the page, the same for every island on it.
 	 */
 	private static Map<String, Object> pageProperties(Component component)
 	{
@@ -342,7 +340,7 @@ final class IslandSupport implements IClusterable
 		Map<String, Object> properties = new LinkedHashMap<>();
 		properties.put("contextPath", request.getContextPath());
 		properties.put("filterPath", request.getFilterPath());
-		properties.put("locale", component.getLocale().toLanguageTag());
+		properties.put("locale", component.getPage().getLocale().toLanguageTag());
 		properties.put("development", Application.get().usesDevelopmentConfig());
 		properties.putAll(IslandSettings.get().getPageProperties());
 		return properties;

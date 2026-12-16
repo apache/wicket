@@ -363,7 +363,7 @@ public class FormIsland<T, P> extends FormComponent<T>
 			"\">";
 		replaceComponentTagBody(markupStream, openTag,
 			value + island.renderState(props != null ? props.getObject() : null, renderFormState(),
-				IslandSupport.readPlaceholder(markupStream)));
+				IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	private String renderFormState()
