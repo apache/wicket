@@ -29,7 +29,16 @@ onCall("open", Open.class, (open, call) -> onOpen(open.cardId(), call.getTarget(
 ----
 
 The request type is the class the JSON payload is converted into; _Void_ declares a call without
-payload. Only registered calls can be invoked: a call with another name is refused. The handlers
+payload. Neither a payload nor a result has to be an object: a call that needs one value takes
+it as is, without a record around it:
+
+[source,java]
+----
+onCall("remove", Long.class, (cardId, call) -> onRemove(cardId, call.getTarget()));
+----
+
+The peer then sends the number itself, `call('remove', 42)`. Only registered calls can be
+invoked: a call with another name is refused. The handlers
 are serializable functional interfaces, because the island is stored with the page.
 
 === What a handler can do
