@@ -76,6 +76,14 @@ new AjaxLink<Void>("ajaxLink"){
 };
 ----
 
+Wicket runs each script in its own evaluation. Scripts added with `prependJavaScript` run before
+component replacement. Scripts added with `appendJavaScript` run afterwards. If a script throws
+an exception, the browser reports the error and the next script can still run.
+
+When a script calls `Wicket.Ajax.suspendCall()`, the next script waits. Call the function that
+`suspendCall()` returns from the callback that finishes the asynchronous work, even if that work
+fails. A later script in the response cannot release the call because it is still waiting.
+
 WARNING: Repeaters component that have _org.apache.wicket.markup.repeater.AbstractRepeater_ as base class (like _ListView_, _RepeatingView_, etc...) can not be directly updated via AJAX.
 
 If we want to refresh their markup via AJAX we must add one of their parent containers to the _AjaxRequestTarget_.

@@ -461,7 +461,13 @@ public abstract class PartialPageUpdate
 	protected abstract void writeComponent(Response response, String markupId, CharSequence contents);
 
 	/**
-	 * Write priority-evaluation.
+	 * Writes one script to run before component replacement. The default implementation
+	 * of {@link #writeTo(Response, String)} calls this method once per script in this phase.
+	 *
+	 * @param response
+	 *      the response to write to
+	 * @param contents
+	 *      the rendered script element
 	 */
 	protected abstract void writePriorityEvaluation(Response response, CharSequence contents);
 
@@ -476,7 +482,13 @@ public abstract class PartialPageUpdate
 	protected abstract void writeHeaderContribution(Response response, CharSequence contents);
 
 	/**
-	 * Write evaluation.
+	 * Writes one script to run after component replacement. The default implementation
+	 * of {@link #writeTo(Response, String)} calls this method once per script in this phase.
+	 *
+	 * @param response
+	 *      the response to write to
+	 * @param contents
+	 *      the rendered script element
 	 */
 	protected abstract void writeEvaluation(Response response, CharSequence contents);
 
@@ -518,10 +530,13 @@ public abstract class PartialPageUpdate
 	}
 
 	/**
-	 * Adds script to the ones which are executed after the component replacement.
+	 * Adds a script to run after component replacement. Each script runs separately.
+	 * An exception in one script does not prevent the browser from running the next one.
+	 * If the script calls {@code Wicket.Ajax.suspendCall()}, it must arrange to invoke
+	 * the returned function before the next script can run.
 	 *
 	 * @param javascript
-	 *      the javascript to execute
+	 *      application JavaScript to execute, with any dynamic data escaped for its context
 	 */
 	public final void appendJavaScript(final CharSequence javascript)
 	{
@@ -536,10 +551,13 @@ public abstract class PartialPageUpdate
 	}
 
 	/**
-	 * Adds script to the ones which are executed before the component replacement.
+	 * Adds a script to run before component replacement. Each script runs separately.
+	 * An exception in one script does not prevent the browser from running the next one.
+	 * If the script calls {@code Wicket.Ajax.suspendCall()}, it must arrange to invoke
+	 * the returned function before the next script can run.
 	 *
 	 * @param javascript
-	 *      the javascript to execute
+	 *      application JavaScript to execute, with any dynamic data escaped for its context
 	 */
 	public final void prependJavaScript(CharSequence javascript)
 	{
