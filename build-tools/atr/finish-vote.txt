@@ -1,0 +1,9 @@
+Hi all,
+
+The vote to release Apache {{PROJECT_NAME}} {{VERSION}} {{OUTCOME}}.
+
+{{ATR_TALLY}}
+
+Thanks to everyone who checked the release candidate and voted.
+
+{{YOUR_FULL_NAME}} ({{YOUR_ASF_ID}})

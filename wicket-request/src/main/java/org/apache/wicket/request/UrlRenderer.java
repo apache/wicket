@@ -147,6 +147,9 @@ public class UrlRenderer
 		{
 			Url base = new Url(baseUrl);
 			base.resolveRelative(url);
+			// resolveRelative() keeps the fragment of the base url, the rendered url needs the one
+			// of the url being rendered
+			base.setFragment(url.getFragment());
 			path = new StringBuilder(base.toString());
 		}
 
@@ -160,6 +163,11 @@ public class UrlRenderer
 		if (Strings.isEmpty(host) == false)
 		{
 			render.append("//");
+			if (url.getUserInfo() != null && host.equals(url.getHost()))
+			{
+				render.append(url.getUserInfo());
+				render.append('@');
+			}
 			render.append(host);
 
 			if ((port != null) && !port.equals(PROTO_TO_PORT.get(protocol)))

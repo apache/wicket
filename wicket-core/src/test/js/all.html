@@ -85,6 +85,15 @@
 		<span id="toBeReplacedByDivWithChildren"></span>
 		<span id="testDomEventNotifications"></span>
 
+		<svg width="10" height="10">
+			<title id="svgTitleToReplace">old tooltip</title>
+			<circle id="svgCircleToReplace" r="1"/>
+			<g id="svgGroupToReplace"></g>
+			<g id="svgGroupToAddTo"></g>
+			<foreignObject width="10" height="10"><div id="htmlInSvgToReplace"></div></foreignObject>
+		</svg>
+		<math><mrow id="mathRowToReplace"><mn>1</mn></mrow></math>
+
 		<!--
 			Event
 		-->
@@ -188,6 +197,7 @@
 		}
 	</script>
 	<script type="text/javascript" src="../../main/java/org/apache/wicket/markup/html/form/upload/resource/FileUploadToResourceField.js"></script>
+	<script type="text/javascript" src="../../main/java/org/apache/wicket/markup/html/pages/wicket-browser-info.js"></script>
 	<script type="text/javascript" src="qunit/qunit.js"></script>
 	<script type="text/javascript" src="qunit/blanket.min.js"></script>
 
@@ -204,5 +214,6 @@
 	<script type="text/javascript" src="ajax.js"></script>
 	<script type="text/javascript" src="timer.js"></script>
 	<script type="text/javascript" src="upload-to-resource.js"></script>
+	<script type="text/javascript" src="browser-info.js"></script>
 </body>
 </html>

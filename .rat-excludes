@@ -26,11 +26,12 @@ wicket-examples/src/main/webapp/jquery-ui-*.js
 wicket-examples/src/main/webapp/js-test/lib/jquery.js
 wicket-examples/src/main/webapp/js-test/lib/qunit.*
 wicket-examples/src/main/java/org/apache/wicket/examples/preview/behaviour.js
-wicket-examples/src/main/resources/org/apache/wicket/examples/fonts/**
-wicket-user-guide/src/main/asciidoc/css/style.css
 
 # Generated release notes
 CHANGELOG-*
+
+# Email templates Apache Trusted Releases fills in and sends as is
+build-tools/atr/*.txt
 
 # Git settings, and manifests, which have no comment syntax
 **/.gitignore
@@ -74,3 +75,6 @@ wicket-examples/src/main/java/org/apache/wicket/examples/hangman/WordList.txt
 **/src/test/java/**/*.vm
 **/src/test/java/**/*.png
 wicket-core/src/test/js/all.html
+
+# Build output of the npm packages of Wicket Islands, never part of the source release
+wicket-experimental/wicket-islands/npm/packages/*/dist/**

@@ -254,12 +254,6 @@ Prototype JavaScript framework 1.4.0
   Copyright (c) 2005 Sam Stephenson
   licenses/LICENSE-prototype.txt
 
-Asciidoctor default stylesheet
-  wicket-user-guide/src/main/asciidoc/css/style.css
-  Copyright (C) 2012-present Dan Allen, Sarah White, Ryan Waldron, and the
-  individual contributors to Asciidoctor
-  licenses/LICENSE-asciidoctor.txt
-
 --------------------------------------------------------------------------------
 BSD License
 --------------------------------------------------------------------------------
@@ -299,14 +293,6 @@ XHTML 1.0 DTDs and entity sets
   portions (C) International Organization for Standardization 1986 under the
   notice in each file.
   licenses/LICENSE-w3c.txt
-
---------------------------------------------------------------------------------
-SIL Open Font License 1.1
---------------------------------------------------------------------------------
-
-League Gothic, Source Code Pro and Source Sans Pro
-  wicket-examples/src/main/resources/org/apache/wicket/examples/fonts/
-  The license text is in each font's directory.
 
 --------------------------------------------------------------------------------
 Other permissive terms

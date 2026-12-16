@@ -38,6 +38,11 @@ header — copy it when you add one.
   serialization, accessibility, documentation and tests.
 - Fixes go on `master` first and are cherry-picked down the maintenance lines afterwards, as far
   as the fix still applies. Which lines are in scope is a decision, not an inference — ask.
+- Never rewrite a commit that has been pushed: no rebase, no amend, no squash of anything already
+  on a remote branch. The repository rejects force pushes, and a pull request branch is shared
+  with its reviewers. Bring a pushed branch up to date by merging `master` into it, and correct a
+  pushed commit with a new commit on top. Pull requests are merged with a merge commit, so the
+  commits of a branch you stacked on stay in `master` and never need dropping.
 
 ## Commits
 
@@ -104,10 +109,17 @@ header — copy it when you add one.
 - Quiet is not permission. Changing or removing public API on `master` is allowed but not free:
   it needs a justification in the commit message, and where the old member can survive next to
   the new one, deprecate it rather than remove it.
-- A change that breaks or changes an existing application owes users a migration path: an entry
-  in `migration-to-<major>.md` in the root of the branch, and an OpenRewrite recipe in
+- An API change owes users a migration path. Add an OpenRewrite recipe to
   `wicket-migration/src/main/resources/META-INF/rewrite/wicket.yml` where the change is
-  mechanical, both in the same commit.
+  mechanical. The migration guide, `migration-to-<major>.md` in the root, tells someone upgrading
+  what they have to do, and gets a section in the same change when the upgrade forces an
+  application to change its code, markup or configuration, or when an intended behaviour changes
+  on purpose — a new default, a removed feature, a different contract — so that an application
+  has to decide whether to adapt. A bug fix does not belong there, even though an application
+  that relied on the broken behaviour will notice: if the old behaviour contradicted the
+  documentation, the contract or plain intent, the commit message covers the consequence and the
+  guide stays out of it. The guide is not release notes. On a maintenance branch it goes in the
+  section for the releases after `<major>.0.0`.
 
 ## Javadoc
 
