@@ -23,7 +23,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const RUNTIME = '@apache-wicket/islands';
-const PACKAGES = ['runtime', 'react', 'svelte', 'vite-plugin'];
+const PACKAGES = ['runtime', 'angular', 'angular-builder', 'react', 'svelte', 'vite-plugin'];
 
 const [version, ...lockFiles] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
