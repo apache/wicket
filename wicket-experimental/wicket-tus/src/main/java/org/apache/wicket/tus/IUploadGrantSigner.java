@@ -16,8 +16,6 @@
  */
 package org.apache.wicket.tus;
 
-import java.io.Serializable;
-
 /**
  * Signs the grants of the resumable uploads, the id of an upload field and the limits of its
  * uploads that the browser sends back with every request, and checks what the browser sends.
@@ -31,7 +29,7 @@ import java.io.Serializable;
  * @see UploadRegistry#setGrantSigner(IUploadGrantSigner)
  * @since 12.0.0
  */
-public interface IUploadGrantSigner extends Serializable
+public interface IUploadGrantSigner
 {
 	/**
 	 * Signs a text.

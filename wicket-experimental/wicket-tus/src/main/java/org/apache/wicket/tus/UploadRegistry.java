@@ -1205,8 +1205,6 @@ public class UploadRegistry
 	 */
 	private final class HeldUploads implements IUploadsTracker
 	{
-		private static final long serialVersionUID = 1L;
-
 		@Override
 		public List<TrackedUpload> getUploads(String context, String owner)
 		{

@@ -337,8 +337,6 @@ class TusHandlerTest
 		Writer writer = new Writer(upload);
 		EventsTracker tracker = new EventsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public void destroy()
 			{
@@ -364,8 +362,6 @@ class TusHandlerTest
 		CountDownLatch told = new CountDownLatch(1);
 		EventsTracker tracker = new EventsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public void onProgress(String context, TrackedUpload tracked)
 			{
@@ -394,8 +390,6 @@ class TusHandlerTest
 	{
 		EventsTracker tracker = new EventsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public void onCreated(String context, TrackedUpload upload)
 			{
@@ -812,8 +806,6 @@ class TusHandlerTest
 	/** A tracker noting the uploads deleted and its destruction, and what else a test adds. */
 	private static class EventsTracker implements IUploadsTracker
 	{
-		private static final long serialVersionUID = 1L;
-
 		final List<String> events = Collections.synchronizedList(new ArrayList<>());
 
 		@Override

@@ -16,7 +16,6 @@
  */
 package org.apache.wicket.tus;
 
-import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -49,8 +48,6 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public class HmacGrantSigner implements IUploadGrantSigner
 {
-	private static final long serialVersionUID = 1L;
-
 	/** The length of a key at least, in bytes: that of the hash of HMAC-SHA256. */
 	public static final int MIN_KEY_LENGTH = 32;
 
@@ -64,7 +61,7 @@ public class HmacGrantSigner implements IUploadGrantSigner
 	 * Gives a key whenever a grant is signed or checked.
 	 */
 	@FunctionalInterface
-	public interface KeySource extends Serializable
+	public interface KeySource
 	{
 		/**
 		 * @return the key, {@code null} for none

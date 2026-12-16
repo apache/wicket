@@ -30,8 +30,6 @@ import org.apache.wicket.tus.HmacGrantSigner;
  */
 public class SessionGrantSigner extends HmacGrantSigner
 {
-	private static final long serialVersionUID = 1L;
-
 	private static final MetaDataKey<byte[]> KEY = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;

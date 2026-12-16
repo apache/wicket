@@ -16,7 +16,6 @@
  */
 package org.apache.wicket.tus;
 
-import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -47,7 +46,7 @@ import java.util.List;
  * @see TrackedUpload
  * @since 12.0.0
  */
-public interface IUploadsTracker extends Serializable
+public interface IUploadsTracker
 {
 	/**
 	 * An upload was created.

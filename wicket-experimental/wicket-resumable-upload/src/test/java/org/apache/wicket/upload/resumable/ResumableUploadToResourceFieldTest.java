@@ -898,8 +898,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		List<String> events = new ArrayList<>();
 		reference().setUploadsTracker(new IUploadsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public void onCreated(String context, TrackedUpload upload)
 			{
@@ -977,8 +975,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		List<String> events = new ArrayList<>();
 		reference().setUploadsTracker(new IUploadsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public List<TrackedUpload> getUploads(String context, String owner)
 			{
@@ -1007,8 +1003,6 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	{
 		reference().setUploadsTracker(new IUploadsTracker()
 		{
-			private static final long serialVersionUID = 1L;
-
 			@Override
 			public void onCreated(String context, TrackedUpload upload)
 			{

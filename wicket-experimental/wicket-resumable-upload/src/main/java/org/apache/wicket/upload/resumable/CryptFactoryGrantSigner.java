@@ -38,8 +38,6 @@ import org.apache.wicket.tus.IUploadGrantSigner;
  */
 public class CryptFactoryGrantSigner implements IUploadGrantSigner
 {
-	private static final long serialVersionUID = 1L;
-
 	@Override
 	public String sign(String text)
 	{

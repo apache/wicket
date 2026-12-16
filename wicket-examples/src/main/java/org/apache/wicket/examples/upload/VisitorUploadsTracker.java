@@ -33,8 +33,6 @@ import org.apache.wicket.tus.TrackedUpload;
  */
 public class VisitorUploadsTracker implements IUploadsTracker
 {
-	private static final long serialVersionUID = 1L;
-
 	private final Map<String, Map<String, TrackedUpload>> uploadsByOwner = new ConcurrentHashMap<>();
 
 	@Override
