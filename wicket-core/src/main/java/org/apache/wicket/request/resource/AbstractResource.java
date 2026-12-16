@@ -21,9 +21,13 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -57,17 +61,46 @@ public abstract class AbstractResource implements IResource
 	/** header values that are managed internally and must not be set directly */
 	public static final Set<String> INTERNAL_HEADERS;
 
-	/** The meta data key of the content range start byte **/
+	/**
+	 * The meta data key of the content range start byte: the first byte of the range the request
+	 * asks for. A start at or past the end of the content makes the range unsatisfiable.
+	 * <p>
+	 * Neither this key nor {@link #CONTENT_RANGE_ENDBYTE} is set when the request has no
+	 * {@code Range} header, or when its range is invalid or cannot be parsed. The whole content is
+	 * served then. That includes a suffix range such as {@code bytes=-500}, the last 500 bytes,
+	 * whose first byte depends on the content length, which is not known yet when the keys are
+	 * set.
+	 */
 	public static final MetaDataKey<Long> CONTENT_RANGE_STARTBYTE = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;
 	};
 
-	/** The meta data key of the content range end byte **/
+	/**
+	 * The meta data key of the content range end byte: the last byte of the range the request asks
+	 * for, or -1 if the range extends to the end of the content. It may lie past the end of the
+	 * content, which then ends the range. Like {@link #CONTENT_RANGE_STARTBYTE}, it is not set when
+	 * the request has no range, or an invalid one.
+	 */
 	public static final MetaDataKey<Long> CONTENT_RANGE_ENDBYTE = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;
 	};
+
+	/** Set when the {@code Range} header holds more ranges than the first, which alone is served */
+	private static final MetaDataKey<Boolean> SEVERAL_RANGES = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	/** Set while the response is a 416, which must go out without a body */
+	private static final MetaDataKey<Boolean> RANGE_NOT_SATISFIABLE = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	/** A byte-range-spec of RFC 9110, section 14.1.1: first-pos, last-pos, both optional */
+	private static final Pattern BYTE_RANGE = Pattern.compile("([0-9]*)-([0-9]*)");
 
 	public static final String CONTENT_DISPOSITION_HEADER_NAME = "content-disposition";
 
@@ -645,6 +678,16 @@ public abstract class AbstractResource implements IResource
 		// set response header
 		setResponseHeaders(data, attributes);
 
+		if (takeRangeNotSatisfiable())
+		{
+			// a 416 has no body, whatever the resource would write
+			if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
+			{
+				partWriterCallback.discard();
+			}
+			return;
+		}
+
 		if (!data.dataNeedsToBeWritten(attributes) || data.getErrorCode() != null ||
 			needsBody(data.getStatusCode()) == false)
 		{
@@ -664,6 +707,21 @@ public abstract class AbstractResource implements IResource
 		{
 			throw new WicketRuntimeException(iox);
 		}
+	}
+
+	/**
+	 * @return whether {@link #setResponseContentRangeHeaderFields(WebResponse, Attributes, long)}
+	 *         answered with 416, clearing the mark for the next resource of the request cycle
+	 */
+	private static boolean takeRangeNotSatisfiable()
+	{
+		RequestCycle requestCycle = RequestCycle.get();
+		if (requestCycle == null || requestCycle.getMetaData(RANGE_NOT_SATISFIABLE) == null)
+		{
+			return false;
+		}
+		requestCycle.setMetaData(RANGE_NOT_SATISFIABLE, null);
+		return true;
 	}
 
 	/**
@@ -726,31 +784,85 @@ public abstract class AbstractResource implements IResource
 		String rangeHeader = webRequest.getHeader("range");
 
 		// The content range header is only be calculated if a range is given
-		if (!Strings.isEmpty(rangeHeader) &&
-				rangeHeader.contains(ContentRangeType.BYTES.getTypeName()))
+		if (!Strings.isEmpty(rangeHeader))
 		{
-			// fixing white spaces
-			rangeHeader = rangeHeader.replaceAll(" ", "");
+			List<String> rangeSpecs = byteRangeSpecs(rangeHeader);
 
-			String range = rangeHeader.substring(rangeHeader.indexOf('=') + 1,
-					rangeHeader.length());
-			
 			// support only the first range (WICKET-5995)
-			final int idxOfComma = range.indexOf(',');
-			String firstRange = idxOfComma > -1 ? range.substring(0, idxOfComma) : range;
+			long[] range = rangeSpecs.isEmpty() ? null : parseByteRangeSpec(rangeSpecs.get(0));
 
-			String[] rangeParts = Strings.split(firstRange, '-');
-
-			String startByteString = rangeParts[0];
-			String endByteString = rangeParts[1];
-
-			long startbyte = !Strings.isEmpty(startByteString) ? Long.parseLong(startByteString) : 0;
-			long endbyte = !Strings.isEmpty(endByteString) ? Long.parseLong(endByteString) : -1;
-
-			// Make the content range information available for the whole request cycle
+			// Make the content range information available for the whole request cycle. An
+			// invalid range clears what an earlier resource of the request cycle may have left.
 			RequestCycle requestCycle = RequestCycle.get();
-			requestCycle.setMetaData(CONTENT_RANGE_STARTBYTE, startbyte);
-			requestCycle.setMetaData(CONTENT_RANGE_ENDBYTE, endbyte);
+			requestCycle.setMetaData(CONTENT_RANGE_STARTBYTE, range != null ? range[0] : null);
+			requestCycle.setMetaData(CONTENT_RANGE_ENDBYTE, range != null ? range[1] : null);
+			requestCycle.setMetaData(SEVERAL_RANGES,
+				range != null && rangeSpecs.size() > 1 ? Boolean.TRUE : null);
+		}
+	}
+
+	/**
+	 * @param rangeHeader
+	 *            the value of a {@code Range} header
+	 * @return its byte-range-specs, without white space, or none if its unit is not bytes
+	 */
+	private static List<String> byteRangeSpecs(String rangeHeader)
+	{
+		String ranges = rangeHeader.replaceAll("\\s", "");
+		int equals = ranges.indexOf('=');
+
+		List<String> rangeSpecs = new ArrayList<>();
+		if (equals > 0 &&
+			ContentRangeType.BYTES.getTypeName().equalsIgnoreCase(ranges.substring(0, equals)))
+		{
+			for (String rangeSpec : Strings.split(ranges.substring(equals + 1), ','))
+			{
+				if (!rangeSpec.isEmpty())
+				{
+					rangeSpecs.add(rangeSpec);
+				}
+			}
+		}
+		return rangeSpecs;
+	}
+
+	/**
+	 * Parses a byte-range-spec of RFC 9110, section 14.1.1.
+	 *
+	 * @param rangeSpec
+	 *            the byte-range-spec, such as {@code 0-499}, {@code 500-} or {@code -500}
+	 * @return the start and the end byte, as {@link #CONTENT_RANGE_STARTBYTE} and
+	 *         {@link #CONTENT_RANGE_ENDBYTE} hold them, or {@code null} if the range is invalid, a
+	 *         suffix range or cannot be parsed
+	 */
+	private static long[] parseByteRangeSpec(String rangeSpec)
+	{
+		Matcher matcher = BYTE_RANGE.matcher(rangeSpec);
+		if (!matcher.matches())
+		{
+			return null;
+		}
+
+		String startByteString = matcher.group(1);
+		String endByteString = matcher.group(2);
+		try
+		{
+			if (!startByteString.isEmpty())
+			{
+				long first = Long.parseLong(startByteString);
+				long last = !endByteString.isEmpty() ? Long.parseLong(endByteString) : -1;
+				// a last byte before the first makes the range invalid
+				return last == -1 || last >= first ? new long[] { first, last } : null;
+			}
+			// a suffix range, or "-", which names neither a first byte nor a suffix length: the
+			// first byte of a suffix range would depend on the content length, which is not known
+			// yet
+			return null;
+		}
+		catch (NumberFormatException e)
+		{
+			// a position too large for a long
+			return null;
 		}
 	}
 
@@ -850,9 +962,9 @@ public abstract class AbstractResource implements IResource
 			else
 			{
 				// content length has to be set otherwise the content range header can not be
-				// calculated - accept range must be set to bytes - others are not supported at the
-				// moment
-				if (contentLength != -1 && ContentRangeType.BYTES.equals(acceptRange))
+				// calculated, and empty content has no part to describe - accept range must be set
+				// to bytes - others are not supported at the moment
+				if (contentLength > 0 && ContentRangeType.BYTES.equals(acceptRange))
 				{
 					contentRangeApplied = setResponseContentRangeHeaderFields(webResponse,
 						attributes, contentLength);
@@ -881,7 +993,12 @@ public abstract class AbstractResource implements IResource
 	}
 
 	/**
-	 * Sets the content range header fields to the given web response
+	 * Sets the content range header fields to the given web response: status 206 with the
+	 * requested range, the last byte limited to the end of the content.
+	 * If the range starts at or past the end of the content, the response is a 416 with a
+	 * {@code Content-Range} that gives only the length, which is neither cached nor given a body;
+	 * but if the request asked for several ranges, of which only the first is looked at, another
+	 * one could be served, so the range is ignored and the whole content is served instead.
 	 *
 	 * @param webResponse
 	 *            the web response to apply the content range information to
@@ -897,28 +1014,42 @@ public abstract class AbstractResource implements IResource
 		boolean contentRangeApplied = false;
 		if (attributes.getRequest() instanceof WebRequest)
 		{
-			Long startbyte = RequestCycle.get().getMetaData(CONTENT_RANGE_STARTBYTE);
-			Long endbyte = RequestCycle.get().getMetaData(CONTENT_RANGE_ENDBYTE);
+			RequestCycle requestCycle = RequestCycle.get();
+			Long startbyte = requestCycle.getMetaData(CONTENT_RANGE_STARTBYTE);
+			Long endbyte = requestCycle.getMetaData(CONTENT_RANGE_ENDBYTE);
 
 			if (startbyte != null && endbyte != null)
 			{
-				// if end byte hasn't been set
-				if (endbyte == -1)
+				if (startbyte < contentLength)
 				{
-					endbyte = contentLength - 1;
+					long last = endbyte == -1 ? contentLength - 1
+						: Math.min(endbyte, contentLength - 1);
+
+					// Change the status code to 206 partial content
+					webResponse.setStatus(HttpServletResponse.SC_PARTIAL_CONTENT);
+					// currently only bytes are supported.
+					webResponse.setContentRange(ContentRangeType.BYTES.getTypeName() + " " +
+						startbyte + '-' + last + '/' + contentLength);
+					// WARNING - DO NOT SET THE CONTENT LENGTH, even if it is calculated right -
+					// SAFARI / CHROME are causing issues otherwise!
+					// webResponse.setContentLength((last - startbyte) + 1);
+
+					// content range has been applied do not set the content length again!
+					contentRangeApplied = true;
 				}
+				else if (requestCycle.getMetaData(SEVERAL_RANGES) == null)
+				{
+					webResponse.setStatus(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE);
+					webResponse.setContentRange(
+						ContentRangeType.BYTES.getTypeName() + " */" + contentLength);
+					// the caching headers are those of the content, which a shared cache must not
+					// replace with this response
+					webResponse.disableCaching();
+					// respond() writes no body for it
+					requestCycle.setMetaData(RANGE_NOT_SATISFIABLE, Boolean.TRUE);
 
-				// Change the status code to 206 partial content
-				webResponse.setStatus(206);
-				// currently only bytes are supported.
-				webResponse.setContentRange(ContentRangeType.BYTES.getTypeName() + " " + startbyte +
-					'-' + endbyte + '/' + contentLength);
-				// WARNING - DO NOT SET THE CONTENT LENGTH, even if it is calculated right - 
-				// SAFARI / CHROME are causing issues otherwise!
-				// webResponse.setContentLength((endbyte - startbyte) + 1);
-
-				// content range has been applied do not set the content length again!
-				contentRangeApplied = true;
+					contentRangeApplied = true;
+				}
 			}
 		}
 		return contentRangeApplied;
