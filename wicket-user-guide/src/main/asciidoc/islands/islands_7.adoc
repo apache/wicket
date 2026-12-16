@@ -130,7 +130,7 @@ every call.
 
 [source,java]
 ----
-add(new Island<Void>("filter", "board-filter", () -> null)
+add(new Island<Void>("filter", "board-filter")
 	.usePageless("members", "members", () -> new BoardRef(boardId)));
 ----
 

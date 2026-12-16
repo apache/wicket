@@ -100,6 +100,7 @@ public class IslandTestPage extends WebPage
 			call.getTarget().add(island);
 			return request;
 		});
+		island.onCall("double", Long.class, Long.class, (request, call) -> request * 2);
 		island.usePageless("echo");
 		island.usePageless("sum", "echo");
 		island.usePageless("customer", "whoami", () -> customer);

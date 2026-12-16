@@ -30,6 +30,10 @@ public record RatingProps(int stars, int votes)
 }
 ----
 
+A record names several values. Props of one value, such as a string, a number or a DTO the
+client already knows, need no record around them; an island without props is created with
+`new Island<Void>(id, type)`, and its peer gets `null`.
+
 The request of the `rate` call is a record too. It holds only what the call may change:
 
 [source,java]
