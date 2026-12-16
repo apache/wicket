@@ -72,10 +72,17 @@ public class XForwardedRequestWrapper extends HttpServletRequestWrapper
 
 		headers = new HashMap<String, List<String>>();
 		Enumeration<?> headerNames = request.getHeaderNames();
-		while (headerNames.hasMoreElements())
+		if (headerNames != null)
 		{
-			String header = (String)headerNames.nextElement();
-			headers.put(header, Collections.list(request.getHeaders(header)));
+			while (headerNames.hasMoreElements())
+			{
+				String header = (String)headerNames.nextElement();
+				Enumeration<String> values = request.getHeaders(header);
+				if (values != null)
+				{
+					headers.put(header, Collections.list(values));
+				}
+			}
 		}
 	}
 

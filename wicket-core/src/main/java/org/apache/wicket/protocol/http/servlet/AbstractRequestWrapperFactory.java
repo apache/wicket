@@ -130,10 +130,12 @@ public abstract class AbstractRequestWrapperFactory
 		{
 			return new String[0];
 		}
-		else
+		String trimmed = commaDelimitedStrings.trim();
+		if (trimmed.isEmpty())
 		{
-			return commaSeparatedValuesPattern.split(commaDelimitedStrings);
+			return new String[0];
 		}
+		return commaSeparatedValuesPattern.split(trimmed);
 	}
 
 	/**
@@ -156,6 +158,10 @@ public abstract class AbstractRequestWrapperFactory
 	 */
 	public static boolean matchesOne(final String str, final Pattern... patterns)
 	{
+		if (str == null || patterns == null)
+		{
+			return false;
+		}
 		for (Pattern pattern : patterns)
 		{
 			if (pattern.matcher(str).matches())

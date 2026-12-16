@@ -53,4 +53,21 @@ class SecuredRemoteAddressRequestWrapperFactoryTest extends WicketTestCase
 		request.setRemoteAddr("129.222.333.444");
 		assertTrue(factory.needsWrapper(request));
 	}
+
+	@Test
+	void default172PatternEscapesDotsAndHandlesNullRemoteAddr()
+	{
+		SecuredRemoteAddressRequestWrapperFactory factory = new SecuredRemoteAddressRequestWrapperFactory();
+		MockHttpServletRequest request = tester.getRequest();
+		request.setSecure(false);
+
+		request.setRemoteAddr("172.16.0.1");
+		assertFalse(factory.needsWrapper(request));
+
+		request.setRemoteAddr("172.16x1y2");
+		assertTrue(factory.needsWrapper(request));
+
+		request.setRemoteAddr(null);
+		assertTrue(factory.needsWrapper(request));
+	}
 }
