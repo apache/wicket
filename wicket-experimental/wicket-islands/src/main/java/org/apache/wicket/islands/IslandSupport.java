@@ -214,13 +214,6 @@ final class IslandSupport implements IClusterable
 	}
 
 	/**
-	 * @param props
-	 *            the props
-	 * @param form
-	 *            the JSON of the form state, {@code null} for an island that is no form component
-	 * @return the body of the host element after any markup of its own: the state and the root
-	 */
-	/**
 	 * Reads the body of the island's tag in the markup, which the root shows until the peer is
 	 * mounted. It is plain HTML: an island has no children, so a tag Wicket would process is
 	 * refused rather than dropped. The stream is left where it was.
@@ -255,6 +248,15 @@ final class IslandSupport implements IClusterable
 		return body;
 	}
 
+	/**
+	 * @param props
+	 *            the props
+	 * @param form
+	 *            the JSON of the form state, {@code null} for an island that is no form component
+	 * @param placeholder
+	 *            the markup the root shows until the peer is mounted, written as is
+	 * @return the body of the host element after any markup of its own: the state and the root
+	 */
 	String renderState(Object props, String form, CharSequence placeholder)
 	{
 		IIslandSerializer serializer = serializer();
