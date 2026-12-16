@@ -73,12 +73,43 @@ class IslandPagePropertiesTest extends IslandTestCase
 	}
 
 	@Test
+	void takesTheLocaleOfThePageAndNotOfAnIsland()
+	{
+		tester.getSession().setLocale(Locale.forLanguageTag("nl-NL"));
+		MarkupIslandPage page = new MarkupIslandPage(
+			"<div wicket:id=\"one\"></div><div wicket:id=\"german\"></div>", "one");
+		page.add(new GermanIsland("german"));
+
+		tester.startPage(page);
+
+		List<Map<?, ?>> properties = properties(tester.getLastResponseAsString());
+		assertEquals(1, properties.size());
+		assertEquals("nl-NL", properties.get(0).get("locale"));
+	}
+
+	@Test
 	void refusesToReplaceAStandardProperty()
 	{
 		IslandSettings settings = IslandSettings.get();
 
 		assertThrows(IllegalArgumentException.class,
 			() -> settings.setPageProperty("locale", "en"));
+	}
+
+	private static class GermanIsland extends Island<Void>
+	{
+		private static final long serialVersionUID = 1L;
+
+		GermanIsland(String id)
+		{
+			super(id, "test-island");
+		}
+
+		@Override
+		public Locale getLocale()
+		{
+			return Locale.GERMANY;
+		}
 	}
 
 	private static List<Map<?, ?>> properties(String response)

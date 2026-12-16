@@ -308,7 +308,7 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	public void onComponentTagBody(MarkupStream markupStream, ComponentTag openTag)
 	{
 		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null,
-			IslandSupport.readPlaceholder(markupStream)));
+			IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	@Override
