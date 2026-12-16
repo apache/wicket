@@ -17,6 +17,8 @@
 package org.apache.wicket.csp;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -158,6 +160,32 @@ class CSPDirectiveTest {
 
         assertEquals("require-trusted-types-for 'script'; trusted-types wicket myPolicy 'allow-duplicates'",
                 configuration.renderHeaderValue(null, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "cspviolation", "/csp-report" })
+    void reportUriAcceptsRelativePath(String path)
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().reportBackAt(path);
+
+        assertEquals(path,
+                configuration.getDirectives().get(CSPDirective.REPORT_URI).get(0).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://evil.example/report",
+            "http://report.example.com",
+            "//evil.example/report",
+            "https:evil.example/r",
+            "javascript:alert(1)",
+            "data:text/plain,x",
+            "csp violation"
+    })
+    void reportUriRejectsInvalidOrNonRelativePath(String path)
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().reportBackAt(path));
     }
 
     @Test

@@ -180,8 +180,10 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Configures the CSP to report violations at the specified relative URI, replacing any
-	 * {@code report-uri} that is already configured.
+	 * Configures the CSP to report violations at the specified relative URI inside the application,
+	 * replacing any {@code report-uri} that is already configured. Use
+	 * {@link #add(CSPDirective, String...)} with {@link CSPDirective#REPORT_URI} to report to an
+	 * external collector.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
 	 * violations and flood your logs or even DDoS your server. In addition, it is an open endpoint
@@ -190,8 +192,11 @@ public class CSPHeaderConfiguration
 	 * prevent this.
 	 *
 	 * @param mountPath
-	 *            The path to report the violations at.
+	 *            The path to report the violations at, relative to the context root. A leading
+	 *            {@code /} is accepted and means the same thing.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when {@code mountPath} is not a relative URI or is malformed
 	 * @see <a href=
 	 *      "https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp">https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp</a>
 	 */
