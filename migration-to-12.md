@@ -181,3 +181,14 @@ A resource that passes both values to `PartWriterCallback`, as `PackageResource`
 `AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
 
 `PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
+
+## Ajax scripts run in separate evaluations
+
+A failing script no longer prevents later scripts in the same Ajax response from running.
+The browser reports an uncaught exception through its usual error handler. A script that
+calls `Wicket.Ajax.suspendCall()` now delays the following scripts until it releases the call.
+Move any code needed to release the call into the script that suspends it.
+
+Subclasses of `PartialPageUpdate` receive one call to `writeEvaluation` or
+`writePriorityEvaluation` per script in the respective phase. Overrides that used to
+write a single envelope for the whole phase must allow multiple calls.

@@ -252,11 +252,9 @@ public abstract class PartialPageUpdate
 	 */
 	protected void writePriorityEvaluations(final Response response, Collection<CharSequence> scripts)
 	{
-		if (!scripts.isEmpty())
+		for (CharSequence script : scripts)
 		{
-			CharSequence contents = renderScripts(scripts);
-			
-			writePriorityEvaluation(response, contents);
+			writePriorityEvaluation(response, renderScript(script));
 		}
 	}
 	
@@ -269,22 +267,16 @@ public abstract class PartialPageUpdate
 	 */
 	protected void writeEvaluations(final Response response, Collection<CharSequence> scripts)
 	{
-		if (!scripts.isEmpty())
+		for (CharSequence script : scripts)
 		{
-			CharSequence contents = renderScripts(scripts);
-			
-			writeEvaluation(response, contents);
+			writeEvaluation(response, renderScript(script));
 		}
 	}
 
-	private CharSequence renderScripts(Collection<CharSequence> scripts) {
-		StringBuilder combinedScript = new StringBuilder(1024);
-		for (CharSequence script : scripts)
-		{
-			combinedScript.append("(function(){").append(script).append("})();");
-		}
-
-		StringResponse stringResponse = new StringResponse(combinedScript.length() + SCRIPT_BLOCK_LENGTH);
+	private CharSequence renderScript(CharSequence script)
+	{
+		String wrappedScript = "(function(){" + script + "})();";
+		StringResponse stringResponse = new StringResponse(wrappedScript.length() + SCRIPT_BLOCK_LENGTH);
 		IHeaderResponse decoratedHeaderResponse = Application.get().decorateHeaderResponse(new HeaderResponse()
 		{
 			@Override
@@ -294,7 +286,7 @@ public abstract class PartialPageUpdate
 			}
 		});
 		
-		decoratedHeaderResponse.render(JavaScriptHeaderItem.forScript(combinedScript, null));
+		decoratedHeaderResponse.render(JavaScriptHeaderItem.forScript(wrappedScript, null));
 		decoratedHeaderResponse.close();
 		
 		return stringResponse.getBuffer();
@@ -469,7 +461,13 @@ public abstract class PartialPageUpdate
 	protected abstract void writeComponent(Response response, String markupId, CharSequence contents);
 
 	/**
-	 * Write priority-evaluation.
+	 * Writes one script to run before component replacement. The default implementation
+	 * of {@link #writeTo(Response, String)} calls this method once per script in this phase.
+	 *
+	 * @param response
+	 *      the response to write to
+	 * @param contents
+	 *      the rendered script element
 	 */
 	protected abstract void writePriorityEvaluation(Response response, CharSequence contents);
 
@@ -484,7 +482,13 @@ public abstract class PartialPageUpdate
 	protected abstract void writeHeaderContribution(Response response, CharSequence contents);
 
 	/**
-	 * Write evaluation.
+	 * Writes one script to run after component replacement. The default implementation
+	 * of {@link #writeTo(Response, String)} calls this method once per script in this phase.
+	 *
+	 * @param response
+	 *      the response to write to
+	 * @param contents
+	 *      the rendered script element
 	 */
 	protected abstract void writeEvaluation(Response response, CharSequence contents);
 
@@ -526,10 +530,13 @@ public abstract class PartialPageUpdate
 	}
 
 	/**
-	 * Adds script to the ones which are executed after the component replacement.
+	 * Adds a script to run after component replacement. Each script runs separately.
+	 * An exception in one script does not prevent the browser from running the next one.
+	 * If the script calls {@code Wicket.Ajax.suspendCall()}, it must arrange to invoke
+	 * the returned function before the next script can run.
 	 *
 	 * @param javascript
-	 *      the javascript to execute
+	 *      application JavaScript to execute, with any dynamic data escaped for its context
 	 */
 	public final void appendJavaScript(final CharSequence javascript)
 	{
@@ -544,10 +551,13 @@ public abstract class PartialPageUpdate
 	}
 
 	/**
-	 * Adds script to the ones which are executed before the component replacement.
+	 * Adds a script to run before component replacement. Each script runs separately.
+	 * An exception in one script does not prevent the browser from running the next one.
+	 * If the script calls {@code Wicket.Ajax.suspendCall()}, it must arrange to invoke
+	 * the returned function before the next script can run.
 	 *
 	 * @param javascript
-	 *      the javascript to execute
+	 *      application JavaScript to execute, with any dynamic data escaped for its context
 	 */
 	public final void prependJavaScript(CharSequence javascript)
 	{

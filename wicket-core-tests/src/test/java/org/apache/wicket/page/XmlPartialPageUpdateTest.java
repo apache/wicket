@@ -221,4 +221,25 @@ class XmlPartialPageUpdateTest extends WicketTestCase
 
 		assertTrue(response.getTextResponse().toString().contains("<data name=\"allowed\">"));
 	}
+
+	@Test
+	void appendedScriptsHaveSeparateEvaluations()
+	{
+		PageForPartialUpdate page = new PageForPartialUpdate();
+
+		XmlPartialPageUpdate update = new XmlPartialPageUpdate(page);
+		update.appendJavaScript("throw new Error('fail');");
+		update.appendJavaScript("window.postFixMarker = 1;");
+
+		MockWebResponse response = new MockWebResponse();
+		update.writeTo(response, "UTF-8");
+
+		String xml = response.getTextResponse().toString();
+		int firstEvaluate = xml.indexOf("<evaluate>");
+		int secondEvaluate = xml.indexOf("<evaluate>", firstEvaluate + 1);
+		assertTrue(secondEvaluate > firstEvaluate,
+			"each contributed script must be emitted in its own evaluate element");
+		assertTrue(xml.substring(secondEvaluate).contains("postFixMarker"),
+			"script after a failing one must still be contributed");
+	}
 }
