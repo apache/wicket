@@ -280,6 +280,16 @@
 					<include>src/twins/*</include>
 				</includes>
 			</resource>
+			<resource>
+				<filtering>false</filtering>
+				<directory>${basedir}/src/main/angular</directory>
+				<targetPath>org/apache/wicket/examples/islands/angular/frontend</targetPath>
+				<includes>
+					<include>angular.json</include>
+					<include>src/**/*.ts</include>
+					<include>src/**/*.scss</include>
+				</includes>
+			</resource>
 		</resources>
 		<plugins>
 			<plugin>
@@ -431,6 +441,43 @@
 									<arguments>run build</arguments>
 								</configuration>
 							</execution>
+							<!-- The Angular CLI example in src/main/angular, with the node installed above -->
+							<execution>
+								<id>npm ci angular</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>generate-resources</phase>
+								<configuration>
+									<installDirectory>${basedir}/src/main/frontend</installDirectory>
+									<workingDirectory>src/main/angular</workingDirectory>
+									<arguments>ci --ignore-scripts</arguments>
+								</configuration>
+							</execution>
+							<execution>
+								<id>ng build</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>generate-resources</phase>
+								<configuration>
+									<installDirectory>${basedir}/src/main/frontend</installDirectory>
+									<workingDirectory>src/main/angular</workingDirectory>
+									<arguments>run build</arguments>
+								</configuration>
+							</execution>
+							<execution>
+								<id>angular test</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>test</phase>
+								<configuration>
+									<installDirectory>${basedir}/src/main/frontend</installDirectory>
+									<workingDirectory>src/main/angular</workingDirectory>
+									<arguments>test</arguments>
+								</configuration>
+							</execution>
 						</executions>
 					</plugin>
 					<plugin>
@@ -447,6 +494,9 @@
 									<resources>
 										<resource>
 											<directory>${project.build.directory}/generated-resources/wicket-islands</directory>
+										</resource>
+										<resource>
+											<directory>${project.build.directory}/generated-resources/wicket-islands-angular</directory>
 										</resource>
 									</resources>
 								</configuration>
