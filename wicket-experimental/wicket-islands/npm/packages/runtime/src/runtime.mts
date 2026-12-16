@@ -202,6 +202,7 @@ export class IslandRuntime {
 		} catch (e) {
 			this.mounted.delete(key);
 			island.abort.abort();
+			island.root.replaceChildren();
 			throw e;
 		}
 	}
@@ -214,6 +215,7 @@ export class IslandRuntime {
 			return;
 		}
 		this.refused.add(host);
+		host.querySelector(SELECTOR_ROOT)?.replaceChildren();
 		const rendered = host.getAttribute(ATTR_PROTOCOL) ?? 'none';
 		console.error(`Wicket Islands: island ${host.id} of type '${type}' is not mounted. The ` +
 			`server rendered it for protocol ${rendered}, but its module was built for protocol ` +

@@ -146,6 +146,53 @@ marks as stale.
 messages.
 |===
 
+=== Before the peer is mounted
+
+A host is empty until the island's module has loaded and its peer has mounted. For a large
+island, such as a whole screen, that shows as a blank area and a layout shift. The body of the
+island's tag fills the gap: it is written into the peer's root, and replaced when the peer
+mounts.
+
+[source,html]
+----
+<div wicket:id="worklist"><div class="skeleton-table" aria-hidden="true"></div></div>
+----
+
+The body is plain HTML. An island has no children, so a `wicket:id`, a `wicket:` tag or any other
+tag Wicket would process, such as one with a relative URL Wicket would rewrite, fails when the page
+renders. A placeholder in another language comes from a locale variant of the markup file, as for
+any markup. The runtime also clears the placeholder when the peer fails to mount, so it never says
+"loading" when nothing will come. Marking it for assistive technologies, with `aria-hidden` or
+`aria-busy`, is up to the application.
+
+An adapter can also wait for the application to decide whether an island is shown at all, such as
+by checking the user's rights on the client. The Vite plugin takes a module whose default export
+is that check, for all islands or per type:
+
+[source,javascript]
+----
+wicketIslands({
+	islands: {
+		'star-rating': 'src/StarRating.tsx'
+	},
+	canMount: 'src/can-mount.ts',
+	...reactIslands
+})
+----
+
+[source,javascript]
+----
+import type { CanMount } from '@apache-wicket/islands';
+
+const canMount: CanMount = async island => (await rights()).includes(island.type);
+export default canMount;
+----
+
+The function gets the island's context, with its `type`, `key` and `props`, and may return a
+promise. The placeholder stays while it runs; an island it refuses stays empty. A hand-written
+entry passes it to _defineIsland(component, { canMount })_ instead. It decides what is shown, not
+what is sent, as <<_what_canmount_decides,the security section>> explains.
+
 === Page properties
 
 Every page with islands carries a few facts the peers may need, which only the server knows. The

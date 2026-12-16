@@ -118,6 +118,27 @@ describe('defineIsland', () => {
 		expect(root.querySelector('h1')?.textContent).toBe('first');
 	});
 
+	it('renders the component only once canMount allows it, with the latest props', async () => {
+		const other = document.createElement('div');
+		other.innerHTML = '<p>Loading</p>';
+		document.body.appendChild(other);
+		let allow!: (allowed: boolean) => void;
+		let island!: IslandInstance<Props>;
+		act(() => {
+			island = defineIsland(Counter, {
+				canMount: () => new Promise<boolean>(resolve => allow = resolve)
+			}).mount(other, contextFor({ title: 'waiting' }));
+		});
+		island.update({ title: 'latest' });
+		expect(other.textContent).toBe('Loading');
+
+		await act(async () => allow(true));
+
+		expect(other.querySelector('h1')?.textContent).toBe('latest');
+		act(() => island.unmount());
+		other.remove();
+	});
+
 	it('re-renders with new props, keeping the component state', () => {
 		click('increment');
 		click('increment');

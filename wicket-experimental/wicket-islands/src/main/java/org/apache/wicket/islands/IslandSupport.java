@@ -26,6 +26,9 @@ import org.apache.wicket.Component;
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
 import org.apache.wicket.markup.ComponentTag;
+import org.apache.wicket.markup.MarkupElement;
+import org.apache.wicket.markup.MarkupException;
+import org.apache.wicket.markup.MarkupStream;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.MetaDataHeaderItem;
 import org.apache.wicket.markup.parser.XmlTag.TagType;
@@ -217,7 +220,42 @@ final class IslandSupport implements IClusterable
 	 *            the JSON of the form state, {@code null} for an island that is no form component
 	 * @return the body of the host element after any markup of its own: the state and the root
 	 */
-	String renderState(Object props, String form)
+	/**
+	 * Reads the body of the island's tag in the markup, which the root shows until the peer is
+	 * mounted. It is plain HTML: an island has no children, so a tag Wicket would process is
+	 * refused rather than dropped. The stream is left where it was.
+	 */
+	static CharSequence readPlaceholder(MarkupStream markupStream)
+	{
+		ComponentTag openTag = markupStream.getPreviousTag();
+		if (!openTag.isOpen())
+		{
+			return "";
+		}
+		StringBuilder body = new StringBuilder();
+		int start = markupStream.getCurrentIndex();
+		try
+		{
+			for (MarkupElement element = markupStream.get(); element != null &&
+				!element.closes(openTag); element = markupStream.next())
+			{
+				if (element instanceof ComponentTag tag)
+				{
+					throw new MarkupException(markupStream, "The body of island '" +
+						openTag.getId() + "' is a placeholder of plain HTML, which Wicket does " +
+						"not process: remove " + tag + " from it, or use an absolute URL in it.");
+				}
+				body.append(element.toCharSequence());
+			}
+		}
+		finally
+		{
+			markupStream.setCurrentIndex(start);
+		}
+		return body;
+	}
+
+	String renderState(Object props, String form, CharSequence placeholder)
 	{
 		IIslandSerializer serializer = serializer();
 		String state = "{\"props\":" + serializer.toJson(props) + ",\"calls\":" +
@@ -226,7 +264,8 @@ final class IslandSupport implements IClusterable
 			",\"pageless\":" + serializer.toJson(renderPageless()) +
 			(form != null ? ",\"form\":" + form : "") + "}";
 		return "<script type=\"application/json\" " + Island.ATTR_STATE + ">" +
-			IslandJson.escapeForScript(state) + "</script><div " + Island.ATTR_ROOT + "></div>";
+			IslandJson.escapeForScript(state) + "</script><div " + Island.ATTR_ROOT + ">" +
+			placeholder + "</div>";
 	}
 
 	private Map<String, Map<String, String>> renderPageless()

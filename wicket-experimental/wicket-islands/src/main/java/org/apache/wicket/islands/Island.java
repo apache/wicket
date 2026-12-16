@@ -46,6 +46,13 @@ import org.apache.wicket.util.lang.Args;
  * contain only what the interaction may change; the handler validates it and applies it to the
  * server-side state.
  * <p>
+ * The body of the island's tag in the markup is a placeholder, such as a skeleton of what the
+ * peer will show: it is written into the element the peer is mounted into, and replaced when the
+ * peer is mounted, or cleared when it fails to mount. It is part of the page's markup and is
+ * written as is, without escaping. It must be plain HTML: an island has no children, so a
+ * {@code wicket:id}, a {@code wicket:} tag or any other tag Wicket processes, such as one with a
+ * relative URL Wicket would rewrite, fails at render.
+ * <p>
  * <strong>The island's module is trusted like the page's markup.</strong> It runs with the page's
  * privileges: it can invoke any listener on the page as the user and read the handles of every
  * island. That trust extends to every npm package the application's build bundles, so its
@@ -281,7 +288,8 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	@Override
 	public void onComponentTagBody(MarkupStream markupStream, ComponentTag openTag)
 	{
-		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null));
+		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null,
+			IslandSupport.readPlaceholder(markupStream)));
 	}
 
 	@Override

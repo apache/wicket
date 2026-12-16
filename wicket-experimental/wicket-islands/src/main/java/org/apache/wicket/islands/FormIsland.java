@@ -55,6 +55,8 @@ import org.apache.wicket.validation.ValidationError;
  * typed, but the peer receives them as they are: a peer that renders them as HTML must escape them
  * first.
  * <p>
+ * The body of the island's tag is a placeholder, as for an {@link Island}.
+ * <p>
  * <strong>The submitted value comes from the browser and is untrusted.</strong> It is converted
  * into {@code T} by the island serializer, so it can only hold what {@code T} declares, and it is
  * validated like any other input. A value that is markup, such as the HTML of a rich text
@@ -335,7 +337,8 @@ public class FormIsland<T, P> extends FormComponent<T>
 			Strings.escapeMarkup(getInputName()) + "\" value=\"" + Strings.escapeMarkup(getValue()) +
 			"\">";
 		replaceComponentTagBody(markupStream, openTag,
-			value + island.renderState(props != null ? props.getObject() : null, renderFormState()));
+			value + island.renderState(props != null ? props.getObject() : null, renderFormState(),
+				IslandSupport.readPlaceholder(markupStream)));
 	}
 
 	private String renderFormState()

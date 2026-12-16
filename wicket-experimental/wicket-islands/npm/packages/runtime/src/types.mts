@@ -147,3 +147,13 @@ export class IslandCallError extends Error {
 		Object.defineProperty(this, BRAND, { value: true });
 	}
 }
+
+/**
+ * Decides whether an island is shown, before its component is created: an application-wide
+ * check such as the user's rights, given the island's context. It may return a promise. An
+ * island it refuses stays empty.
+ *
+ * It decides what is shown, not what is sent: the props of a refused island are in the page all
+ * the same. Whatever the user may not see, the server must not render.
+ */
+export type CanMount = (island: IslandContext<unknown>) => boolean | PromiseLike<boolean>;
