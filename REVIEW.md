@@ -17,9 +17,8 @@
 # Reviewing a change to Apache Wicket
 
 What a review of a pull request checks, whoever does it: a committer, a contributor or an agent.
-The conventions for writing a change — format, commits, build, API compatibility, Javadoc,
-comments, language and security — are in `AGENTS.md`. A review checks the change against those as
-well; this file adds what is easy to miss when a change otherwise looks right.
+The conventions for writing a change are in `AGENTS.md`. A review checks the change against
+those as well; this file adds what is easy to miss when a change otherwise looks right.
 
 Each section opens with when it applies. A review is done when every section the change
 triggers is accounted for: confirmed, or a finding naming the file and line. A finding is
@@ -111,17 +110,13 @@ and model they hold.
 - A field added to a component, behavior or model adds to the size of every stored page that
   holds one. A field that can be computed or loaded again belongs in a transient field or a
   detachable model.
-- A change to the serialized form — a new field type, a different collection class, a changed
-  `serialVersionUID` — means pages stored by the previous version can't be read back. Such a
-  change lands in a major release on `master` and is described in the migration guide; a
-  maintenance line keeps the serialized form it was released with.
 - A lambda or anonymous class stored in a component has to be serializable; Wicket's lambda-based
   API takes the `Serializable*` interfaces for that reason.
 
 ## Accessibility
 
-Applies when the change touches markup, a component or JavaScript that renders UI, examples and
-test pages included. Components produce the HTML of every application that uses them, so their
+Applies when the change touches markup, a component or JavaScript that renders UI, examples
+included. Components produce the HTML of every application that uses them, so their
 accessibility is the applications' accessibility.
 
 - New markup, components and JavaScript that render UI meet WCAG 2.2 at level AA. A change to
@@ -130,7 +125,7 @@ accessibility is the applications' accessibility.
   attributes are correct and kept in sync with the state they describe, everything that works with
   a mouse works with a keyboard, focus is not lost or moved unexpectedly by an Ajax update, and
   changes announced only visually are also announced to assistive technology where that matters.
-- Examples and test pages meet the same bar: they are what applications copy.
+- Examples meet the same bar: they are what applications copy.
 
 ## Documentation
 

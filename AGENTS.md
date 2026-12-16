@@ -34,8 +34,7 @@ header — copy it when you add one.
   is the committer's call, and the push itself is never yours: don't push, don't open a pull
   request, don't tag unless you were told to do so.
 - Before handing a change over, and when reviewing a pull request, apply every section of
-  `REVIEW.md` the change triggers: licensing, security, OSGi and JPMS, performance,
-  serialization, accessibility, documentation and tests.
+  `REVIEW.md` the change triggers.
 - Fixes go on `master` first and are cherry-picked down the maintenance lines afterwards, as far
   as the fix still applies. Which lines are in scope is a decision, not an inference — ask.
 - Never rewrite a commit that has been pushed: no rebase, no amend, no squash of anything already
