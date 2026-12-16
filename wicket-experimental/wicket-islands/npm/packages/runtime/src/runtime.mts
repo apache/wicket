@@ -93,6 +93,8 @@ export class IslandRuntime {
 
 	private readonly pending = new Map<string, PendingCall>();
 
+	private readonly left = new Set<PendingCall>();
+
 	private readonly refused = new WeakSet<HTMLElement>();
 
 	private readonly invalidationListeners = new Set<(keys: readonly string[]) => void>();
@@ -136,6 +138,24 @@ export class IslandRuntime {
 			});
 		api.Event.subscribe(TOPIC_AJAX_CALL_DONE, () => this.sweep());
 		api.Event.subscribe(TOPIC_AJAX_CALL_SUCCESS, () => this.sweep());
+		window.addEventListener('pageshow', event => {
+			if (event.persisted) {
+				this.rejectLeft();
+			}
+		});
+	}
+
+	/**
+	 * Rejects the calls whose answer redirected the browser away, now that it brought the page
+	 * back from its back-forward cache.
+	 */
+	private rejectLeft(): void {
+		const left = [...this.left];
+		this.left.clear();
+		for (const call of left) {
+			call.reject(new IslandCallError('navigated',
+				['The page was left before the call was answered.']));
+		}
 	}
 
 	private captureViewStates(element: Element): void {
@@ -342,11 +362,15 @@ export class IslandRuntime {
 
 	/**
 	 * Ends a page-bound call whose response carried no answer. After a redirect the page goes
-	 * away, so the call is left unsettled rather than failed.
+	 * away, so the call is left unsettled rather than failed, unless the page comes back.
 	 */
 	private unanswered(id: string, sent: boolean, redirected: boolean): void {
 		if (redirected) {
-			this.pending.delete(id);
+			const pending = this.pending.get(id);
+			if (pending) {
+				this.pending.delete(id);
+				this.left.add(pending);
+			}
 			return;
 		}
 		this.fail(id, 'error', sent ? 'The server did not answer the call.'

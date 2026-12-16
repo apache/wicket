@@ -109,6 +109,9 @@ peer belongs to.
 |`error` |Any other failure. The exception is logged; its details reach the client only in
 development mode.
 |`network` |No response arrived.
+|`navigated` |The server answered with a redirect, the browser left the page, and then restored it
+from its back-forward cache. This is not a failure: the redirect was most likely the answer, so
+the call has been carried out. Reset a busy state; do not report an error.
 |===
 
 For a listener invocation that cannot reach its component, Wicket's default is a redirect, to
@@ -119,7 +122,11 @@ reload the page.
 
 A redirect the application asks for still happens: a _RestartResponseException_ from a handler,
 or a sign-in page when the session has ended. The browser leaves the page, and the promise of
-the call is left unsettled, so the peer does not show an error just before the page goes.
+the call is left unsettled, so the peer does not show an error just before the page goes. Should
+the browser later restore the page from its back-forward cache, the promise is rejected as
+`navigated`, so a spinner shown while the call ran does not come back with the page. Wicket sends
+pages with `Cache-Control: no-store`, which keeps most browsers from caching them, so this is
+rare.
 
 When Wicket recreates a bookmarkable page after its original expired, the recreated page holds a
 new island instance with a new key. The peer sends its key with every call, so such a call is

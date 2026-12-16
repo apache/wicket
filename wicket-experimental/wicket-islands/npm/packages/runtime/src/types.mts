@@ -107,15 +107,27 @@ export interface IslandContext<P> {
 	 * the page lock; its answer carries invalidations but no component updates.
 	 *
 	 * A page-bound call the server answers with a redirect, such as to the sign-in page after
-	 * the session expired, never settles: the browser leaves the page instead.
+	 * the session expired, does not settle: the browser leaves the page instead. Should the
+	 * browser restore the page from its back-forward cache, the call is rejected as `navigated`.
 	 */
 	call<R = unknown>(name: string, payload?: unknown): Promise<R>;
 }
 
 /**
- * Why a call failed.
+ * Why a call failed:
+ *
+ * - `invalid`: the server rejected the call or its payload, with messages saying why.
+ * - `forbidden`: the call is not allowed.
+ * - `expired`: the page, or the handle of a page-less call, has expired.
+ * - `error`: anything else.
+ * - `network`: the request did not complete.
+ * - `navigated`: the server answered with a redirect, the browser left the page, and then
+ *   restored it from its back-forward cache. This is not a failure: the redirect was usually the
+ *   answer, so the call has most likely been carried out. Reset a busy state; do not report an
+ *   error or offer a reload.
  */
-export type IslandCallErrorKind = 'invalid' | 'forbidden' | 'expired' | 'error' | 'network';
+export type IslandCallErrorKind =
+	'invalid' | 'forbidden' | 'expired' | 'error' | 'network' | 'navigated';
 
 const BRAND = Symbol.for('wicket-islands.IslandCallError');
 

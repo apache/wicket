@@ -56,6 +56,16 @@ function rootOf(id: string): HTMLElement {
 }
 
 /**
+ * Dispatches the event the browser fires when it shows the page, from its back-forward cache when
+ * persisted.
+ */
+function pageshow(persisted: boolean): void {
+	const event = new Event('pageshow');
+	Object.defineProperty(event, 'persisted', { value: persisted });
+	window.dispatchEvent(event);
+}
+
+/**
  * Fires a call whose outcome the test does not care about.
  */
 function ignore(call: Promise<unknown>): void {
@@ -250,6 +260,26 @@ describe('IslandRuntime', () => {
 
 		expect(redirects).toEqual(['/signin']);
 		expect(settled).not.toHaveBeenCalled();
+	});
+
+	it('rejects a call left by a redirect as navigated when the page comes back from the back-forward cache', async () => {
+		runtime.register('board', recorder.module());
+		const left = recorder.context.call('probe', {});
+		const open = vi.fn();
+		recorder.context.call('probe', {}).then(open, open);
+		redirect(requests[0], '/overview');
+
+		pageshow(false);
+		await settle();
+		expect(open).not.toHaveBeenCalled();
+
+		pageshow(true);
+		const error = await left.catch((e: unknown) => e) as IslandCallError;
+		expect(error).toBeInstanceOf(IslandCallError);
+		expect(error.kind).toBe('navigated');
+		expect(error.messages).toEqual(['The page was left before the call was answered.']);
+		await settle();
+		expect(open).not.toHaveBeenCalled();
 	});
 
 	it('gives an island its type and the names of its calls as of its last render', () => {
