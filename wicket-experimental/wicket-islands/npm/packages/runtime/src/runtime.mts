@@ -16,14 +16,14 @@
  */
 
 import { IslandCallError, type IslandCallErrorKind, type IslandContext, type IslandInstance,
-	type IslandModule } from './types.ts';
-import { HostFormBinding, type FormState } from './form.ts';
-import { PROTOCOL } from './protocol.ts';
-import { ClientStores } from './store.ts';
-import { captureViewState, restoreViewState, type ViewState } from './view-state.ts';
+	type IslandModule } from './types.mts';
+import { HostFormBinding, type FormState } from './form.mts';
+import { PROTOCOL } from './protocol.mts';
+import { ClientStores } from './store.mts';
+import { captureViewState, restoreViewState, type ViewState } from './view-state.mts';
 import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_AJAX_CALL_SUCCESS,
 	TOPIC_DOM_NODE_ADDED, TOPIC_DOM_NODE_REMOVING, wicket, type WicketAjaxAttributes,
-	type WicketApi } from './wicket.ts';
+	type WicketApi } from './wicket.mts';
 
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';
@@ -268,7 +268,7 @@ export class IslandRuntime {
 				return payload === undefined ? key : [...key, payload];
 			},
 			store: name => this.stores.get(name),
-			call: <R>(name: string, payload?: unknown) => this.call(island, name, payload) as Promise<R>
+			call: <R,>(name: string, payload?: unknown) => this.call(island, name, payload) as Promise<R>
 		};
 	}
 

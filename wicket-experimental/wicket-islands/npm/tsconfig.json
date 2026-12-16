@@ -22,7 +22,7 @@
     "rewriteRelativeImportExtensions": true,
     "paths": {
       "@apache-wicket/islands": [
-        "./packages/runtime/src/index.ts"
+        "./packages/runtime/src/index.mts"
       ],
       "@apache-wicket/islands-react": [
         "./packages/react/src/index.tsx"

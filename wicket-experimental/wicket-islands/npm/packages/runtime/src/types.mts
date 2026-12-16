@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import type { FormBinding } from './form.ts';
-import type { ClientStore } from './store.ts';
+import type { FormBinding } from './form.mts';
+import type { ClientStore } from './store.mts';
 
 /**
  * The client-side half of an island: what a framework adapter provides for an island type.

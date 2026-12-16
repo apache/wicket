@@ -17,7 +17,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cspNonce, IslandCallError, IslandRuntime, PROTOCOL, registerIsland, type IslandContext,
-	type IslandModule } from '../src/index';
+	type IslandModule } from '../src/index.mts';
 import { component, data, failRequest, formHost, host, redirect, redirects, requests, respond, setUpWicket,
 	stop, wicket } from './wicket-fixture';
 
@@ -704,7 +704,7 @@ describe('cspNonce', () => {
 describe('IslandCallError', () => {
 	it('recognises the errors of another copy of the package', async () => {
 		vi.resetModules();
-		const other = await import('../src/types');
+		const other = await import('../src/types.mts');
 		expect(other.IslandCallError).not.toBe(IslandCallError);
 
 		expect(new other.IslandCallError('network', [])).toBeInstanceOf(IslandCallError);

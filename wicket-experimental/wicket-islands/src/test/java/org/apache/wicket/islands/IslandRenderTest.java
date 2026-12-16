@@ -77,7 +77,7 @@ class IslandRenderTest extends IslandTestCase
 	@Test
 	void speaksTheProtocolOfTheRuntime() throws IOException
 	{
-		String runtime = Files.readString(Path.of("npm/packages/runtime/src/protocol.ts"));
+		String runtime = Files.readString(Path.of("npm/packages/runtime/src/protocol.mts"));
 
 		Matcher protocol = Pattern.compile("export const PROTOCOL = (\\d+);").matcher(runtime);
 		assertTrue(protocol.find(), runtime);
