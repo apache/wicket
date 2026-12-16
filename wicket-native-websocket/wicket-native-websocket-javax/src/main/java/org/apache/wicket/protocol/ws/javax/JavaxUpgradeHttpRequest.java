@@ -19,6 +19,8 @@ package org.apache.wicket.protocol.ws.javax;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -51,6 +53,7 @@ import jakarta.websocket.EndpointConfig;
 import jakarta.websocket.Session;
 
 import org.apache.wicket.util.string.StringValue;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,6 +72,9 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	private final String queryString;
 	private final Principal userPrincipal;
 	private final String requestUri;
+	private final String scheme;
+	private final String serverName;
+	private final int serverPort;
 	private final Map<String, String[]> parametersMap;
 	private final Map<String, List<String>> headers;
     private final String contextPath;
@@ -88,8 +94,14 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 		this.headers = copyHeaders((Map<String, List<String>>) userProperties.get(HEADERS));
 		this.queryString = session.getQueryString();
 		this.userPrincipal = session.getUserPrincipal();
-		Object requestURI = session.getRequestURI();
+		URI requestURI = session.getRequestURI();
 		this.requestUri = requestURI != null ? requestURI.toString() : "";
+		this.scheme = requestURI != null && requestURI.getScheme() != null
+			? toHttpScheme(requestURI.getScheme()) : session.isSecure() ? "https" : "http";
+		URI authority = requestURI != null && requestURI.getHost() != null ? requestURI
+			: parseHostHeader(getHeader("Host"));
+		this.serverName = authority != null ? authority.getHost() : null;
+		this.serverPort = authority != null ? toServerPort(authority.getPort(), scheme) : 0;
 		this.contextPath = (String)userProperties.get(CONTEXT_PATH);
 		this.parametersMap = new HashMap<>();
 
@@ -421,18 +433,68 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getScheme()
 	{
-		return null;
+		return scheme;
 	}
 
 	@Override
 	public String getServerName()
 	{
-		return null;
+		return serverName;
 	}
 
 	@Override
 	public int getServerPort()
 	{
+		return serverPort;
+	}
+
+	/**
+	 * @return the HTTP scheme of the handshake for the given WebSocket scheme
+	 */
+	private static String toHttpScheme(String scheme)
+	{
+		if ("wss".equalsIgnoreCase(scheme))
+		{
+			return "https";
+		}
+		if ("ws".equalsIgnoreCase(scheme))
+		{
+			return "http";
+		}
+		return scheme;
+	}
+
+	private static URI parseHostHeader(String host)
+	{
+		if (Strings.isEmpty(host))
+		{
+			return null;
+		}
+		try
+		{
+			URI uri = new URI(null, host, null, null, null).parseServerAuthority();
+			return uri.getHost() != null ? uri : null;
+		}
+		catch (URISyntaxException x)
+		{
+			return null;
+		}
+	}
+
+	private static int toServerPort(int port, String scheme)
+	{
+		if (port != -1)
+		{
+			return port;
+		}
+		if ("https".equalsIgnoreCase(scheme))
+		{
+			return 443;
+		}
+		if ("http".equalsIgnoreCase(scheme))
+		{
+			return 80;
+		}
 		return 0;
 	}
 
@@ -479,7 +541,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public boolean isSecure()
 	{
-		return false;
+		return "https".equals(scheme);
 	}
 
 	@Override

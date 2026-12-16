@@ -34,7 +34,11 @@ import org.apache.wicket.util.value.IValueMap;
 /**
  * Generates html option elements based on iterator specified by getOptionsIterator() and
  * IChoiceRender specified by the palette
- * 
+ * <p>
+ * The value attribute of each option and the attributes from
+ * {@link #getAdditionalAttributes(Object)} are always escaped. The display value is escaped only
+ * when {@link #getEscapeModelStrings()} is {@code true}.
+ *
  * @param <T>
  * @author Igor Vaynberg ( ivaynberg )
  */
@@ -80,19 +84,7 @@ public abstract class AbstractOptions<T> extends FormComponent<T>
 		{
 			final T choice = options.next();
 
-			final CharSequence id;
-			{
-				String value = renderer.getIdValue(choice, 0);
-
-				if (getEscapeModelStrings())
-				{
-					id = Strings.escapeMarkup(value);
-				}
-				else
-				{
-					id = value;
-				}
-			}
+			final CharSequence id = Strings.escapeMarkup(renderer.getIdValue(choice, 0));
 
 			final CharSequence value;
 			{

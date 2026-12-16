@@ -25,10 +25,15 @@ import org.apache.wicket.request.IRequestHandler;
  * A specialization of {@link ResourceIsolationRequestCycleListener} that should be
  * used when the application uses Web Sockets.
  *
- * <p>The HTTP upgrade request brings <em>Origin</em> and/or <em>Fetch Metadata</em>
- * in its headers, but any Web socket frame doesn't bring it so
- * {@link WebSocketRequestHandler} and {@link WebSocketMessageBroadcastHandler}
- * should be ignored.</p>
+ * <p>The HTTP upgrade request that opens a connection brings <em>Origin</em> and/or
+ * <em>Fetch Metadata</em> in its headers, and it is checked when the connection to a page is
+ * opened: the servlet container handles that request, so the
+ * {@link org.apache.wicket.protocol.ws.api.AbstractWebSocketProcessor} asks
+ * {@link #isListenerInvocationAllowed(jakarta.servlet.http.HttpServletRequest, org.apache.wicket.request.component.IRequestablePage)}
+ * about it, and a refused connection is closed before any message reaches the page. The Web
+ * socket frames that follow bring no headers of their own, so {@link WebSocketRequestHandler} and
+ * {@link WebSocketMessageBroadcastHandler} are not checked again.</p>
+ * <p>{@link ResourceIsolationRequestCycleListener} checks the connection in the same way.</p>
  */
 public class WebSocketAwareResourceIsolationRequestCycleListener extends ResourceIsolationRequestCycleListener
 {

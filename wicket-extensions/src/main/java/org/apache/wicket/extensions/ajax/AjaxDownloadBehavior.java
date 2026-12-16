@@ -16,10 +16,13 @@
  */
 package org.apache.wicket.extensions.ajax;
 
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import jakarta.servlet.http.Cookie;
 import org.apache.wicket.Component;
 import org.apache.wicket.IRequestListener;
+import org.apache.wicket.MetaDataKey;
+import org.apache.wicket.Session;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
@@ -130,6 +133,19 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	private Location location = Location.Blob;
 
 	private CookieDefaults.SameSite sameSite = CookieDefaults.SameSite.Lax;
+
+	/**
+	 * The names this behavior handed out in the session for downloads of a
+	 * {@link ResourceReference}, so that {@link #markCompleted(Attributes)} sets its cookie only
+	 * under one of them.
+	 */
+	private static final MetaDataKey<LinkedHashSet<String>> INITIATED_NAMES = new InitiatedNamesKey();
+
+	/**
+	 * How many names {@link #INITIATED_NAMES} keeps per session, the least recently initiated
+	 * being dropped first.
+	 */
+	private static final int MAX_INITIATED_NAMES = 32;
 
 	/**
 	 * Download of a {@link IResource}.
@@ -248,7 +264,9 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 			{
 				parameters.mergeWith(resourceParameters);
 			}
-			parameters.set(RESOURCE_PARAMETER_NAME, getName());
+			String name = getName();
+			parameters.set(RESOURCE_PARAMETER_NAME, name);
+			rememberInitiated(getComponent().getSession(), name);
 
 			url = getComponent().getRequestCycle()
 				.urlFor(new ResourceReferenceRequestHandler(resourceReference, parameters));
@@ -411,23 +429,27 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	 * Mark a resource as complete.
 	 * <p>
 	 * Has to be called from {@link IResource#respond(Attributes)} when downloaded via
-	 * {@link #AjaxDownloadBehavior(IResource)}.
+	 * {@link #AjaxDownloadBehavior(ResourceReference)}.
+	 * <p>
+	 * The download is marked only when the request names a download this behavior initiated in
+	 * the current session; otherwise the response is left as it is.
 	 *
 	 * @param attributes
 	 *            resource attributes
 	 */
 	public static void markCompleted(IResource.Attributes attributes)
 	{
-		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toString();
-
-		((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, CookieDefaults.SameSite.Lax));
+		markCompleted(attributes, CookieDefaults.SameSite.Lax);
 	}
 
 	/**
 	 * Mark a resource as complete.
 	 * <p>
 	 * Has to be called from {@link IResource#respond(Attributes)} when downloaded via
-	 * {@link #AjaxDownloadBehavior(IResource)}.
+	 * {@link #AjaxDownloadBehavior(ResourceReference)}.
+	 * <p>
+	 * The download is marked only when the request names a download this behavior initiated in
+	 * the current session; otherwise the response is left as it is.
 	 *
 	 * @param attributes
 	 *            resource attributes
@@ -437,9 +459,58 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	 */
 	public static void markCompleted(IResource.Attributes attributes, CookieDefaults.SameSite sameSite)
 	{
-		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toString();
+		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toOptionalString();
 
-		((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, sameSite));
+		if (cookieName != null && isInitiated(cookieName))
+		{
+			((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, sameSite));
+		}
+	}
+
+	/**
+	 * Remembers a name handed out for a download in the session, so that
+	 * {@link #markCompleted(Attributes, CookieDefaults.SameSite)} accepts it.
+	 */
+	private static void rememberInitiated(Session session, String name)
+	{
+		if (session.isTemporary())
+		{
+			session.bind();
+		}
+
+		// the set is replaced rather than changed, so that a concurrent reader always sees a
+		// complete one and the session store notices the change
+		synchronized (session)
+		{
+			LinkedHashSet<String> names = new LinkedHashSet<>();
+			LinkedHashSet<String> previous = session.getMetaData(INITIATED_NAMES);
+			if (previous != null)
+			{
+				names.addAll(previous);
+			}
+			names.remove(name);
+			names.add(name);
+			while (names.size() > MAX_INITIATED_NAMES)
+			{
+				names.remove(names.iterator().next());
+			}
+			session.setMetaData(INITIATED_NAMES, names);
+		}
+	}
+
+	/**
+	 * @return whether the name was handed out for a download in the session of the current
+	 *         request
+	 */
+	private static boolean isInitiated(String name)
+	{
+		if (Session.exists() == false)
+		{
+			return false;
+		}
+
+		LinkedHashSet<String> names = Session.get().getMetaData(INITIATED_NAMES);
+		return names != null && names.contains(name);
 	}
 
 	private static Cookie cookie(String name, CookieDefaults.SameSite sameSite)
@@ -472,5 +543,13 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	{
 		Args.notNull(sameSite, "sameSite");
 		this.sameSite = sameSite;
+	}
+
+	/**
+	 * Key of {@link AjaxDownloadBehavior#INITIATED_NAMES}.
+	 */
+	private static class InitiatedNamesKey extends MetaDataKey<LinkedHashSet<String>>
+	{
+		private static final long serialVersionUID = 1L;
 	}
 }

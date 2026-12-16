@@ -21,6 +21,7 @@ import jakarta.enterprise.inject.spi.BeanManager;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.request.cycle.RequestCycleListenerCollection;
+import org.apache.wicket.util.lang.Args;
 
 /**
  * Configures CDI integration
@@ -52,13 +53,25 @@ public class CdiConfiguration
 
 	private BeanManager beanManager;
 
-	private BeanManager fallbackBeanManager;
-
 	/**
-	 * Constructor
+	 * Creates a configuration that looks up the BeanManager with {@link BeanManagerLookup} when
+	 * the application is configured.
 	 */
 	public CdiConfiguration()
 	{
+	}
+
+	/**
+	 * Creates a configuration that uses the given BeanManager instead of looking one up.
+	 * 
+	 * @param beanManager
+	 *            the BeanManager to use, not {@code null}
+	 * @since 12.0.0
+	 */
+	public CdiConfiguration(BeanManager beanManager)
+	{
+		Args.notNull(beanManager, "beanManager");
+		this.beanManager = beanManager;
 	}
 
 	public IConversationPropagation getPropagation()
@@ -72,54 +85,32 @@ public class CdiConfiguration
 		return this;
 	}
 
+	/**
+	 * @return the BeanManager passed to the constructor, or the one looked up by
+	 *         {@link #configure(Application)}
+	 * @throws IllegalStateException
+	 *             if no BeanManager was passed and {@link #configure(Application)} has not been
+	 *             called yet
+	 */
 	public BeanManager getBeanManager()
 	{
+		if (beanManager == null)
+		{
+			throw new IllegalStateException("No BeanManager is available. Pass one to the "
+				+ "constructor or call CdiConfiguration#configure(Application) first.");
+		}
 		return beanManager;
 	}
 
 	/**
-	 * Sets a BeanManager that should be used at first.
-	 * 
-	 * @param beanManager
-	 * @return this instance
-	 */
-	public CdiConfiguration setBeanManager(BeanManager beanManager)
-	{
-
-		if (Application.exists() && CdiConfiguration.get(Application.get()) != null)
-			throw new IllegalStateException(
-				"A CdiConfiguration is already set for the application.");
-
-		this.beanManager = beanManager;
-		return this;
-	}
-
-	public BeanManager getFallbackBeanManager()
-	{
-		return fallbackBeanManager;
-	}
-
-	/**
-	 * Sets a BeanManager that should be used if all strategies to lookup a
-	 * BeanManager fail. This can be used in scenarios where you do not have
-	 * JNDI available and do not want to bootstrap the CDI provider. It should
-	 * be noted that the fallback BeanManager can only be used within the
-	 * context of a Wicket application (ie. Application.get() should return the
-	 * application that was configured with this CdiConfiguration).
-	 * 
-	 * @param fallbackBeanManager
-	 * @return this instance
-	 */
-	public CdiConfiguration setFallbackBeanManager(BeanManager fallbackBeanManager)
-	{
-		this.fallbackBeanManager = fallbackBeanManager;
-		return this;
-	}
-
-	/**
-	 * Configures the specified application
+	 * Configures the specified application. Without a BeanManager passed to the constructor, the
+	 * BeanManager is looked up once with {@link BeanManagerLookup} and used for the lifetime of
+	 * the application.
 	 * 
 	 * @param application
+	 * @throws IllegalStateException
+	 *             if the application is configured already, or no BeanManager was passed and the
+	 *             lookup finds none
 	 */
 	public void configure(Application application)
 	{
@@ -127,6 +118,18 @@ public class CdiConfiguration
 		{
 			throw new IllegalStateException("Cdi already configured for this application");
 		}
+
+		if (beanManager == null)
+		{
+			beanManager = BeanManagerLookup.lookup();
+			if (beanManager == null)
+			{
+				throw new IllegalStateException("No BeanManager found via JNDI or the CDI "
+					+ "provider. Check your CDI setup or pass a BeanManager to the "
+					+ "CdiConfiguration.");
+			}
+		}
+
 		application.setMetaData(CDI_CONFIGURATION_KEY, this);
 
 		RequestCycleListenerCollection listeners = new RequestCycleListenerCollection();
@@ -156,8 +159,19 @@ public class CdiConfiguration
 		application.getApplicationListeners().add(new CdiShutdownCleaner());
 	}
 
+	/**
+	 * @param application
+	 * @return the configuration the application was configured with
+	 * @throws IllegalStateException
+	 *             if the application has not been configured with a {@code CdiConfiguration}
+	 */
 	public static CdiConfiguration get(Application application)
 	{
-		return application.getMetaData(CDI_CONFIGURATION_KEY);
+		CdiConfiguration configuration = application.getMetaData(CDI_CONFIGURATION_KEY);
+		if (configuration == null)
+		{
+			throw new IllegalStateException("No CdiConfiguration is set");
+		}
+		return configuration;
 	}
 }

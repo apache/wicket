@@ -33,7 +33,7 @@ public class WicketApplication extends WebApplication
 }
 ----
 
-The _BeanManager_ is looked up from JNDI or from the CDI provider, and it can also be set on the configuration. Once the application is configured, components inject beans with the standard _@Inject_ annotation. The following page, taken from module wicket-examples, injects an application scoped counter:
+When the application is configured, the _BeanManager_ is looked up once from JNDI or from the CDI provider. To use a different one, pass it to the constructor: _new CdiConfiguration(beanManager)_. Once the application is configured, components inject beans with the standard _@Inject_ annotation. The following page, taken from module wicket-examples, injects an application scoped counter:
 
 [source,java]
 ----

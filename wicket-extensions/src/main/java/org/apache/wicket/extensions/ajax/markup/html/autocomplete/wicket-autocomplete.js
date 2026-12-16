@@ -271,8 +271,13 @@
 		}
 
 		function handleSelection(input) {
-			const attr = getSelectableElement(selected).attributes.onselect;
-			return attr ? eval(attr.value) : input;
+			const item = getSelectableElement(selected);
+			const selectEvent = new CustomEvent('wicket-autocomplete-select', {
+				bubbles: true,
+				cancelable: true,
+				detail: { item: item, value: input }
+			});
+			return Wicket.$(ajaxAttributes.c).dispatchEvent(selectEvent) ? selectEvent.detail.value : null;
 		}
 
 		function getSelectableElements() {
@@ -372,7 +377,7 @@
 
 			attrs.c = undefined;
 
-			attrs.pre = attrs.pre || [];
+			attrs.pre = [...(attrs.pre || [])];
 			attrs.pre.push(function (attributes) {
 				const input = Wicket.$(ajaxAttributes.c);
 				if (!input) {
@@ -392,10 +397,10 @@
 				return result;
 			});
 
-			attrs.sh = attrs.sh || [];
+			attrs.sh = [...(attrs.sh || [])];
 			attrs.sh.push(successHandler);
 
-			attrs.ep = attrs.ep || [];
+			attrs.ep = [...(attrs.ep || [])];
 			attrs.ep.push({'name' : cfg.parameterName, 'value' : currentInput});
 
 			Wicket.Ajax.ajax(attrs);
