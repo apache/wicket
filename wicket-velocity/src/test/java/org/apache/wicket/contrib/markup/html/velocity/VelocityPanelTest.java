@@ -16,6 +16,12 @@
  */
 package org.apache.wicket.contrib.markup.html.velocity;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.StringWriter;
+
+import org.apache.velocity.VelocityContext;
+import org.apache.velocity.app.Velocity;
 import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,5 +72,28 @@ public class VelocityPanelTest
 	{
 		tester.startPage(VelocityWithMarkupParsingPage.class);
 		tester.assertLabel("velocityPanel:message", VelocityPage.TEST_STRING);
+	}
+
+	@Test
+	public void testSecureUberspectorBlocksClassReflectionByDefault()
+	{
+		VelocityContext context = new VelocityContext();
+		context.put("value", "hello");
+
+		StringWriter normal = new StringWriter();
+		Velocity.evaluate(context, normal, "normal", "$value.toUpperCase()");
+		assertEquals("HELLO", normal.toString());
+
+		StringWriter blockedForName = new StringWriter();
+		Velocity.evaluate(context, blockedForName, "blockedForName",
+			"$value.class.forName('java.lang.Runtime')");
+		assertEquals("$value.class.forName('java.lang.Runtime')", blockedForName.toString(),
+			"SecureUberspector must block Class.forName()");
+
+		StringWriter blockedClassLoader = new StringWriter();
+		Velocity.evaluate(context, blockedClassLoader, "blockedClassLoader",
+			"$value.class.classLoader");
+		assertEquals("$value.class.classLoader", blockedClassLoader.toString(),
+			"SecureUberspector must block Class.getClassLoader()");
 	}
 }
