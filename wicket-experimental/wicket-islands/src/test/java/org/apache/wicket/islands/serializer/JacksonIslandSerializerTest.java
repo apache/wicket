@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,6 +125,56 @@ class JacksonIslandSerializerTest
 	{
 		assertThrows(IslandSerializationException.class,
 			() -> serializer.fromJson("{\"x\":", Point.class));
+	}
+
+	public record Period(LocalDate from, LocalDateTime at)
+	{
+	}
+
+	@Test
+	void readsLocalDatesInTheirOwnShape()
+	{
+		assertEquals(new Period(LocalDate.of(2026, 12, 16), LocalDateTime.of(2026, 12, 16, 0, 30)),
+			serializer.fromJson("{\"from\":\"2026-12-16\",\"at\":\"2026-12-16T00:30:00\"}",
+				Period.class));
+	}
+
+	@Test
+	void rejectsTheUtcStringOfAJavaScriptDateForALocalDate()
+	{
+		assertThrows(IslandSerializationException.class,
+			() -> serializer.fromJson("{\"from\":\"2026-12-15T23:30:00.000Z\"}", Period.class));
+	}
+
+	@Test
+	void rejectsAnOffsetForALocalDateTime()
+	{
+		assertThrows(IslandSerializationException.class,
+			() -> serializer.fromJson("{\"at\":\"2026-12-15T23:30:00.000Z\"}", Period.class));
+		assertThrows(IslandSerializationException.class,
+			() -> serializer.fromJson("{\"at\":\"2026-12-16T00:30:00+01:00\"}", Period.class));
+	}
+
+	@Test
+	void writesAndReadsAZonedDateTimeWithItsZone()
+	{
+		ZonedDateTime at = ZonedDateTime.of(2026, 12, 16, 0, 30, 0, 0,
+			ZoneId.of("Europe/Amsterdam"));
+
+		String json = serializer.toJson(at);
+
+		assertEquals("\"2026-12-16T00:30:00+01:00[Europe/Amsterdam]\"", json);
+		assertEquals(at, serializer.fromJson(json, ZonedDateTime.class));
+	}
+
+	@Test
+	void keepsTheOffsetOfAnOffsetDateTime()
+	{
+		OffsetDateTime at = serializer.fromJson("\"2026-12-16T00:30:00+01:00\"",
+			OffsetDateTime.class);
+
+		assertEquals(ZoneOffset.ofHours(1), at.getOffset());
+		assertEquals(0, at.getHour());
 	}
 
 	@Test
