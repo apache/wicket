@@ -24,6 +24,9 @@
       "@apache-wicket/islands": [
         "./packages/runtime/src/index.mts"
       ],
+      "@apache-wicket/islands/testing": [
+        "./packages/runtime/src/testing.mts"
+      ],
       "@apache-wicket/islands-react": [
         "./packages/react/src/index.tsx"
       ],
