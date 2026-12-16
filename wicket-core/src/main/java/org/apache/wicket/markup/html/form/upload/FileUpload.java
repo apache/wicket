@@ -267,6 +267,11 @@ public class FileUpload
 		{
 			IOUtils.copy(input, output);
 		}
+		catch (IOException | RuntimeException e)
+		{
+			java.nio.file.Files.deleteIfExists(temp);
+			throw e;
+		}
 		return temp.toFile();
 	}
 }
