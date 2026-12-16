@@ -244,7 +244,7 @@ final class IslandSupport implements IClusterable
 
 	void renderHead(IHeaderResponse response)
 	{
-		ContentSecurityPolicySettings csp = WebApplication.get().getCspSettings();
+		ContentSecurityPolicySettings csp = WebApplication.get().getPageCspSettings();
 		if (csp.isNonceEnabled())
 		{
 			response.render(new MetaDataHeaderItem(MetaDataHeaderItem.META_TAG)

@@ -42,20 +42,20 @@ import java.util.function.Supplier;
  * 
  * <pre>
  * {@code
- *  myApplication.getCspSettings().blocking().clear()
+ *  myApplication.getPageCspSettings().blocking().clear()
  *      .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
  *      .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.SELF)
  *      .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
  *      .add(CSPDirective.FONT_SRC, CSPDirectiveSrcValue.SELF));
  *
- *  myApplication.getCspSettings().reporting().strict();
+ *  myApplication.getPageCspSettings().reporting().strict();
  * 	}
  * </pre>
  * 
  * See {@link CSPHeaderConfiguration} for more details on specifying the configuration.
  * <p>
  * An application has two of these settings, which are independent: the ones of
- * {@link WebApplication#getCspSettings()} hold the policy of its pages, and the ones of
+ * {@link WebApplication#getPageCspSettings()} hold the policy of its pages, and the ones of
  * {@link WebApplication#getResourceCspSettings()} the policy its resources are served with.
  * Disabling or changing one leaves the other as it is.
  *
@@ -300,7 +300,7 @@ public class ContentSecurityPolicySettings
 
 	/**
 	 * Installs these settings in the application: mounts the mapper that logs the violations
-	 * reported back to it and, for the settings of {@link WebApplication#getCspSettings()}, makes
+	 * reported back to it and, for the settings of {@link WebApplication#getPageCspSettings()}, makes
 	 * the header items of a page carry the nonce. Writing the headers does not depend on this
 	 * call: pages and resources write them whenever their settings are enabled.
 	 * {@link WebApplication} calls it when it starts, for the settings that are enabled by then.
@@ -311,7 +311,7 @@ public class ContentSecurityPolicySettings
 	 */
 	public void install(WebApplication application)
 	{
-		if (this == application.getCspSettings())
+		if (this == application.getPageCspSettings())
 		{
 			application.getHeaderResponseDecorators()
 				.addPreResourceAggregationDecorator(

@@ -56,7 +56,7 @@ class CSPTrustedTypesTest extends WicketTestCase
 
 	private ContentSecurityPolicySettings settings()
 	{
-		return tester.getApplication().getCspSettings().setNonceCreator(() -> "NONCE");
+		return tester.getApplication().getPageCspSettings().setNonceCreator(() -> "NONCE");
 	}
 
 	@Test

@@ -64,7 +64,7 @@ public class WicketAjaxJQueryResourceReference extends JavaScriptResourceReferen
 		List<HeaderItem> dependencies = super.getDependencies();
 		if (Application.exists() && Application.get() instanceof WebApplication application)
 		{
-			application.getCspSettings()
+			application.getPageCspSettings()
 				.getTrustedTypesHeaderItem(RequestCycle.get())
 				.ifPresent(dependencies::add);
 		}

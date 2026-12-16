@@ -155,7 +155,7 @@ public abstract class WebApplication extends Application
 	 */
 	private RuntimeConfigurationType configurationType;
 	
-	private ContentSecurityPolicySettings cspSettings;
+	private ContentSecurityPolicySettings pageCspSettings;
 
 	private ContentSecurityPolicySettings resourceCspSettings;
 
@@ -761,7 +761,7 @@ public abstract class WebApplication extends Application
 
 		// Configure the app.
 		configure();
-		getCspSettings().blocking().strict();
+		getPageCspSettings().blocking().strict();
 		getResourceCspSettings().blocking()
 			.add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
 			.add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.SELF);
@@ -773,7 +773,7 @@ public abstract class WebApplication extends Application
 			{
 				getResourceSettings().getResourceFinders().add(new Path(resourceFolder));
 			}
-			getCspSettings().blocking().reportBack();
+			getPageCspSettings().blocking().reportBack();
 			getResourceCspSettings().blocking().reportBack();
 		}
 	}
@@ -783,8 +783,8 @@ public abstract class WebApplication extends Application
 	{
 		super.validateInit();
 
-		if (getCspSettings().isEnabled()) {
-			getCspSettings().install(this);
+		if (getPageCspSettings().isEnabled()) {
+			getPageCspSettings().install(this);
 		}
 		if (getResourceCspSettings().isEnabled()) {
 			getResourceCspSettings().install(this);
@@ -1122,33 +1122,63 @@ public abstract class WebApplication extends Application
 	 * {@link ContentSecurityPolicySettings} and {@link CSPHeaderConfiguration} for instructions on
 	 * configuring the CSP for your specific needs.
 	 * 
-	 * @return The {@link ContentSecurityPolicySettings} for this application.
+	 * @return The {@link ContentSecurityPolicySettings} of the pages of this application.
 	 * @see ContentSecurityPolicySettings
 	 * @see CSPHeaderConfiguration
+	 * @since 12.0.0
 	 */
-	public final ContentSecurityPolicySettings getCspSettings()
+	public final ContentSecurityPolicySettings getPageCspSettings()
 	{
 		checkSettingsAvailable();
 
-		if (cspSettings == null)
+		if (pageCspSettings == null)
 		{
-			cspSettings = new ContentSecurityPolicySettings(this);
+			pageCspSettings = new ContentSecurityPolicySettings(this);
 		}
-		return cspSettings;
+		return pageCspSettings;
 	}
 
 	/**
-	 * Set CSP settings.
-	 * 
+	 * Sets the settings of the CSP that pages are served with.
+	 *
+	 * @param pageCspSettings
+	 *            the new settings
+	 * @since 12.0.0
 	 */
+	public void setPageCspSettings(ContentSecurityPolicySettings pageCspSettings)
+	{
+		this.pageCspSettings = pageCspSettings;
+	}
+
+	/**
+	 * Returns the settings of the CSP of the pages.
+	 *
+	 * @return The {@link ContentSecurityPolicySettings} of the pages of this application.
+	 * @deprecated Use {@link #getPageCspSettings()}, which returns the same settings and is named
+	 *             after the pages next to {@link #getResourceCspSettings()}.
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
+	public final ContentSecurityPolicySettings getCspSettings()
+	{
+		return getPageCspSettings();
+	}
+
+	/**
+	 * Sets the settings of the CSP of the pages.
+	 *
+	 * @param cspSettings
+	 *            the new settings
+	 * @deprecated Use {@link #setPageCspSettings(ContentSecurityPolicySettings)}.
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public void setCspSettings(ContentSecurityPolicySettings cspSettings)
 	{
-		this.cspSettings = cspSettings;
+		setPageCspSettings(cspSettings);
 	}
 
 	/**
 	 * Returns the {@link ContentSecurityPolicySettings} that hold the CSP the resources of this
-	 * application are served with. They are independent of {@link #getCspSettings()}: disabling
+	 * application are served with. They are independent of {@link #getPageCspSettings()}: disabling
 	 * or changing the CSP of the pages leaves the one of the resources as it is.
 	 * <p>
 	 * A browser shows the response of a resource as a document whenever its content type allows

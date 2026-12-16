@@ -65,7 +65,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 	@Test
 	void thePolicyOfThePagesDoesNotReachAResource()
 	{
-		tester.getApplication().getCspSettings().blocking().unsafeInline();
+		tester.getApplication().getPageCspSettings().blocking().unsafeInline();
 
 		assertTrue(headerOfAPage().contains("'unsafe-inline'"));
 		assertEquals("default-src 'none'; report-uri cspviolation", headerOf(file()));
@@ -74,7 +74,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 	@Test
 	void disablingThePolicyOfThePagesLeavesTheOneOfTheResources()
 	{
-		tester.getApplication().getCspSettings().blocking().disabled();
+		tester.getApplication().getPageCspSettings().blocking().disabled();
 
 		assertNull(headerOfAPage());
 		assertNotNull(headerOf(file()));
@@ -83,7 +83,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 	@Test
 	void disablingThePolicyOfTheResourcesLeavesTheOneOfThePages()
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 		tester.getApplication().getResourceCspSettings().blocking().disabled();
 
 		assertNull(headerOf(file()));

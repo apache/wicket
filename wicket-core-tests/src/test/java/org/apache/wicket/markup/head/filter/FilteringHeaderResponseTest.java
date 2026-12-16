@@ -48,7 +48,7 @@ class FilteringHeaderResponseTest extends WicketTestCase
 			{
 				super.init();
 
-				setCspSettings(new ContentSecurityPolicySettings(this)
+				setPageCspSettings(new ContentSecurityPolicySettings(this)
 				{
 					@Override
 					public String getNonce(RequestCycle cycle)
@@ -126,7 +126,7 @@ class FilteringHeaderResponseTest extends WicketTestCase
 	@Test
 	void nonce() throws Exception
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 		executeTest(CspNoncePage.class, "CspNoncePageExpected.html");
 	}
 }

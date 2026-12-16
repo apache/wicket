@@ -27,7 +27,7 @@ In developer mode, the CSP is extended with a reporting directive that reports v
 
 === Configuring the Content Security Policy
 
-The Content Security Policy is managed by the _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getCspSettings()_. This class maintains two instances of _CSPHeaderConfiguration_, each of which contains the directives for the CSP HTTP headers _Content-Security-Policy_ and _Content-Security-Policy-Report-Only_. The first header defines the policies that are actually enforced by the browser, whereas the second header defines a policy for which the browser will only report violations. Note that violations can also be reported on the enforced policy and that reporting requires a _report-uri_ directive.
+The Content Security Policy is managed by the _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getPageCspSettings()_. This class maintains two instances of _CSPHeaderConfiguration_, each of which contains the directives for the CSP HTTP headers _Content-Security-Policy_ and _Content-Security-Policy-Report-Only_. The first header defines the policies that are actually enforced by the browser, whereas the second header defines a policy for which the browser will only report violations. Note that violations can also be reported on the enforced policy and that reporting requires a _report-uri_ directive.
 
 For applications that cannot adhere to a CSP, the CSP can be disabled with the following call in your _Application_ class:
 
@@ -36,7 +36,7 @@ For applications that cannot adhere to a CSP, the CSP can be disabled with the f
   @Override
  protected void init() {
   super.init();
-  getCspSettings().blocking().disabled();
+  getPageCspSettings().blocking().disabled();
   // ...
  }
 ----
@@ -45,23 +45,23 @@ As mentioned before, Wicket uses a very strict CSP by default. This preset can b
 
 [source,java]
 ----
-  getCspSettings().blocking().strict();
+  getPageCspSettings().blocking().strict();
 ----
 
 An application that is shown in a frame by another host on purpose adds that host to the _frame-ancestors_ directive of the strict preset, or removes the directive to be embedded by any host:
 
 [source,java]
 ----
-  getCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example");
+  getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example");
   // or
-  getCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS);
+  getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS);
 ----
 
 The strict preset also sets _object-src_ to _'none'_, which blocks the content of _object_ and _embed_ elements. A directive that holds _'none'_ accepts no other value, so remove it before allowing a source:
 
 [source,java]
 ----
-  getCspSettings().blocking()
+  getPageCspSettings().blocking()
       .remove(CSPDirective.OBJECT_SRC)
       .add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF);
 ----
@@ -72,7 +72,7 @@ _CSPHeaderConfiguration_ defines several methods to tune the Content Security Po
 
 [source,java]
 ----
-  getCspSettings().blocking()
+  getPageCspSettings().blocking()
       .add(CSPDirective.IMG_SRC, "data:")
       .add(CSPDirective.FONT_SRC, "https://maxcdn.bootstrapcdn.com")
       .add(CSPDirective.STYLE_SRC,
@@ -83,7 +83,7 @@ No preset requires https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Type
 
 [source,java]
 ----
-  getCspSettings().blocking()
+  getPageCspSettings().blocking()
       .requireTrustedTypes()
       .add(CSPDirective.TRUSTED_TYPES, "myPolicy");
 ----
@@ -118,7 +118,7 @@ A resource that needs more than the others, for example because its scripts have
   getResourceCspSettings().setProtectedResourceFilter(resource -> !(resource instanceof ReportResource));
 ----
 
-The two policies are independent of each other. _getCspSettings().blocking().disabled()_ disables the one of the pages only, so an application that wants no Content Security Policy at all also calls:
+The two policies are independent of each other. _getPageCspSettings().blocking().disabled()_ disables the one of the pages only, so an application that wants no Content Security Policy at all also calls:
 
 [source,java]
 ----
