@@ -1,3 +1,19 @@
+<!--
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+-->
 # JavaScript testing
 
 Wicket's client-side Ajax/event support (`Wicket.Ajax`, `Wicket.Event`, `Wicket.DOM`,
@@ -88,8 +104,44 @@ engine/jQuery version combination by hand in a real browser.
   suite (`jshint:testsJs` / `qunit:all` / `qunit:vanilla` targets in
   `testing/wicket-js-tests/Gruntfile.js`), covering both Ajax engines plus `Wicket.DOM`,
   `Wicket.Event`, `Wicket.Form`, `Wicket.Head`, and the channel manager.
+- `wicket-extensions/src/test/js/*-test.js` - QUnit tests for `wicket-extensions`' own scripts
+  (`Wicket.AutoComplete`, `Wicket.Palette`, `Wicket.trapFocus`, `Wicket.Veil`), each with its
+  own page next to it (`autocomplete.html`, `palette.html`, `trap-focus.html`, `veil.html`),
+  served on `http://localhost:38888` and run
+  against both engines.
 - `jshint:core` / `jshint:extensions` / `jshint:nativeWebSocket` - lint-only coverage
   (ES6+, no test runtime) for the rest of the framework's JS: `wicket-extensions`
   Ajax components (autocomplete, palette, upload progress bar, ajax download, trap focus),
   the dev debug bar, and native WebSocket support.
 - `jshint:gymTestsJs` - the `wicket-examples` JS tests.
+
+## Browser tests with Selenium
+
+The QUnit tests exercise the scripts in isolation, with the Ajax topics published by hand.
+Behaviour that only shows in a real page - a veil that swallows clicks, timings measured
+against real requests - is tested with Selenium in `wicket-examples`, against the examples
+webapp started in Jetty by `JettyTestCaseDecorator`. `VeilPageSeleniumTest` drives
+`ajax/veil` in headless Chrome, once per Ajax engine.
+
+They need Chrome, so they do not run by default. Enable them with a system property:
+
+```bash
+mvn install -DskipTests -Pfast
+mvn verify -pl wicket-examples -Dwicket.selenium=true -Dtest=VeilPageSeleniumTest
+```
+
+Selenium Manager, which ships with Selenium, finds a matching ChromeDriver, and downloads
+Chrome for Testing too when no Chrome is installed, so the first run needs network access.
+
+`SubmitEventSeleniumTest` checks the forms that fire a `submit` event from a script, which
+Firefox and Chrome handle differently, so it is worth running in both. It takes the browser,
+and optionally a Selenium grid to run it on, from system properties - for example against the
+`selenium/standalone-firefox` Docker image:
+
+```bash
+docker run -d --rm -p 4444:4444 --add-host host.docker.internal:host-gateway \
+	--shm-size 2g selenium/standalone-firefox
+mvn verify -pl wicket-examples -Dwicket.selenium=true -Dtest=SubmitEventSeleniumTest \
+	-Dwicket.selenium.browser=firefox -Dwicket.selenium.remote=http://localhost:4444 \
+	-Dwicket.selenium.host=host.docker.internal
+```

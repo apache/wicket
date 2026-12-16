@@ -20,7 +20,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.request.Url;
@@ -41,8 +40,6 @@ import org.slf4j.LoggerFactory;
 public class ResourceUtil
 {
 	private static final Logger log = LoggerFactory.getLogger(ResourceUtil.class);
-
-	private static final Pattern ESCAPED_ATTRIBUTE_PATTERN = Pattern.compile("(\\w)~(\\w)");
 
 	/**
 	 * Rejects a resource attribute that cannot be used as a single path component.
@@ -90,12 +87,48 @@ public class ResourceUtil
 	 */
 	public static Locale rejectPathSeparators(final Locale locale)
 	{
-		if (locale == null || rejectPathSeparators(locale.toString(), "locale") != null)
+		if (locale == null)
 		{
 			return locale;
 		}
 
-		return null;
+		// Every resource lookup validates the locale, and Locale#toString() builds a new string
+		// each time it is called. Without a variant, a script or extensions it returns nothing but
+		// the language and the country joined by '_', so inspecting those two directly is
+		// equivalent and allocates nothing. Richer locales are rare and take the general route.
+		if (locale.getVariant().isEmpty() && locale.getScript().isEmpty() &&
+			locale.getExtensionKeys().isEmpty())
+		{
+			if (isPathComponent(locale.getLanguage()) && isPathComponent(locale.getCountry()))
+			{
+				return locale;
+			}
+
+			log.warn("Ignoring the locale because it contains a path separator or NUL: {}", locale);
+
+			return null;
+		}
+
+		return rejectPathSeparators(locale.toString(), "locale") != null ? locale : null;
+	}
+
+	/**
+	 * @return whether the value can be used as a single path component, i.e. contains none of
+	 *         {@code /}, {@code \}, {@code ..} or a NUL character
+	 */
+	private static boolean isPathComponent(final String value)
+	{
+		for (int i = 0; i < value.length(); i++)
+		{
+			char c = value.charAt(i);
+			if (c == '/' || c == '\\' || c == '\0' ||
+				(c == '.' && i > 0 && value.charAt(i - 1) == '.'))
+			{
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -226,17 +259,43 @@ public class ResourceUtil
 	}
 
 	/**
-	 * Escapes any occurrences of <em>-</em> character in the style and variation
-	 * attributes with <em>~</em>. Any occurrence of <em>~</em> is encoded as <em>~~</em>.
+	 * Escapes the <em>-</em> attribute separator in a style or variation, so the result contains no
+	 * <em>-</em>. Any occurrence of <em>~</em> is encoded as <em>~~</em> and a <em>-</em> as
+	 * <em>~</em>, or as <em>~.</em> when it is followed by <em>-</em>, <em>~</em> or <em>.</em>,
+	 * which keeps the encoding reversible by {@link #unescapeAttributesSeparator(String)}.
 	 *
 	 * @param attribute
-	 *      the attribute to escape
-	 * @return the attribute with escaped separator character
+	 *      the attribute to escape, may be {@code null}
+	 * @return the attribute with escaped separator character, or {@code null} if the attribute is
+	 *         {@code null}
 	 */
 	public static CharSequence escapeAttributesSeparator(String attribute)
 	{
-		CharSequence tmp = Strings.replaceAll(attribute, "~", "~~");
-		return Strings.replaceAll(tmp, "-", "~");
+		if (attribute == null)
+		{
+			return null;
+		}
+
+		int length = attribute.length();
+		StringBuilder escaped = new StringBuilder(length + 8);
+		for (int i = 0; i < length; i++)
+		{
+			char c = attribute.charAt(i);
+			if (c == '~')
+			{
+				escaped.append("~~");
+			}
+			else if (c == '-')
+			{
+				char next = i + 1 < length ? attribute.charAt(i + 1) : 0;
+				escaped.append(next == '-' || next == '~' || next == '.' ? "~." : "~");
+			}
+			else
+			{
+				escaped.append(c);
+			}
+		}
+		return escaped;
 	}
 
 	/**
@@ -329,17 +388,41 @@ public class ResourceUtil
 	}
 
 	/**
-	 * Reverts the escaping applied by {@linkplain #escapeAttributesSeparator(String)} - unescapes
-	 * occurrences of <em>~</em> character in the style and variation attributes with <em>-</em>.
+	 * Reverts the escaping applied by {@linkplain #escapeAttributesSeparator(String)}: <em>~~</em>
+	 * becomes <em>~</em>, and <em>~.</em> or any other <em>~</em> becomes <em>-</em>. Every input
+	 * is accepted; one that was not produced by the escaping is decoded by the same rules.
 	 *
 	 * @param attribute
-	 *      the attribute to unescape
-	 * @return the attribute with escaped separator character
+	 *      the attribute to unescape, may be {@code null}
+	 * @return the attribute with the separator characters restored, or {@code null} if the
+	 *         attribute is {@code null}
 	 */
 	public static String unescapeAttributesSeparator(String attribute)
 	{
-		String tmp = ESCAPED_ATTRIBUTE_PATTERN.matcher(attribute).replaceAll("$1-$2");
-		return Strings.replaceAll(tmp, "~~", "~").toString();
+		if (attribute == null)
+		{
+			return null;
+		}
+
+		int length = attribute.length();
+		StringBuilder unescaped = new StringBuilder(length);
+		for (int i = 0; i < length; i++)
+		{
+			char c = attribute.charAt(i);
+			if (c != '~')
+			{
+				unescaped.append(c);
+				continue;
+			}
+
+			char next = i + 1 < length ? attribute.charAt(i + 1) : 0;
+			unescaped.append(next == '~' ? '~' : '-');
+			if (next == '~' || next == '.')
+			{
+				i++;
+			}
+		}
+		return unescaped.toString();
 	}
 
 	private ResourceUtil()

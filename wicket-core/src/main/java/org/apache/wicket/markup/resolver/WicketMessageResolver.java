@@ -81,6 +81,14 @@ import org.slf4j.LoggerFactory;
  * 
  * If variables are not found via child component, the search will continue with the parents
  * container model object and if still not found with the parent container itself.
+ * <p>
+ * <b>The message is written to the markup as is, without escaping</b>, so markup in the
+ * properties file is rendered as markup. A child component escapes its own output as usual, but
+ * <b>a value found in the model or on the parent container is inserted without escaping</b>.
+ * Prefer a child component for anything that is not fully trusted. {@code escape="true"} on the
+ * tag escapes the whole message once it has been put together, including the markup of the
+ * properties file and of the child components.
+ * </p>
  * 
  * It is possible to switch between logging a warning and throwing an exception if either the
  * property key/value or any of the variables can not be found.
@@ -111,7 +119,8 @@ public class WicketMessageResolver implements IComponentResolver
 	public static final String KEY_ATTRIBUTE = "key";
 
 	/**
-	 * The name of the attribute that defines whether the resource value should be HTML escaped
+	 * The name of the attribute that defines whether the resource value should be HTML escaped.
+	 * It defaults to {@code false}: the message is written as markup.
 	 */
 	public static final String ESCAPE_ATTRIBUTE = "escape";
 

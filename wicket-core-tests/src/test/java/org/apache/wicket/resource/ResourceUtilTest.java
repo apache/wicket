@@ -25,6 +25,9 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.request.resource.ResourceReference.UrlAttributes;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 
 class ResourceUtilTest
@@ -88,6 +91,54 @@ class ResourceUtilTest
 	}
 
 	/**
+	 * A locale without a variant, script or extensions is validated by inspecting its language and
+	 * country rather than its {@link Locale#toString()}, so both subtags must still be checked, and
+	 * a separator has to be caught wherever it sits.
+	 */
+	@Test
+	void rejectPathSeparatorsForLanguageAndCountry() throws Exception
+	{
+		assertEquals(Locale.of("nl"), ResourceUtil.rejectPathSeparators(Locale.of("nl")));
+		assertEquals(Locale.of("nl", "NL"), ResourceUtil.rejectPathSeparators(Locale.of("nl", "NL")));
+		assertEquals(Locale.of("", "NL"), ResourceUtil.rejectPathSeparators(Locale.of("", "NL")));
+
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("nl", "N/L")));
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("nl", "N\\L")));
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("nl", "..")));
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("nl", "N\0L")));
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("a\\b", "NL")));
+
+		// a single dot is a legal subtag character; only a doubled one escapes the directory
+		assertEquals(Locale.of("a.b", "NL"), ResourceUtil.rejectPathSeparators(Locale.of("a.b", "NL")));
+	}
+
+	/**
+	 * A locale carrying a variant, a script or extensions is validated against its
+	 * {@link Locale#toString()}, which drops some subtags - a variant without a language or country
+	 * among them - so the two routes must agree on what reaches the path.
+	 */
+	@Test
+	void rejectPathSeparatorsForRicherLocales() throws Exception
+	{
+		Locale variant = Locale.of("nl", "NL", "vlaams");
+		assertEquals(variant, ResourceUtil.rejectPathSeparators(variant));
+		assertNull(ResourceUtil.rejectPathSeparators(Locale.of("nl", "NL", "a/b")));
+
+		Locale script = new Locale.Builder().setLanguage("zh").setScript("Hans").build();
+		assertEquals(script, ResourceUtil.rejectPathSeparators(script));
+
+		Locale extension =
+			new Locale.Builder().setLanguage("nl").setRegion("NL").setExtension('u', "ca-buddhist").build();
+		assertEquals(extension, ResourceUtil.rejectPathSeparators(extension));
+
+		// Locale#toString() omits a variant that has neither a language nor a country, so it never
+		// reaches the lookup path and must not cause the locale to be dropped
+		Locale strayVariant = Locale.of("", "", "a/b");
+		assertEquals("", strayVariant.toString());
+		assertEquals(strayVariant, ResourceUtil.rejectPathSeparators(strayVariant));
+	}
+
+	/**
 	 * A locale, style or variation carrying a path separator is dropped: each becomes a single
 	 * component of the resource lookup path, so a separator would make the lookup resolve in a
 	 * different directory than the resource it belongs to.
@@ -126,6 +177,53 @@ class ResourceUtilTest
 		assertEquals(Locale.ENGLISH, attributes.getLocale());
 		assertEquals("my-style", attributes.getStyle());
 		assertEquals("my-variation", attributes.getVariation());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "style", "my-style", "single-e-inside", "a-b-c", "1-2-3",
+		"double--separator", "-leading", "trailing-", "-", "--", "---", "~", "~~", "a~b",
+		"tilde~-dash", "dash-~tilde", "~-", "-~", "dot-.after", "-.", "~.", "é-x", "a.-b",
+		"\uD83D\uDE00-x", "under_score-x" })
+	void attributesRoundTrip(String value) throws Exception
+	{
+		String escaped = ResourceUtil.escapeAttributesSeparator(value).toString();
+		assertEquals(-1, escaped.indexOf('-'), "escaped form of '" + value + "' contains '-'");
+		assertEquals(value, ResourceUtil.unescapeAttributesSeparator(escaped));
+
+		UrlAttributes attributes = new UrlAttributes(Locale.ENGLISH, value, value);
+		assertEquals(attributes, ResourceUtil.decodeResourceReferenceAttributes(
+			ResourceUtil.encodeResourceReferenceAttributes(attributes)));
+	}
+
+	/**
+	 * Values that already survived the escaping keep the URL they had, so existing links stay
+	 * valid.
+	 */
+	@ParameterizedTest
+	@CsvSource({ "my-style,my~style", "a-b-c,a~b~c", "a~b,a~~b", "~,~~", "-x,~x", "x-,x~" })
+	void escapingIsUnchangedForWorkingValues(String value, String escaped) throws Exception
+	{
+		assertEquals(escaped, ResourceUtil.escapeAttributesSeparator(value).toString());
+		assertEquals(value, ResourceUtil.unescapeAttributesSeparator(escaped));
+	}
+
+	/**
+	 * URLs rendered before the escaping was fixed decode to the value that was meant.
+	 */
+	@Test
+	void unescapeOldUrls() throws Exception
+	{
+		assertEquals("single-e-inside", ResourceUtil.unescapeAttributesSeparator("single~e~inside"));
+		assertEquals("1-2-3", ResourceUtil.unescapeAttributesSeparator("1~2~3"));
+		assertEquals("é-x", ResourceUtil.unescapeAttributesSeparator("é~x"));
+		assertEquals("a.-b", ResourceUtil.unescapeAttributesSeparator("a.~b"));
+	}
+
+	@Test
+	void escapeNull() throws Exception
+	{
+		assertNull(ResourceUtil.escapeAttributesSeparator(null));
+		assertNull(ResourceUtil.unescapeAttributesSeparator(null));
 	}
 
 	@Test

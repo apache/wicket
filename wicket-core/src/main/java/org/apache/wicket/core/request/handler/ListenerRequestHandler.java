@@ -16,6 +16,9 @@
  */
 package org.apache.wicket.core.request.handler;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+
 import org.apache.wicket.Component;
 import org.apache.wicket.IRequestListener;
 import org.apache.wicket.Page;
@@ -30,6 +33,7 @@ import org.apache.wicket.request.component.IRequestablePage;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.visit.IVisit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -167,24 +171,64 @@ public class ListenerRequestHandler
 					+ "' has been removed from page.");
 		}
 
+		final boolean neverRendered = page.getRenderCount() == 0;
+		if (neverRendered && component != null)
+		{
+			configureForListener((Component)component);
+		}
+
+		try
+		{
+			invokeOrRepaint(requestCycle, page, component, freshPage, isAjax);
+		}
+		finally
+		{
+			if (neverRendered)
+			{
+				resetConfigured((Page)page);
+			}
+		}
+	}
+
+	/**
+	 * Resets every component of a page that has never been rendered, after a listener has been
+	 * invoked on it, so that the render configures them again instead of reusing the state they
+	 * were configured with for the listener.
+	 *
+	 * @param page
+	 *            the page the listener was invoked on
+	 */
+	private static void resetConfigured(Page page)
+	{
+		page.internalResetConfigured();
+		page.visitChildren(Component.class,
+			(Component component, IVisit<Void> visit) -> component.internalResetConfigured());
+	}
+
+	private void invokeOrRepaint(final IRequestCycle requestCycle, final IRequestablePage page,
+		final IRequestableComponent component, final boolean freshPage, final boolean isAjax)
+	{
 		RedirectPolicy policy = page.isPageStateless()
 			? RedirectPolicy.NEVER_REDIRECT
 			: RedirectPolicy.AUTO_REDIRECT;
 
-		boolean blockIfExpired = component != null && !component.canCallListenerAfterExpiry();
+		boolean blockOnFreshPage = component != null && !component.canCallListenerAfterExpiry();
 
 		boolean lateComponent = component == null && freshPage;
 
-		if ((pageComponentProvider.wasExpired() && blockIfExpired) || lateComponent)
+		if ((freshPage && blockOnFreshPage) || lateComponent)
 		{
-			// A request listener is invoked on an expired page or the component couldn't be
-			// determined. The best we can do is to re-paint the newly constructed page.
+			// A request listener is invoked on a page instance that was created for this very
+			// request - because the stored page had expired, or because the URL carried no page
+			// identifier at all - and the component does not allow that, or the component couldn't
+			// be determined. The best we can do is to re-paint the newly constructed page.
 			// Reference: WICKET-4454, WICKET-6288
 
 			if (LOG.isDebugEnabled())
 			{
 				LOG.debug(
-					"An IRequestListener was called but its page/component({}) couldn't be resolved. "
+					"An IRequestListener was called on a freshly created page, or its page/component({}) "
+						+ "couldn't be resolved. "
 						+ "Scheduling re-create of the page and ignoring the listener interface...",
 					getComponentPath());
 			}
@@ -200,6 +244,66 @@ public class ListenerRequestHandler
 		}
 
 		invokeListener(requestCycle, policy, isAjax);
+	}
+
+	/**
+	 * Configures a component of a page instance that has never been rendered, along with its
+	 * parents.
+	 * <p>
+	 * Such an instance is usually one that was created for this very request. No render has
+	 * stored the state of its components, and {@link Component#configure()} is the only place where
+	 * the {@link Component#RENDER} decision of the
+	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} is made and where
+	 * {@link Component#onConfigure()} is called. Both are read by
+	 * {@link Component#canCallListener()}, which decides below whether the listener may be invoked
+	 * at all, and by {@link Component#isStateless()}, on which
+	 * {@link Component#canCallListenerAfterExpiry()} depends - so without this a listener would be
+	 * gated on the constructor defaults of a component the application may well have denied.
+	 * <p>
+	 * The component is configured from the page down, because a parent's {@code onConfigure()}
+	 * decides what its children inherit, and because {@link Component#isVisibleInHierarchy()} and
+	 * {@link Component#isEnabledInHierarchy()} walk exactly this chain. It stops at the first
+	 * component that is not visible, below which nothing can be invoked. Configuring is idempotent
+	 * within a request, so a page that was already configured - by
+	 * {@link PageAndComponentProvider#getComponent()} resolving a component that is added in a
+	 * lifecycle callback, for instance - is left alone.
+	 * <p>
+	 * Once the listener has run, {@link #resetConfigured(Page)} lets the render configure the page
+	 * again.
+	 *
+	 * @param component
+	 *            the component the listener is about to be invoked on
+	 */
+	private void configureForListener(Component component)
+	{
+		Page page = component.getPage();
+		if (!page.isInitialized())
+		{
+			page.internalInitialize();
+		}
+
+		Deque<Component> hierarchy = new ArrayDeque<>();
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			hierarchy.addFirst(current);
+		}
+
+		final boolean frozen = page.setFreezePageId(true);
+		try
+		{
+			for (Component current : hierarchy)
+			{
+				current.configure();
+				if (!current.determineVisibility())
+				{
+					break;
+				}
+			}
+		}
+		finally
+		{
+			page.setFreezePageId(frozen);
+		}
 	}
 
 	private void invokeListener(IRequestCycle requestCycle, RedirectPolicy policy, boolean ajax)

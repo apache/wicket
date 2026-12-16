@@ -1203,6 +1203,43 @@ public class BaseWicketTester
 	}
 
 	/**
+	 * Builds and processes a request suitable for executing the <code>AbstractAjaxBehavior</code>
+	 * of the given type that is added to the component. Use this when the behavior is created
+	 * inside the tested component and the test has no reference to it.
+	 * <p>
+	 * Only the behaviors of the given component are searched, not those of its children. A
+	 * behavior matches when it is an instance of the given type, so a subclass matches too.
+	 *
+	 * @param component
+	 *            the component the behavior is added to
+	 * @param behaviorClass
+	 *            the type of the behavior to execute
+	 * @throws AssertionError
+	 *             if the component has no behavior of that type, or more than one
+	 * @since 12.0.0
+	 */
+	public void executeBehavior(final Component component,
+		final Class<? extends AbstractAjaxBehavior> behaviorClass)
+	{
+		Args.notNull(component, "component");
+		Args.notNull(behaviorClass, "behaviorClass");
+
+		List<? extends AbstractAjaxBehavior> behaviors = component.getBehaviors(behaviorClass);
+		if (behaviors.isEmpty())
+		{
+			fail("No behavior of type '" + behaviorClass.getName() + "' found on component '" +
+				component.getPageRelativePath() + "'");
+		}
+		if (behaviors.size() > 1)
+		{
+			fail("Multiple behaviors (" + behaviors.size() + ") of type '" +
+				behaviorClass.getName() + "' found on component '" +
+				component.getPageRelativePath() + "'");
+		}
+		executeBehavior(behaviors.get(0));
+	}
+
+	/**
 	 * Build value to Origin header based on RequestCycle Url
 	 *
 	 * @return Origin header

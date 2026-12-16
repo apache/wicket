@@ -930,7 +930,7 @@ public final class Strings
 		int ixQuestionMark = url.indexOf('?');
 		if (ixQuestionMark == -1)
 		{
-			// no query paramaters; cut off at ";"
+			// no query parameters; cut off at ";"
 			// http://.../abc;jsession=...
 			return url.substring(0, ixSemiColon);
 		}
@@ -1076,6 +1076,11 @@ public final class Strings
 	/**
 	 * Converts a String to multiline HTML markup by replacing newlines with line break entities
 	 * (&lt;br/&gt;) and multiple occurrences of newline with paragraph break entities (&lt;p&gt;).
+	 * <p>
+	 * <b>The input is not escaped</b>: it is returned with only the breaks added. Text that may
+	 * contain markup must be escaped before it is passed in, for example with
+	 * {@link #escapeMarkup(CharSequence)}.
+	 * </p>
 	 * 
 	 * @param s
 	 *            String to transform
@@ -1570,6 +1575,25 @@ public final class Strings
 	 */
 	public static String defaultIfEmpty(String originalString, String defaultValue)
 	{
-		return isEmpty(originalString) ? defaultValue : originalString;		
+		return isEmpty(originalString) ? defaultValue : originalString;
+	}
+
+	/**
+	 * Checks whether a character may appear in an XML 1.0 document, as the production
+	 * <a href="https://www.w3.org/TR/xml/#NT-Char">Char</a> of the standard defines it. A document
+	 * containing any other character, such as a control character other than tab, line feed and
+	 * carriage return, or an unpaired surrogate, cannot be parsed.
+	 *
+	 * @param codePoint
+	 *            the code point of the character
+	 * @return {@code true} if the character may appear in an XML document
+	 * @since 12.0.0
+	 */
+	public static boolean isValidXmlChar(final int codePoint)
+	{
+		return (codePoint == 0x9) || (codePoint == 0xA) || (codePoint == 0xD) ||
+			((codePoint >= 0x20) && (codePoint <= 0xD7FF)) ||
+			((codePoint >= 0xE000) && (codePoint <= 0xFFFD)) ||
+			((codePoint >= 0x10000) && (codePoint <= 0x10FFFF));
 	}
 }

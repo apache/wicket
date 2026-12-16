@@ -20,16 +20,19 @@
 	<parent>
 		<groupId>org.apache.wicket</groupId>
 		<artifactId>wicket-parent</artifactId>
-		<version>11.0.0-SNAPSHOT</version>
+		<version>12.0.0-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
-	<groupId>org.apache.wicket.experimental.wicket10</groupId>
+	<groupId>org.apache.wicket.experimental.wicket12</groupId>
 	<artifactId>wicket-experimental</artifactId>
 	<packaging>pom</packaging>
 	<name>Wicket-Experimental</name>
 	<description>Wicket-Experimental contains experimental Wicket modules that may or may not be supported in the future.</description>
 	<modules>
+		<module>wicket-dbsc</module>
+		<module>wicket-islands</module>
 		<module>wicket-metrics</module>
+		<module>wicket-resumable-upload</module>
 	</modules>
 
 	<properties>

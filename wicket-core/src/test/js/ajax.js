@@ -130,6 +130,63 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert);
 		});
 
+		test('a thrown exception does not stop the next evaluation', assert => {
+			const done = assert.async();
+			let errorReported = false;
+			const originalOnError = window.onerror;
+			window.onerror = function (message, source, line, column, error) {
+				if (error && error.message === 'Wicket evaluation test') {
+					errorReported = true;
+					return true;
+				}
+				return originalOnError.apply(this, arguments);
+			};
+			const cleanup = () => {
+				window.onerror = originalOnError;
+				delete Wicket.evaluationMarker;
+			};
+
+			execute({
+				u: 'data/ajax/isolatedEvaluations.xml',
+				coh: [cleanup],
+				sh: [function () {
+					assert.ok(errorReported, 'The first evaluation threw an error');
+					assert.strictEqual(Wicket.evaluationMarker, true, 'The second evaluation ran');
+					done();
+				}]
+			}, assert, done);
+		});
+
+		test('processData publishes data entries in order, after evaluations.', assert => {
+			const done = assert.async();
+			assert.expect(5);
+
+			Wicket.dataTestEvaluated = false;
+			const received = [];
+
+			const attrs = {
+				u: 'data/ajax/dataResponse.xml'
+			};
+
+			const subscriber = function (jqEvent, callAttrs, name, value) {
+				assert.ok(Wicket.dataTestEvaluated, 'Data is published after the evaluations');
+				assert.equal(callAttrs.u, attrs.u, 'Data is published with the attributes of the call');
+				received.push([name, value]);
+			};
+			Wicket.Event.subscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
+
+			attrs.sh = [
+				function () {
+					Wicket.Event.unsubscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
+					assert.deepEqual(received, [['first', '{"value":"a]]>b"}'], ['second', 'two']],
+						'All data is published, in order, before the success handlers');
+					done();
+				}
+			];
+
+			execute(attrs, assert, done);
+		});
+
 		test('processComponent, normal case.', assert => {
 			const done = assert.async();
 			assert.expect(2);
