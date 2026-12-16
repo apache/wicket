@@ -43,6 +43,8 @@ import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
+import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.resource.AbstractResource.ContentRangeType;
@@ -55,6 +57,8 @@ import org.apache.wicket.request.resource.PackageResource;
 import org.apache.wicket.request.resource.PackageResourceReference;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.request.resource.ResourceReference.UrlAttributes;
+import org.apache.wicket.request.resource.caching.FilenameWithVersionResourceCachingStrategy;
+import org.apache.wicket.request.resource.caching.version.StaticResourceVersion;
 import org.apache.wicket.response.ByteArrayResponse;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.resource.IResourceStream;
@@ -298,6 +302,101 @@ class PackageResourceReferenceTest extends WicketTestCase
 		assertEquals("var_style_en.txt", makeRangeRequest("bytes=9-"));
 		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=-"));
 		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=-25"));
+		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=-5"));
+		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=-30"));
+		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=0-99"));
+		assertEquals("resource_var_style_en.txt", makeRangeRequest("bytes=20-10"));
+	}
+
+	/**
+	 * Status and Content-Range of the byte range forms in RFC 9110, section 14.1.2. Suffix ranges
+	 * are ignored, since {@code AbstractResource.CONTENT_RANGE_STARTBYTE} cannot hold them.
+	 */
+	@Test
+	void testContentRangeResponse()
+	{
+		assertRangeResponse("bytes=3-7", 206, "bytes 3-7/25", "ource");
+		assertRangeResponse("bytes=-5", 200, null, "resource_var_style_en.txt");
+		assertRangeResponse("bytes=-30", 200, null, "resource_var_style_en.txt");
+		assertRangeResponse("bytes=0-99", 206, "bytes 0-24/25", "resource_var_style_en.txt");
+		assertRangeResponse("bytes=20-10", 200, null, "resource_var_style_en.txt");
+		assertRangeResponse("bytes=25-", 416, "bytes */25", "");
+		assertRangeResponse("bytes=30-", 416, "bytes */25", "");
+		assertRangeResponse("bytes=-0", 200, null, "resource_var_style_en.txt");
+		assertRangeResponse("bytes=-", 200, null, "resource_var_style_en.txt");
+	}
+
+	/**
+	 * Only the first of several ranges is served (WICKET-5995), and 416 is only for a single range:
+	 * another one could be satisfiable.
+	 */
+	@Test
+	void testSeveralRanges()
+	{
+		assertRangeResponse("bytes=0-7,10-14", 206, "bytes 0-7/25", "resource");
+		assertRangeResponse("bytes=3-7, -5", 206, "bytes 3-7/25", "ource");
+		assertRangeResponse("bytes=100-200,0-5", 200, null, "resource_var_style_en.txt");
+	}
+
+	/**
+	 * A range header that cannot be parsed is ignored
+	 */
+	@Test
+	void testMalformedRange()
+	{
+		for (String range : new String[] { "bytes", "bytes=", "bytes=5", "bytes=abc-",
+				"bytes=1-2-3", "bytes=-99999999999999999999", "bytes=99999999999999999999-",
+				"bytes=0-99999999999999999999", "items=0-5", "bytes=0x10-" })
+		{
+			assertRangeResponse(range, 200, null, "resource_var_style_en.txt");
+		}
+	}
+
+	/**
+	 * A 416 for a versioned resource URL must not be cached in place of the resource
+	 */
+	@Test
+	void testUnsatisfiableRangeIsNotCached()
+	{
+		tester.getApplication().getResourceSettings().setCachingStrategy(
+			new FilenameWithVersionResourceCachingStrategy(new StaticResourceVersion("1")));
+		ResourceReference reference = new PackageResourceReference(scope, "resource.txt",
+			locales[1], styles[1], variations[1]);
+		String url = tester.getRequestCycle().mapUrlFor(reference, null).toString();
+
+		tester.getRequest().setHeader("range", "bytes=0-7");
+		tester.executeUrl(url);
+		MockHttpServletResponse partial = tester.getLastResponse();
+		assertEquals(206, partial.getStatus());
+		String partialCaching = partial.getHeaders("Cache-Control").toString();
+		assertTrue(partialCaching.contains("max-age=31536000"), partialCaching);
+
+		tester.getRequest().setHeader("range", "bytes=30-");
+		tester.executeUrl(url);
+		MockHttpServletResponse unsatisfiable = tester.getLastResponse();
+		assertEquals(416, unsatisfiable.getStatus());
+		assertEquals("bytes */25", unsatisfiable.getHeader("Content-Range"));
+		assertEquals("no-cache, no-store", unsatisfiable.getHeader("Cache-Control"));
+		String unsatisfiableCaching = unsatisfiable.getHeaders("Cache-Control").toString();
+		assertFalse(unsatisfiableCaching.contains("max-age"), unsatisfiableCaching);
+		assertEquals("", unsatisfiable.getDocument());
+	}
+
+	private void assertRangeResponse(String range, int status, String contentRange, String body)
+	{
+		ResourceReference reference = new PackageResourceReference(scope, "resource.txt",
+			locales[1], styles[1], variations[1]);
+
+		ServletWebRequest request = (ServletWebRequest)tester.getRequestCycle().getRequest();
+		MockHttpServletRequest httpRequest = (MockHttpServletRequest)request.getContainerRequest();
+		httpRequest.setHeader("range", range);
+		MockHttpServletResponse httpResponse = new MockHttpServletResponse(httpRequest);
+		reference.getResource()
+			.respond(new Attributes(request, new ServletWebResponse(request, httpResponse)));
+
+		assertEquals(status, httpResponse.getStatus(), range);
+		assertEquals(contentRange, httpResponse.getHeader("Content-Range"), range);
+		assertEquals(body, new String(httpResponse.getBinaryContent()), range);
 	}
 
 	private String makeRangeRequest(String range)
