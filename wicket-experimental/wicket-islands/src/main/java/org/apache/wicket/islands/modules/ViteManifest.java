@@ -37,6 +37,11 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The manifest Vite writes for a production build: a map from source module to the files it was
  * built into.
+ * <p>
+ * The Wicket Islands builder for the Angular CLI writes the same format, with two additions Vite
+ * does not have: an entry named {@value #CATCH_ALL}, which serves every island type of the build
+ * (an Angular build has one entry for all its islands), and {@link Chunk#globalCss() global style
+ * sheets}.
  *
  * @see <a href="https://vite.dev/guide/backend-integration">Vite backend integration</a>
  * @since 12.0.0
@@ -58,11 +63,20 @@ public final class ViteManifest
 	 *            the style sheets of this chunk
 	 * @param assets
 	 *            other files this chunk references
+	 * @param globalCss
+	 *            the style sheets of an entry that apply to the whole page, rendered only for
+	 *            islands that want them; Vite writes none
 	 */
 	public record Chunk(String file, String name, Boolean isEntry, List<String> imports,
-		List<String> css, List<String> assets)
+		List<String> css, List<String> assets, List<String> globalCss)
 	{
 	}
+
+	/**
+	 * The name of the entry that serves every island type the build has no entry of its own for.
+	 * It cannot be an island type.
+	 */
+	public static final String CATCH_ALL = "*";
 
 	private static final JsonMapper MAPPER = JsonMapper.builder()
 		.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -121,7 +135,29 @@ public final class ViteManifest
 	}
 
 	/**
-	 * @return the input names of the build's entries
+	 * Finds the entry serving an island type: the type's own entry, otherwise the
+	 * {@linkplain #CATCH_ALL catch-all}.
+	 *
+	 * @param islandType
+	 *            the island type
+	 * @return the manifest key of the entry, {@code null} if there is none
+	 */
+	public String findEntryServing(String islandType)
+	{
+		String key = findEntry(islandType);
+		return key != null ? key : findEntry(CATCH_ALL);
+	}
+
+	/**
+	 * @return whether the build has a {@linkplain #CATCH_ALL catch-all} entry
+	 */
+	public boolean hasCatchAll()
+	{
+		return findEntry(CATCH_ALL) != null;
+	}
+
+	/**
+	 * @return the input names of the build's entries, {@value #CATCH_ALL} included
 	 */
 	public Set<String> getEntryNames()
 	{
@@ -205,6 +241,10 @@ public final class ViteManifest
 			if (chunk.assets() != null)
 			{
 				files.addAll(chunk.assets());
+			}
+			if (chunk.globalCss() != null)
+			{
+				files.addAll(chunk.globalCss());
 			}
 		}
 		return files;

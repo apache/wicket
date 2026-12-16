@@ -773,6 +773,129 @@ describe('IslandRuntime', () => {
 	});
 });
 
+describe('builds', () => {
+	const build = 'http://localhost:3000/app/wicket-islands-build/angular/';
+	let runtime: IslandRuntime;
+	let error: ReturnType<typeof vi.spyOn>;
+	let warn: ReturnType<typeof vi.spyOn>;
+
+	/**
+	 * The markup of an island routed to a build, with the build's global styles when it brings
+	 * them.
+	 */
+	function builtHost(id: string, type: string, url: string, globalStyles = false): string {
+		return host(id, type, `k-${id}`, { label: id }).replace('data-wicket-island-protocol',
+			`data-wicket-island-build="${url}" ` +
+			(globalStyles ? 'data-wicket-island-global-styles="" ' : '') +
+			'data-wicket-island-protocol');
+	}
+
+	function development(on: boolean): void {
+		document.head.innerHTML = '<meta name="wicket-islands-page" content="' +
+			`{&quot;development&quot;:${on}}">`;
+	}
+
+	beforeEach(() => {
+		setUpWicket();
+		runtime = new IslandRuntime();
+		error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+	});
+
+	afterEach(() => {
+		error.mockRestore();
+		warn.mockRestore();
+		document.head.innerHTML = '';
+		document.body.innerHTML = '';
+	});
+
+	it('reports an island of a complete build whose type the build never registered', () => {
+		document.body.innerHTML = builtHost('list1', 'screen-list', `${build}islands-3fa9.js`) +
+			builtHost('typo1', 'screen-lsit', `${build}islands-3fa9.js`);
+		runtime.register('screen-list', new Recorder().module());
+
+		runtime.completeBuild(`${build}main-7d1e.js`);
+
+		expect(error).toHaveBeenCalledTimes(1);
+		expect(String(error.mock.calls[0][0])).toContain("island typo1 has type 'screen-lsit'");
+	});
+
+	it('compares builds by directory, without a session id or a query', () => {
+		document.body.innerHTML = builtHost('typo1', 'screen-lsit',
+			'/app/wicket-islands-build/angular/islands-3fa9.js;jsessionid=abc?v=2');
+
+		runtime.completeBuild(`${build}main-7d1e.js?t=1`);
+
+		expect(error).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves islands of other builds alone', () => {
+		document.body.innerHTML = builtHost('other1', 'chart',
+			'http://localhost:3000/app/wicket-islands-build/react/entry.js') +
+			host('own1', 'board', 'k1', { label: 'own' });
+
+		runtime.completeBuild(`${build}main-7d1e.js`);
+
+		expect(error).not.toHaveBeenCalled();
+	});
+
+	it('reports nothing before the build is complete', () => {
+		document.body.innerHTML = builtHost('typo1', 'screen-lsit', `${build}islands-3fa9.js`);
+
+		runtime.register('screen-list', new Recorder().module());
+
+		expect(error).not.toHaveBeenCalled();
+	});
+
+	it('reports an island added later, once', () => {
+		runtime.completeBuild(`${build}main-7d1e.js`);
+		document.body.innerHTML = '<div id="panel"></div>';
+		const panel = document.getElementById('panel')!;
+
+		panel.innerHTML = builtHost('typo1', 'screen-lsit', `${build}islands-3fa9.js`);
+		wicket().Event.publish('/dom/node/added', panel);
+		wicket().Event.publish('/dom/node/added', panel);
+
+		expect(error).toHaveBeenCalledTimes(1);
+	});
+
+	it('warns in development when an island opts out of global styles another one brings', () => {
+		development(true);
+		document.body.innerHTML = builtHost('screen1', 'screen', `${build}islands-3fa9.js`, true) +
+			builtHost('field1', 'field', `${build}islands-3fa9.js`) +
+			builtHost('field2', 'field', `${build}islands-3fa9.js`);
+
+		runtime.register('screen', new Recorder().module());
+		runtime.register('field', new Recorder().module());
+
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(String(warn.mock.calls[0][0])).toContain(
+			'island field1 does not want the global styles of its build, but island screen1');
+	});
+
+	it('does not warn about global styles outside development', () => {
+		development(false);
+		document.body.innerHTML = builtHost('screen1', 'screen', `${build}islands-3fa9.js`, true) +
+			builtHost('field1', 'field', `${build}islands-3fa9.js`);
+
+		runtime.register('screen', new Recorder().module());
+
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('does not warn about the islands of another build', () => {
+		development(true);
+		document.body.innerHTML = builtHost('screen1', 'screen', `${build}islands-3fa9.js`, true) +
+			builtHost('chart1', 'chart',
+				'http://localhost:3000/app/wicket-islands-build/react/a.js') +
+			host('own1', 'board', 'k1', { label: 'own' });
+
+		runtime.register('screen', new Recorder().module());
+
+		expect(warn).not.toHaveBeenCalled();
+	});
+});
+
 describe('mountWhenReady', () => {
 	let runtime: IslandRuntime;
 	let created: { root: HTMLElement; props: Props }[];
@@ -859,6 +982,24 @@ describe('mountWhenReady', () => {
 
 		expect(created).toEqual([]);
 		expect(unmounts).toBe(0);
+	});
+
+	it('discards what was prepared for an island unmounted while it waited', async () => {
+		const ready = deferred<string | false>();
+		const root = document.createElement('div');
+		const discarded: string[] = [];
+		const instance = mountWhenReady(root, { props: { label: 'one' } } as IslandContext<Props>, {
+			prepare: () => ready.promise,
+			create: (_, props) => create(root, props),
+			discard: prepared => discarded.push(prepared)
+		});
+
+		instance.unmount();
+		ready.resolve('injector');
+		await settle();
+
+		expect(discarded).toEqual(['injector']);
+		expect(created).toEqual([]);
 	});
 
 	it('leaves the island empty when it is not to be shown', async () => {

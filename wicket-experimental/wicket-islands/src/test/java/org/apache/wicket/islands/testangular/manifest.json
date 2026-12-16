@@ -1,0 +1,25 @@
+{
+  "*": {
+    "file": "islands-3fa9.js",
+    "name": "*",
+    "isEntry": true,
+    "imports": [
+      "_main-7d1e.js"
+    ],
+    "css": [],
+    "globalCss": [
+      "styles-91c2.css"
+    ]
+  },
+  "_chunk-QX2.js": {
+    "file": "chunk-QX2.js"
+  },
+  "_main-7d1e.js": {
+    "file": "main-7d1e.js"
+  },
+  "_files": {
+    "assets": [
+      "media/logo-5b6c.svg"
+    ]
+  }
+}
