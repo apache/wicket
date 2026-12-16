@@ -30,7 +30,7 @@ public class RoomsPage extends WicketExamplePage
 
 	public RoomsPage()
 	{
-		add(new Island<Void>("rooms", "rooms-list", () -> null).usePageless("rooms"));
+		add(new Island<Void>("rooms", "rooms-list").usePageless("rooms"));
 		add(new BookmarkablePageLink<>("bookings", BookingsPage.class));
 	}
 }
