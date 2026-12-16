@@ -43,6 +43,9 @@ public class NonceDemoPage extends WicketExamplePage
 	private static final ResourceReference CSS_DELAYED =
 		new CssResourceReference(NonceDemoPage.class, "delayedVisible.css");
 
+	private static final ResourceReference CSS =
+		new CssResourceReference(NonceDemoPage.class, "NonceDemoPage.css");
+
 	private final IModel<Integer> clickMeCountModel = Model.of(0);
 
 	public NonceDemoPage()
@@ -107,6 +110,7 @@ public class NonceDemoPage extends WicketExamplePage
 	public void renderHead(IHeaderResponse response)
 	{
 		super.renderHead(response);
+		response.render(CssHeaderItem.forReference(CSS));
 		// Add inline script with nonce
 		response.render(JavaScriptHeaderItem.forScript(
 			"$(function(){$(\".test-nonce-script\").text(\"Text injected by script with nonce: success\");});",

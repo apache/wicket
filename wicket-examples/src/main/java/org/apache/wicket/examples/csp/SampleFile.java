@@ -16,12 +16,18 @@
  */
 package org.apache.wicket.examples.csp;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.io.Serializable;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
- * A file served by a resource. It shows something in a colour it names, and carries a script that
- * changes that colour when a browser opens the file.
+ * A file served by a resource. Most of them show something in a colour they name, and carry a
+ * script that changes that colour when a browser opens the file. The audio and the video file are
+ * read from the files next to this class: the opening bars of Beethoven's Ode to Joy, synthesized
+ * for this example, and the Wicket mark pulsing to them.
  *
  * @param name
  *            the file name
@@ -30,7 +36,7 @@ import java.util.List;
  * @param content
  *            the file itself
  */
-record SampleFile(String name, List<String> contentTypes, String content) implements Serializable
+record SampleFile(String name, List<String> contentTypes, byte[] content) implements Serializable
 {
 	/** Stands for a response without a {@code Content-Type} header. */
 	static final String NO_CONTENT_TYPE = "";
@@ -49,7 +55,7 @@ record SampleFile(String name, List<String> contentTypes, String content) implem
 	private static final String HTML = "<html>" + BODY + "</html>";
 
 	static final List<SampleFile> ALL = List.of(
-		new SampleFile("sample.html", List.of("text/html", NO_CONTENT_TYPE),
+		new SampleFile("sample.html", List.of("text/html", "unknown/unknown", NO_CONTENT_TYPE),
 			"<!DOCTYPE html>" + HTML.formatted("HTML file")),
 		new SampleFile("sample.svg", List.of("image/svg+xml", "text/html"), svg()),
 		new SampleFile("sample.xml", List.of("text/xml", "application/xml", NO_CONTENT_TYPE),
@@ -67,7 +73,26 @@ record SampleFile(String name, List<String> contentTypes, String content) implem
 			"{\\rtf1\\ansi RTF file " + HTML.formatted("RTF file") + "}"),
 		new SampleFile("sample.txt", List.of("text/html", NO_CONTENT_TYPE),
 			HTML.formatted("Text file")),
-		new SampleFile("sample.pdf", List.of("application/pdf", NO_CONTENT_TYPE), pdf()));
+		new SampleFile("sample.pdf", List.of("application/pdf", NO_CONTENT_TYPE), pdf()),
+		new SampleFile("sample.mp3", List.of("audio/mpeg"), read("sample.mp3")),
+		new SampleFile("sample.mp4", List.of("video/mp4"), read("sample.mp4")));
+
+	SampleFile(String name, List<String> contentTypes, String content)
+	{
+		this(name, contentTypes, content.getBytes(StandardCharsets.US_ASCII));
+	}
+
+	private static byte[] read(String name)
+	{
+		try (InputStream in = SampleFile.class.getResourceAsStream(name))
+		{
+			return in.readAllBytes();
+		}
+		catch (IOException e)
+		{
+			throw new UncheckedIOException(e);
+		}
+	}
 
 	/**
 	 * @return the mark of the Apache Wicket logo with a caption, and a script that paints the mark

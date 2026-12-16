@@ -231,6 +231,7 @@
 					<include>**/*.properties</include>
 					<include>**/*.mp4</include>
 					<include>**/*.svg</include>
+					<include>**/*.mp3</include>
 				</includes>
 			</resource>
 			<resource>

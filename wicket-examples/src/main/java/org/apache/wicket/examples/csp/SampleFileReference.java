@@ -36,7 +36,7 @@ class SampleFileReference extends ResourceReference
 	SampleFileReference(SampleFile file, String contentType)
 	{
 		super(SampleFileReference.class,
-			(contentType.isEmpty() ? "none" : contentType.replaceAll("[^a-z]", "-")) + '/' +
+			(contentType.isEmpty() ? "none" : contentType.replaceAll("[^a-z0-9]", "-")) + '/' +
 				file.name());
 		this.file = file;
 		this.contentType = contentType;

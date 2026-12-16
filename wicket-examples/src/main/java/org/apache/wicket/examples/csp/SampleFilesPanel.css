@@ -41,3 +41,8 @@
 	min-height: 16em;
 	border: 1px solid #ccc;
 }
+
+.sample-files form label {
+	display: block;
+	margin-bottom: 0.3em;
+}

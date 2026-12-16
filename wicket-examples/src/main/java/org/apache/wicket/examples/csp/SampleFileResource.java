@@ -16,16 +16,23 @@
  */
 package org.apache.wicket.examples.csp;
 
-import java.nio.charset.StandardCharsets;
-
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.AbstractResource;
 
 /**
- * Serves a {@link SampleFile} inline with one content type.
+ * Serves a {@link SampleFile} inline with one content type. The request parameter {@value #NO_CSP}
+ * serves it without the {@code Content-Security-Policy} of the resources, and {@value #NOSNIFF}
+ * with {@code X-Content-Type-Options: nosniff}.
  */
 class SampleFileResource extends AbstractResource
 {
 	private static final long serialVersionUID = 1L;
+
+	/** The request parameter that asks for {@code X-Content-Type-Options: nosniff}. */
+	static final String NOSNIFF = "nosniff";
+
+	/** The request parameter that asks for no {@code Content-Security-Policy} header. */
+	static final String NO_CSP = "nocsp";
 
 	private final SampleFile file;
 
@@ -43,14 +50,30 @@ class SampleFileResource extends AbstractResource
 		ResourceResponse response = new ResourceResponse();
 		response.setContentType(contentType.isEmpty() ? null : contentType);
 		response.disableCaching();
+		if (attributes.getParameters().get(NOSNIFF).toBoolean(false))
+		{
+			response.getHeaders().addHeader("X-Content-Type-Options", "nosniff");
+		}
 		response.setWriteCallback(new WriteCallback()
 		{
 			@Override
 			public void writeData(Attributes attributes)
 			{
-				attributes.getResponse().write(file.content().getBytes(StandardCharsets.US_ASCII));
+				attributes.getResponse().write(file.content());
 			}
 		});
 		return response;
+	}
+
+	/**
+	 * @return whether the current request asks for the {@code Content-Security-Policy} header
+	 */
+	boolean isServedWithCsp()
+	{
+		return RequestCycle.get()
+			.getRequest()
+			.getQueryParameters()
+			.getParameterValue(NO_CSP)
+			.toBoolean(false) == false;
 	}
 }
