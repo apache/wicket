@@ -16,8 +16,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cspNonce, IslandCallError, IslandRuntime, PROTOCOL, registerIsland, type IslandContext,
-	type IslandModule } from '../src/index.mts';
+import { cspNonce, IslandCallError, IslandRuntime, pageLocale, pageProperties, PROTOCOL,
+	registerIsland, type IslandContext, type IslandModule } from '../src/index.mts';
 import { component, data, failRequest, formHost, host, redirect, redirects, requests, respond, setUpWicket,
 	stop, wicket } from './wicket-fixture';
 
@@ -220,6 +220,22 @@ describe('IslandRuntime', () => {
 
 		expect(redirects).toEqual(['/signin']);
 		expect(settled).not.toHaveBeenCalled();
+	});
+
+	it('gives an island its type and the names of its calls as of its last render', () => {
+		document.body.innerHTML = `<div id="panel">${host('board1', 'board', 'k1', { label: 'one' },
+			'./call?board1', { scores: { url: './scores' }, members: { url: './members' } })}</div>`;
+		runtime.register('board', recorder.module());
+		const { context } = recorder;
+
+		expect(context.type).toBe('board');
+		expect(context.calls).toEqual(['probe', 'scores', 'members']);
+
+		ignore(context.call('probe', {}));
+		respond(requests[0], component('panel',
+			`<div id="panel">${host('board1', 'board', 'k1', { label: 'two' }, null)}</div>`));
+
+		expect(context.calls).toEqual([]);
 	});
 
 	it('keeps an island alive when Wicket re-renders it, and passes the new props', () => {
@@ -658,6 +674,27 @@ describe('IslandRuntime', () => {
 		respond(requests[0], data({ call: '1', ok: true, value: null, invalidate: ['scores'] }));
 
 		expect(invalidated).toEqual([['scores']]);
+	});
+});
+
+describe('pageProperties', () => {
+	afterEach(() => {
+		document.head.innerHTML = '';
+	});
+
+	it('reads the properties Wicket renders for the page', () => {
+		document.head.innerHTML = '<meta name="wicket-islands-page" content="' +
+			'{&quot;contextPath&quot;:&quot;/shop&quot;,&quot;locale&quot;:&quot;nl-NL&quot;,' +
+			'&quot;development&quot;:true,&quot;api&quot;:&quot;/shop/api&quot;}">';
+
+		expect(pageProperties()).toEqual({ contextPath: '/shop', locale: 'nl-NL', development: true,
+			api: '/shop/api' });
+		expect(pageLocale()).toBe('nl-NL');
+	});
+
+	it('is empty when the page has none', () => {
+		expect(pageProperties()).toEqual({});
+		expect(pageLocale()).toBeUndefined();
 	});
 });
 

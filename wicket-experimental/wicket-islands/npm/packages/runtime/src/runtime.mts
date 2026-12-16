@@ -260,6 +260,10 @@ export class IslandRuntime {
 				return island.state.props;
 			},
 			key: island.key,
+			type: island.type,
+			get calls() {
+				return callNames(island.state);
+			},
 			signal: island.abort.signal,
 			form: island.form,
 			onInvalidate: this.onInvalidate,
@@ -448,6 +452,16 @@ const AJAX_LOCATION = 'Ajax-Location';
 
 interface AjaxResponse {
 	getResponseHeader(name: string): string | null;
+}
+
+function callNames(state: IslandState): readonly string[] {
+	const names = new Set(state.calls);
+	if (state.pageless) {
+		for (const name of Object.keys(state.pageless)) {
+			names.add(name);
+		}
+	}
+	return [...names];
 }
 
 function unmounted(): IslandCallError {

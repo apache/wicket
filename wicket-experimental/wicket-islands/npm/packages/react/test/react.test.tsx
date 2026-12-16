@@ -77,6 +77,8 @@ describe('defineIsland', () => {
 		return {
 			props,
 			key: props.title,
+			type: 'test',
+			calls: [],
 			signal: new AbortController().signal,
 			store: name => stores.get(name),
 			onInvalidate,

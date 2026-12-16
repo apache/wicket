@@ -145,3 +145,21 @@ marks as stale.
 |_useFormState()_ |Whether a form island is required and enabled, its label and its feedback
 messages.
 |===
+
+=== Page properties
+
+Every page with islands carries a few facts the peers may need, which only the server knows. The
+runtime's _pageProperties()_ returns them:
+
+[options="header"]
+|===
+|Property |Value
+|`contextPath` |The context path of the web application, such as `/shop`; empty at the root.
+|`filterPath` |The path Wicket's filter is mapped to within the context, such as `/app`.
+|`locale` |The locale of the page, as a language tag such as `nl-NL`; _pageLocale()_ returns it.
+|`development` |Whether the application runs in development mode.
+|===
+
+The application adds its own with _IslandSettings#setPageProperty(name, value)_, such as the URL of
+a REST API the peers use. The value is written by the island serializer. Page properties are
+public, like props: never put a secret in them.

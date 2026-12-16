@@ -25,6 +25,7 @@ export type { FormBinding, FormState } from './form.mts';
 export type { ClientStore } from './store.mts';
 export { IslandCallError } from './types.mts';
 export type { IslandCallErrorKind, IslandContext, IslandInstance, IslandModule } from './types.mts';
+export { pageLocale, pageProperties, type PageProperties } from './page.mts';
 
 const GLOBAL_KEY = '__wicketIslandsRuntimes';
 

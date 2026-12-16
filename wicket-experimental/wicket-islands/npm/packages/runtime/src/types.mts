@@ -58,6 +58,17 @@ export interface IslandContext<P> {
 	readonly key: string;
 
 	/**
+	 * The island type, as the server rendered it.
+	 */
+	readonly type: string;
+
+	/**
+	 * The names of the island's calls, page-bound and page-less, as of the last time the server
+	 * rendered the island: a re-render can add or drop names.
+	 */
+	readonly calls: readonly string[];
+
+	/**
 	 * Aborted when the island is unmounted, before any of its pending calls settles.
 	 */
 	readonly signal: AbortSignal;

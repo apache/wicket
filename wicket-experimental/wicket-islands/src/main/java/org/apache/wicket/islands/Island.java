@@ -289,7 +289,7 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	{
 		super.renderHead(response);
 
-		island.renderHead(response);
+		island.renderHead(this, response);
 	}
 
 	@Override

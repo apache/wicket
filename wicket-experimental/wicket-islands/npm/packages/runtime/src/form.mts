@@ -19,6 +19,10 @@ const SELECTOR_VALUE = ':scope > input[data-wicket-island-value]';
 
 /**
  * What the server says about a form island.
+ *
+ * The label and the messages are plain text, never HTML. Wicket's own feedback panel escapes
+ * messages, which often quote what the user typed, but an island receives them as they are: a
+ * component that renders them as HTML must escape them first.
  */
 export interface FormState {
 	readonly required: boolean;

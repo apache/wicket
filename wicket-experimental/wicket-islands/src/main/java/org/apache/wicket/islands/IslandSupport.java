@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.Component;
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
 import org.apache.wicket.markup.ComponentTag;
@@ -30,6 +31,7 @@ import org.apache.wicket.markup.head.MetaDataHeaderItem;
 import org.apache.wicket.markup.parser.XmlTag.TagType;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.request.Request;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.io.IClusterable;
@@ -46,6 +48,11 @@ final class IslandSupport implements IClusterable
 	private static final Pattern TYPE_PATTERN = Pattern.compile("[A-Za-z0-9_-]+");
 
 	private static final int KEY_BYTES = 12;
+
+	/**
+	 * The name of the meta tag holding the page properties.
+	 */
+	static final String PAGE_PROPERTIES = "wicket-islands-page";
 
 	private record Endpoint(Class<?> requestType, IslandCallHandler<Object, Object> handler)
 		implements IClusterable
@@ -242,8 +249,10 @@ final class IslandSupport implements IClusterable
 		return rendered;
 	}
 
-	void renderHead(IHeaderResponse response)
+	void renderHead(Component component, IHeaderResponse response)
 	{
+		response.render(MetaDataHeaderItem.forMetaTag(PAGE_PROPERTIES,
+			serializer().toJson(pageProperties(component))));
 		ContentSecurityPolicySettings csp = WebApplication.get().getCspSettings();
 		if (csp.isNonceEnabled())
 		{
@@ -252,6 +261,22 @@ final class IslandSupport implements IClusterable
 				.addTagAttribute("nonce", csp.getNonce(RequestCycle.get())));
 		}
 		IslandSettings.get().getModuleLoader(type).renderHead(type, response);
+	}
+
+	/**
+	 * The properties of the page, the same for every island on it, unless an island has a locale
+	 * of its own.
+	 */
+	private static Map<String, Object> pageProperties(Component component)
+	{
+		Request request = RequestCycle.get().getRequest();
+		Map<String, Object> properties = new LinkedHashMap<>();
+		properties.put("contextPath", request.getContextPath());
+		properties.put("filterPath", request.getFilterPath());
+		properties.put("locale", component.getLocale().toLanguageTag());
+		properties.put("development", Application.get().usesDevelopmentConfig());
+		properties.putAll(IslandSettings.get().getPageProperties());
+		return properties;
 	}
 
 	void detach()
