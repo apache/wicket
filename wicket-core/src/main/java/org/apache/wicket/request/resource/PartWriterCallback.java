@@ -16,6 +16,7 @@
  */
 package org.apache.wicket.request.resource;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -44,21 +45,22 @@ public class PartWriterCallback extends WriteCallback
 	private final InputStream inputStream;
 
 	/**
-	 * The total length to read if {@link #endbyte} is not specified
+	 * The length of the content, to resolve a negative {@link #startbyte} and an open
+	 * {@link #endbyte} against
 	 */
 	private final Long contentLength;
 
 	/**
 	 * The byte to start reading from. If omitted then the input stream will be read from its
-	 * beginning
+	 * beginning. A negative value selects the last that many bytes.
 	 */
-	private Long startbyte;
+	private final Long startbyte;
 
 	/**
 	 * The end byte to read from the {@link #inputStream}. If omitted then the input stream will be
 	 * read till its end
 	 */
-	private Long endbyte;
+	private final Long endbyte;
 
 	/**
 	 * The size of the buffer that is used for the copying of the data
@@ -75,20 +77,28 @@ public class PartWriterCallback extends WriteCallback
 	 * Creates a part writer callback.<br>
 	 * <br>
 	 * Reads a part of the given input stream. If the startbyte parameter is not null the number of
-	 * bytes are skipped till the stream is read. If the endbyte is not null the stream is read till
-	 * endbyte, else to the end of the whole stream. If startbyte and endbyte is null the whole
-	 * stream is copied.
+	 * bytes are skipped till the stream is read; a negative startbyte selects the last that many
+	 * bytes of the stream instead. If the endbyte is not null the stream is read till endbyte, else
+	 * to the end of the whole stream. If startbyte and endbyte is null the whole stream is copied.
+	 * <br>
+	 * <br>
+	 * The range is applied the way {@link AbstractResource} answers it: only if the content length
+	 * is known and greater than 0, and the range starts before the end of the content. Otherwise
+	 * the whole stream is copied, as {@link AbstractResource} then serves the whole content, or
+	 * answers with 416 without calling this callback. The range ends at {@code contentLength - 1}
+	 * at the latest.
 	 *
 	 * @param inputStream
 	 *            the input stream to read from
 	 * @param contentLength
-	 *            content length of the input stream. Ignored if <em>endByte</em> is specified
+	 *            the content length of the input stream, or -1 if it is not known
 	 * @param startbyte
 	 *            the start position to read from (if not null the number of bytes are skipped till
-	 *            the stream is read)
+	 *            the stream is read), or the negated number of bytes to read from the end of the
+	 *            stream
 	 * @param endbyte
-	 *            the end position to read to (if not null the stream is going to be read till
-	 *            endbyte, else to the end of the whole stream)
+	 *            the end position to read to (if not null and not -1 the stream is going to be read
+	 *            till endbyte, else to the end of the whole stream)
 	 */
 	public PartWriterCallback(InputStream inputStream, Long contentLength, Long startbyte,
 		Long endbyte)
@@ -113,59 +123,31 @@ public class PartWriterCallback extends WriteCallback
 		try
 		{
 			OutputStream outputStream = attributes.getResponse().getOutputStream();
-			byte[] buffer = new byte[getBufferSize()];
 
-			if (startbyte != null || endbyte != null)
+			long first = startbyte != null
+				? AbstractResource.firstBytePosition(startbyte, contentLength) : 0;
+			if ((startbyte != null || endbyte != null) && first < contentLength)
 			{
+				long last = endbyte == null || endbyte == -1 ? contentLength - 1
+					: Math.min(endbyte, contentLength - 1);
+
 				// skipping the first bytes which are
 				// requested to be skipped by the client
-				if (startbyte != null)
+				if (skip(first))
 				{
-					inputStream.skip(startbyte);
-				}
-				else
-				{
-					// If no start byte has been given set it to 0
-					// which means no bytes has been skipped
-					startbyte = 0L;
-				}
-
-				// If there are no end bytes given read the whole stream till the end
-				if (endbyte == null || Long.valueOf(-1).equals(endbyte))
-				{
-					endbyte = contentLength;
-				}
-
-				BoundedInputStream boundedInputStream = null;
-				try
-				{
-					// Stream is going to be read from the starting point next to the skipped bytes
-					// till the end byte computed by the range between startbyte / endbyte
-					boundedInputStream = BoundedInputStream.builder()
+					copy(BoundedInputStream.builder()
 						.setInputStream(inputStream)
-						.setMaxCount((endbyte - startbyte) + 1)
+						.setMaxCount(Math.max(0, last - first + 1))
 						// The original input stream is going to be closed by the end of the request
 						// so set propagate close to false
 						.setPropagateClose(false)
-						.get();
-
-					// The read bytes in the current buffer
-					int readBytes;
-
-					while ((readBytes = boundedInputStream.read(buffer)) != -1)
-					{
-						outputStream.write(buffer, 0, readBytes);
-					}
-				}
-				finally
-				{
-					IOUtils.closeQuietly(boundedInputStream);
+						.get(), outputStream);
 				}
 			}
 			else
 			{
-				// No range has been given so copy the content
-				// from input stream to the output stream
+				// No range has been given, or one that the content length doesn't let apply, so
+				// copy the content from input stream to the output stream
 				Streams.copy(inputStream, outputStream, getBufferSize());
 			}
 		}
@@ -180,6 +162,57 @@ public class PartWriterCallback extends WriteCallback
 		if (close)
 		{
 			IOUtils.close(inputStream);
+		}
+	}
+
+	/**
+	 * Skips to the first byte of the range.
+	 *
+	 * @return {@code false} if the stream ends before
+	 */
+	private boolean skip(long first) throws IOException
+	{
+		try
+		{
+			inputStream.skipNBytes(first);
+			return true;
+		}
+		catch (EOFException e)
+		{
+			return false;
+		}
+	}
+
+	private void copy(BoundedInputStream boundedInputStream, OutputStream outputStream)
+		throws IOException
+	{
+		try
+		{
+			byte[] buffer = new byte[getBufferSize()];
+
+			// The read bytes in the current buffer
+			int readBytes;
+
+			while ((readBytes = boundedInputStream.read(buffer)) != -1)
+			{
+				outputStream.write(buffer, 0, readBytes);
+			}
+		}
+		finally
+		{
+			IOUtils.closeQuietly(boundedInputStream);
+		}
+	}
+
+	/**
+	 * Called instead of {@link #writeData(Attributes)} for a response that has no body: closes the
+	 * input stream if it is going to be closed.
+	 */
+	void discard()
+	{
+		if (close)
+		{
+			IOUtils.closeQuietly(inputStream);
 		}
 	}
 
