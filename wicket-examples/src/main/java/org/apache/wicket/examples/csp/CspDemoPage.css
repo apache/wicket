@@ -19,3 +19,36 @@
 	padding-top: 1em;
 	border-top: 1px solid #ccc;
 }
+
+.sample-files {
+	display: flex;
+	gap: 1em;
+	width: 100%;
+}
+
+.sample-files > * {
+	flex: 1;
+	margin: 0;
+}
+
+.sample-files th,
+.sample-files td {
+	padding: 0.2em 0.5em;
+	text-align: left;
+	vertical-align: top;
+}
+
+.sample-files a {
+	margin-right: 0.5em;
+	white-space: nowrap;
+}
+
+.sample-files iframe {
+	min-height: 16em;
+	border: 1px solid #ccc;
+}
+
+.sample-files form label {
+	display: block;
+	margin-bottom: 0.3em;
+}

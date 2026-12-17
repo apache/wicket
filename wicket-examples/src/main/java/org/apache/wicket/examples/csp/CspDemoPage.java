@@ -18,48 +18,112 @@ package org.apache.wicket.examples.csp;
 
 import org.apache.wicket.AttributeModifier;
 import org.apache.wicket.ajax.AjaxRequestTarget;
+import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.ajax.markup.html.form.AjaxCheckBox;
+import org.apache.wicket.examples.WicketExamplePage;
 import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.link.ResourceLink;
 import org.apache.wicket.markup.html.list.ListItem;
 import org.apache.wicket.markup.html.list.ListView;
-import org.apache.wicket.markup.html.panel.Panel;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
 import org.apache.wicket.model.ResourceModel;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.CssResourceReference;
+import org.apache.wicket.request.resource.JavaScriptResourceReference;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.util.string.Strings;
 
 /**
- * Lists the {@link SampleFile}s in a table with a link for every content type each one is served
- * with, and shows the file of the link that is clicked in a frame next to the table. A file can
- * have a note, shown above its links, under the key {@code note.} followed by its name. A check box
- * above the table makes the links ask for {@code X-Content-Type-Options: nosniff}, so a file can be
- * opened with and without it, and so does a check box for the {@code Content-Security-Policy}
- * header of the resources.
+ * Demonstrates the CSP of the pages, which disallows execution of inline scripts without nonce,
+ * and the one of the resources. For the latter it lists the {@link SampleFile}s in a table with a
+ * link for every content type each one is served with, and shows the file of the link that is
+ * clicked in a frame next to the table. A file can have a note, shown above its links, under the
+ * key {@code note.} followed by its name. Two check boxes above the table make the links ask for
+ * the files without the {@code Content-Security-Policy} header of the resources and with
+ * {@code X-Content-Type-Options: nosniff}, so a file can be opened with and without each.
  */
-public class SampleFilesPanel extends Panel
+public class CspDemoPage extends WicketExamplePage
 {
-	private static final long serialVersionUID = 1L;
 
-	private static final ResourceReference CSS = new CssResourceReference(SampleFilesPanel.class,
-		"SampleFilesPanel.css");
+	private static final ResourceReference JS_DELAYED =
+		new JavaScriptResourceReference(CspDemoPage.class, "delayedVisible.js");
 
-	/**
-	 * @param id
-	 *            the component id
-	 */
-	public SampleFilesPanel(String id)
+	private static final ResourceReference CSS_DELAYED =
+		new CssResourceReference(CspDemoPage.class, "delayedVisible.css");
+
+	private static final ResourceReference CSS =
+		new CssResourceReference(CspDemoPage.class, "CspDemoPage.css");
+
+	private static final String FILE_FRAME = "fileFrame";
+
+	private final IModel<Integer> clickMeCountModel = Model.of(0);
+
+	public CspDemoPage()
 	{
-		super(id);
+		super();
+		add(new Label("testNonceScript", getString("testNonceScript")));
+		add(new Label("testNoNonceScript", getString("testNoNonceScript")));
 
-		String frame = id + "Frame";
+		final Label clickMeCount = new Label("clickMeCount", clickMeCountModel);
+		clickMeCount.setOutputMarkupId(true);
+		add(clickMeCount);
+
+		final WebMarkupContainer delayedVisible = new WebMarkupContainer("delayedVisible")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void renderHead(IHeaderResponse response)
+			{
+				super.renderHead(response);
+
+				response.render(JavaScriptHeaderItem.forReference(JS_DELAYED));
+				response.render(CssHeaderItem.forReference(CSS_DELAYED));
+			}
+		};
+		delayedVisible.setOutputMarkupPlaceholderTag(true);
+		delayedVisible.setVisible(false);
+		add(delayedVisible);
+		
+		WebMarkupContainer blacktext = new WebMarkupContainer("blacktext");
+		blacktext.setOutputMarkupId(true);
+		add(blacktext);
+
+		add(new AjaxLink<String>("clickMe")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void onClick(AjaxRequestTarget target)
+			{
+				clickMeCountModel.setObject(clickMeCountModel.getObject() + 1);
+
+				// target.add (works even without unsafe-eval)
+				target.add(clickMeCount);
+
+				// append javascript (works even without unsafe-eval)
+				target.appendJavaScript(
+					"document.querySelector(\".click-me-text\").textContent = \"replaced\";");
+
+				delayedVisible.setVisible(true);
+				target.add(delayedVisible);
+				
+				blacktext.add(AttributeModifier.replace("style", "color: red"));
+				target.add(blacktext);
+			}
+		}.setOutputMarkupId(true));
+
+		addSampleFiles();
+	}
+
+	private void addSampleFiles()
+	{
 		IModel<Boolean> csp = Model.of(true);
 		IModel<Boolean> nosniff = Model.of(false);
 		WebMarkupContainer table = new WebMarkupContainer("table");
@@ -109,12 +173,12 @@ public class SampleFilesPanel extends Panel
 							new SampleFileReference(file, contentType), parameters)
 							.setBody(contentType.isEmpty() ? new ResourceModel("noContentType")
 								: Model.of(contentType))
-							.add(AttributeModifier.replace("target", frame)));
+							.add(AttributeModifier.replace("target", FILE_FRAME)));
 					}
 				});
 			}
 		});
-		add(new WebMarkupContainer("frame").add(AttributeModifier.replace("name", frame)));
+		add(new WebMarkupContainer("frame").add(AttributeModifier.replace("name", FILE_FRAME)));
 	}
 
 	/**
@@ -144,7 +208,21 @@ public class SampleFilesPanel extends Panel
 	public void renderHead(IHeaderResponse response)
 	{
 		super.renderHead(response);
-
 		response.render(CssHeaderItem.forReference(CSS));
+		// Add inline script with nonce
+		response.render(JavaScriptHeaderItem.forScript(
+			"$(function(){$(\".test-nonce-script\").text(\"Text injected by script with nonce: success\");});",
+			"test-nonce-script"));
+		// Add inline css with nonce
+		response.render(
+			CssHeaderItem.forCSS(".injected-style--with-nonce{color: green; font-weight: bold;}",
+				"injected-style-with-nonce"));
+	}
+
+	@Override
+	public void detachModels()
+	{
+		super.detachModels();
+		clickMeCountModel.detach();
 	}
 }

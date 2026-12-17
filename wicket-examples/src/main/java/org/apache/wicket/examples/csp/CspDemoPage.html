@@ -23,7 +23,33 @@
 
     <section class="csp-section">
         <h2><wicket:message key="resourcesTitle"/></h2>
-        <div wicket:id="files"></div>
+        <p><wicket:message key="description"/></p>
+        <div class="sample-files">
+            <div>
+                <form wicket:id="options">
+                    <label><input type="checkbox" wicket:id="csp"/> <wicket:message key="csp"/></label>
+                    <label><input type="checkbox" wicket:id="nosniff"/> <wicket:message key="nosniff"/></label>
+                </form>
+                <table wicket:id="table">
+                    <thead>
+                        <tr>
+                            <th><wicket:message key="file"/></th>
+                            <th><wicket:message key="contentTypes"/></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr wicket:id="files">
+                            <td wicket:id="name">[file name]</td>
+                            <td>
+                                <p wicket:id="note">[a note on the file]</p>
+                                <wicket:container wicket:id="contentTypes"><a wicket:id="link">[content type]</a> </wicket:container>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <iframe wicket:id="frame" title="The file of the link clicked last"></iframe>
+        </div>
     </section>
 
     <!-- Injections below will work in IE11, because IE 11 doesn't support nonce -->

@@ -30,10 +30,11 @@ import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests the check box of {@link SampleFilesPanel} that serves the files with
+ * Tests the check boxes of {@link CspDemoPage} that serve the files without the
+ * {@code Content-Security-Policy} header of the resources and with
  * {@code X-Content-Type-Options: nosniff}.
  */
-class SampleFilesPanelTest extends WicketTestCase
+class CspDemoPageTest extends WicketTestCase
 {
 	private static final Pattern FIRST_LINK = Pattern.compile("href=\"(?:\\./)*([^\"]*files/[^\"]*)\"");
 
@@ -46,7 +47,7 @@ class SampleFilesPanelTest extends WicketTestCase
 	@Test
 	void filesAreServedWithoutNosniffByDefault()
 	{
-		tester.startPage(NonceDemoPage.class);
+		tester.startPage(CspDemoPage.class);
 		String url = linkUrl();
 		assertFalse(url.contains(SampleFileResource.NOSNIFF), url);
 
@@ -58,11 +59,11 @@ class SampleFilesPanelTest extends WicketTestCase
 	@Test
 	void theCheckBoxServesTheFilesWithNosniff()
 	{
-		tester.startPage(NonceDemoPage.class);
-		FormTester form = tester.newFormTester("files:options");
+		tester.startPage(CspDemoPage.class);
+		FormTester form = tester.newFormTester("options");
 		form.setValue("nosniff", true);
-		tester.executeAjaxEvent("files:options:nosniff", "click");
-		tester.assertComponentOnAjaxResponse("files:table");
+		tester.executeAjaxEvent("options:nosniff", "click");
+		tester.assertComponentOnAjaxResponse("table");
 
 		String url = linkUrl();
 		assertTrue(url.contains(SampleFileResource.NOSNIFF + "=true"), url);
@@ -75,16 +76,16 @@ class SampleFilesPanelTest extends WicketTestCase
 	@Test
 	void theCheckBoxOfTheHeaderServesTheFilesWithoutTheCsp()
 	{
-		tester.startPage(NonceDemoPage.class);
+		tester.startPage(CspDemoPage.class);
 		tester.executeUrl(linkUrl());
 		assertTrue(tester.getLastResponse()
 			.getHeader("Content-Security-Policy")
 			.startsWith("default-src 'none'; frame-ancestors 'self'"));
 
-		tester.startPage(NonceDemoPage.class);
-		FormTester form = tester.newFormTester("files:options");
+		tester.startPage(CspDemoPage.class);
+		FormTester form = tester.newFormTester("options");
 		form.setValue("csp", false);
-		tester.executeAjaxEvent("files:options:csp", "click");
+		tester.executeAjaxEvent("options:csp", "click");
 		String url = linkUrl();
 		assertTrue(url.contains(SampleFileResource.NO_CSP + "=true"), url);
 
@@ -96,7 +97,7 @@ class SampleFilesPanelTest extends WicketTestCase
 	@Test
 	void theAudioAndTheVideoAreServed()
 	{
-		tester.startPage(NonceDemoPage.class);
+		tester.startPage(CspDemoPage.class);
 		for (String file : new String[] { "audio-mpeg/sample.mp3", "video-mp4/sample.mp4" })
 		{
 			assertTrue(tester.getLastResponseAsString().contains(file), file);

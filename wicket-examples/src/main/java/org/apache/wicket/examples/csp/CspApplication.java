@@ -24,7 +24,7 @@ public class CspApplication extends WicketExampleApplication
 	@Override
 	public Class<? extends Page> getHomePage()
 	{
-		return NonceDemoPage.class;
+		return CspDemoPage.class;
 	}
 
 	@Override
@@ -32,7 +32,7 @@ public class CspApplication extends WicketExampleApplication
 	{
 		super.init();
 
-		mountPage("noncedemo", NonceDemoPage.class);
+		mountPage("cspdemo", CspDemoPage.class);
 		getResourceCspSettings().setProtectedFilter(
 			resource -> !(resource instanceof SampleFileResource file) || file.isServedWithCsp());
 		SampleFileReference.all()
