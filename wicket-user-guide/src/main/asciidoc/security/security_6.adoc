@@ -130,6 +130,7 @@ A few things to keep in mind:
 * A script that a page starts as a worker runs under the policy of its own response, not under the one of the page. Under the default policy a worker served by a resource can neither call _importScripts()_ nor connect to the server, with _fetch()_ for example. Leave such a resource out with the filter.
 * An audio or video file that the browser opens on its own, in a tab or in a frame, is not played by every browser under the default policy. Add _CSPDirective.MEDIA_SRC_ with _CSPDirectiveSrcValue.SELF_ to allow it.
 * A script inside a PDF document is run by the PDF viewer of the browser, which the headers do not govern.
+* A resource that adds a _Content-Security-Policy_ header of its own to its _ResourceResponse_ is served with both policies, and the browser enforces both. The resource can make its policy stricter this way, for example by adding _sandbox_ to the files a user uploaded, but not looser: a resource that needs a looser policy is left out with the filter and sends its own.
 * The headers are written by _AbstractResource_. A resource that implements _IResource_ without extending it has to write them itself, with _getResourceCspSettings().getHeaderWriter().write(...)_.
 
 === Guidelines for strict CSP support

@@ -758,7 +758,11 @@ public abstract class AbstractResource implements IResource
 	/**
 	 * Sets the response header of resource response to the response received from the attributes.
 	 * The Content Security Policy headers of {@link WebApplication#getResourceCspSettings()} are
-	 * written as well, unless their filter leaves this resource out.
+	 * written as well, unless their filter leaves this resource out. A
+	 * {@code Content-Security-Policy} header that the resource adds to
+	 * {@link ResourceResponse#getHeaders()} is sent next to them, and the browser enforces both
+	 * policies: the resource can make its policy stricter, not looser. A resource that needs a
+	 * looser policy is left out with the filter and sends its own.
 	 *
 	 * @param resourceResponse
 	 *            the resource response to get the header fields from
