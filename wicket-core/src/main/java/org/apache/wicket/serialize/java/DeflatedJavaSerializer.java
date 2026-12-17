@@ -18,6 +18,7 @@ package org.apache.wicket.serialize.java;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
@@ -52,6 +53,21 @@ public class DeflatedJavaSerializer extends JavaSerializer
 	public DeflatedJavaSerializer(String applicationKey)
 	{
 		super(applicationKey);
+	}
+
+	/**
+	 * Construct with an optional {@link ObjectInputFilter} applied during deserialization.
+	 *
+	 * @param applicationKey
+	 *            the name of the application
+	 * @param objectInputFilter
+	 *            the filter to apply when deserializing, or {@code null} to rely solely on the
+	 *            JVM-wide serialization filter
+	 * @since 12.0.0
+	 */
+	public DeflatedJavaSerializer(String applicationKey, ObjectInputFilter objectInputFilter)
+	{
+		super(applicationKey, objectInputFilter);
 	}
 
 	@Override
