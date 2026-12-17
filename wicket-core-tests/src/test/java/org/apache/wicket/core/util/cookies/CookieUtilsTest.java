@@ -17,10 +17,12 @@
 package org.apache.wicket.core.util.cookies;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
@@ -33,7 +35,12 @@ import org.apache.wicket.ThreadContext;
 import org.apache.wicket.markup.html.form.TextField;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
 import org.apache.wicket.protocol.http.mock.MockServletContext;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
+import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
+import org.apache.wicket.request.Response;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.cookies.CookieDefaults;
 import org.apache.wicket.util.cookies.CookieUtils;
 import org.apache.wicket.util.tester.WicketTestCase;
@@ -212,6 +219,124 @@ class CookieUtilsTest extends WicketTestCase
 		{
 			ThreadContext.setApplication(oldApplication);
 		}
+	}
+
+	@Test
+	void nullSettingsIsRejected()
+	{
+		assertThrows(IllegalArgumentException.class, () -> new CookieUtils(null));
+	}
+
+	@Test
+	void removeSetsMaxAgeZeroAndNullValueBeforeAddingCookie()
+	{
+		Cookie requestCookie = new Cookie("sessionToken", "secret-value");
+		tester.getRequest().addCookie(requestCookie);
+
+		List<Cookie> snapshots = new ArrayList<>();
+		MockHttpServletResponse recordingServletResponse = new MockHttpServletResponse(
+			tester.getRequest())
+		{
+			@Override
+			public void addCookie(Cookie cookie)
+			{
+				snapshots.add((Cookie)cookie.clone());
+				super.addCookie(cookie);
+			}
+		};
+
+		RequestCycle cycle = tester.getRequestCycle();
+		Response previousResponse = cycle.getResponse();
+		try
+		{
+			cycle.setResponse(new ServletWebResponse((ServletWebRequest)cycle.getRequest(),
+				recordingServletResponse));
+
+			CookieDefaults defaults = new CookieDefaults();
+			defaults.setDomain("example.org");
+			defaults.setHttpOnly(true);
+			defaults.setSecure(true);
+			defaults.setSameSite(CookieDefaults.SameSite.Strict);
+			defaults.setMaxAge(3600);
+
+			new CookieUtils(defaults).remove("sessionToken");
+		}
+		finally
+		{
+			cycle.setResponse(previousResponse);
+		}
+
+		assertEquals(1, snapshots.size());
+		Cookie snapshot = snapshots.get(0);
+		assertEquals("sessionToken", snapshot.getName());
+		assertNull(snapshot.getValue());
+		assertEquals(0, snapshot.getMaxAge());
+		assertEquals("example.org", snapshot.getDomain());
+		assertEquals(tester.getRequest().getContextPath() + tester.getRequest().getServletPath(),
+			snapshot.getPath());
+		assertTrue(snapshot.getSecure());
+		assertTrue(snapshot.isHttpOnly());
+		assertEquals("Strict", snapshot.getAttribute("SameSite"));
+	}
+
+	@Test
+	void removeDoesNotMutateIncomingRequestCookie()
+	{
+		Cookie requestCookie = new Cookie("token", "original-value");
+		requestCookie.setMaxAge(600);
+		tester.getRequest().addCookie(requestCookie);
+
+		new CookieUtils().remove("token");
+
+		assertEquals("original-value", requestCookie.getValue());
+		assertEquals(600, requestCookie.getMaxAge());
+		assertEquals(1, getResponseCookies().size());
+		Cookie responseCookie = getResponseCookies().get(0);
+		assertEquals("token", responseCookie.getName());
+		assertNull(responseCookie.getValue());
+		assertEquals(0, responseCookie.getMaxAge());
+	}
+
+	@Test
+	void saveDoesNotMutateIncomingRequestCookie()
+	{
+		Cookie requestCookie = new Cookie("pref", "old-value");
+		requestCookie.setMaxAge(600);
+		tester.getRequest().addCookie(requestCookie);
+
+		new CookieUtils().save("pref", "new-value");
+
+		assertEquals("old-value", requestCookie.getValue());
+		assertEquals(600, requestCookie.getMaxAge());
+		assertEquals(1, getResponseCookies().size());
+		Cookie responseCookie = getResponseCookies().get(0);
+		assertEquals("pref", responseCookie.getName());
+		assertEquals("new-value", responseCookie.getValue());
+	}
+
+	@Test
+	void sameSiteNoneMarksCookieSecureWithoutMutatingDefaults()
+	{
+		CookieDefaults defaults = new CookieDefaults();
+		defaults.setSecure(false);
+		defaults.setSameSite(CookieDefaults.SameSite.None);
+
+		CookieUtils utils = new CookieUtils(defaults);
+		utils.save("cross-site", "v1");
+
+		assertFalse(defaults.getSecure());
+		assertEquals(1, getResponseCookies().size());
+		Cookie first = getResponseCookies().get(0);
+		assertTrue(first.getSecure());
+		assertEquals("None", first.getAttribute("SameSite"));
+
+		defaults.setSameSite(CookieDefaults.SameSite.Lax);
+		utils.save("same-site", "v2");
+
+		assertEquals(2, getResponseCookies().size());
+		Cookie second = getResponseCookies().get(1);
+		assertFalse(second.getSecure());
+		assertEquals("Lax", second.getAttribute("SameSite"));
 	}
 
 	private void copyCookieFromResponseToRequest()

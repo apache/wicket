@@ -16,10 +16,6 @@
  */
 package org.apache.wicket.util.cookies;
 
-import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
-
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.Cookie;
 import org.apache.wicket.markup.html.form.FormComponent;
@@ -61,11 +57,13 @@ public class CookieUtils
 	 * Construct.
 	 *
 	 * @param settings
-	 *          the default settings for the saved cookies
+	 *            the default settings for the saved cookies
+	 * @throws IllegalArgumentException
+	 *             if {@code settings} is {@code null}
 	 */
 	public CookieUtils(final CookieDefaults settings)
 	{
-		this.settings = settings;
+		this.settings = Args.notNull(settings, "settings");
 	}
 
 	/**
@@ -158,16 +156,7 @@ public class CookieUtils
 	 */
 	public final void save(String name, final String value)
 	{
-		Cookie cookie = getCookie(name);
-		if (cookie == null)
-		{
-			cookie = new Cookie(name, value);
-		}
-		else
-		{
-			cookie.setValue(value);
-		}
-		save(cookie);
+		save(new Cookie(name, value));
 	}
 
 	/**
@@ -210,18 +199,17 @@ public class CookieUtils
 	 */
 	private void remove(final Cookie cookie)
 	{
-		if (cookie != null)
+		Cookie clearCookie = new Cookie(cookie.getName(), null);
+		initializeCookie(clearCookie);
+		clearCookie.setMaxAge(0);
+		clearCookie.setValue(null);
+
+		getWebResponse().addCookie(clearCookie);
+
+		if (log.isDebugEnabled())
 		{
-			save(cookie);
-
-			// Delete the cookie by setting its maximum age to zero
-			cookie.setMaxAge(0);
-			cookie.setValue(null);
-
-			if (log.isDebugEnabled())
-			{
-				log.debug("Removed Cookie: " + cookie.getName());
-			}
+			log.debug("Removed Cookie: {}; request URI={}", cookieToDebugString(clearCookie),
+				getWebRequest().getUrl());
 		}
 	}
 
@@ -288,19 +276,14 @@ public class CookieUtils
 	 */
 	private Cookie save(final Cookie cookie)
 	{
-		if (cookie == null)
-		{
-			return null;
-		}
-
 		initializeCookie(cookie);
 
 		getWebResponse().addCookie(cookie);
 
 		if (log.isDebugEnabled())
 		{
-			log.debug("Cookie saved: " + cookieToDebugString(cookie) + "; request URI=" +
-				getWebRequest().getUrl().toString());
+			log.debug("Cookie saved: {}; request URI={}", cookieToDebugString(cookie),
+				getWebRequest().getUrl());
 		}
 
 		return cookie;
@@ -309,6 +292,9 @@ public class CookieUtils
 	/**
 	 * Is called before the Cookie is saved. May be subclassed for different (dynamic) Cookie
 	 * parameters. Static parameters can also be changed via {@link CookieDefaults}.
+	 * <p>
+	 * When {@link CookieDefaults#getSameSite()} is {@link CookieDefaults.SameSite#None}, the
+	 * cookie is marked {@code Secure} without modifying {@link #getSettings()}.
 	 *
 	 * @param cookie
 	 */
@@ -330,18 +316,16 @@ public class CookieUtils
 		String path = request.getContainerRequest().getContextPath() + "/" +
 			request.getFilterPrefix();
 
-		if (settings.getSameSite() == CookieDefaults.SameSite.None)
-		{
-			settings.setSecure(true);
-		}
+		CookieDefaults.SameSite sameSite = settings.getSameSite();
+		boolean secure = settings.getSecure() || sameSite == CookieDefaults.SameSite.None;
 
 		cookie.setPath(path);
 		cookie.setVersion(settings.getVersion());
-		cookie.setSecure(settings.getSecure());
+		cookie.setSecure(secure);
 		cookie.setMaxAge(settings.getMaxAge());
 		cookie.setHttpOnly(settings.isHttpOnly());
 
-		setAttribute(cookie, "SameSite", settings.getSameSite().name());
+		setAttribute(cookie, "SameSite", sameSite.name());
 	}
 
 	/**
@@ -395,17 +379,16 @@ public class CookieUtils
 	}
 
 	/**
-	 * Gets debug info as a string for the given cookie.
+	 * Gets debug info as a string for the given cookie without exposing its value.
 	 *
 	 * @param cookie
 	 *            the cookie to debug.
-	 * @return a string that represents the internals of the cookie.
+	 * @return a string that represents the metadata of the cookie.
 	 */
-	private String cookieToDebugString(final Cookie cookie)
+	static String cookieToDebugString(final Cookie cookie)
 	{
-		final LocalDateTime localDateTime = Instant.ofEpochMilli(cookie.getMaxAge()).atZone(ZoneId.systemDefault()).toLocalDateTime();
-		return "[Cookie " + " name = " + cookie.getName() + ", value = " + cookie.getValue() +
-			", domain = " + cookie.getDomain() + ", path = " + cookie.getPath() + ", maxAge = " +
-			localDateTime + "(" + cookie.getMaxAge() + ")" + "]";
+		return "[Cookie name = " + cookie.getName() + ", domain = " + cookie.getDomain() +
+			", path = " + cookie.getPath() + ", maxAge = " + cookie.getMaxAge() + ", secure = " +
+			cookie.getSecure() + ", httpOnly = " + cookie.isHttpOnly() + "]";
 	}
 }
