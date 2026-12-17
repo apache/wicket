@@ -73,6 +73,7 @@ import org.apache.wicket.request.mapper.ICompoundRequestMapper;
 import org.apache.wicket.request.mapper.IRequestMapperDelegate;
 import org.apache.wicket.request.resource.CssResourceReference;
 import org.apache.wicket.request.resource.JavaScriptResourceReference;
+import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.resource.bundles.ReplacementResourceBundleReference;
 import org.apache.wicket.session.HttpSessionStore;
@@ -155,9 +156,9 @@ public abstract class WebApplication extends Application
 	 */
 	private RuntimeConfigurationType configurationType;
 	
-	private ContentSecurityPolicySettings pageCspSettings;
+	private ContentSecurityPolicySettings<WebPage> pageCspSettings;
 
-	private ContentSecurityPolicySettings resourceCspSettings;
+	private ContentSecurityPolicySettings<IResource> resourceCspSettings;
 
 	/**
 	 * Covariant override for easy getting the current {@link WebApplication} without having to cast
@@ -1127,13 +1128,13 @@ public abstract class WebApplication extends Application
 	 * @see CSPHeaderConfiguration
 	 * @since 12.0.0
 	 */
-	public final ContentSecurityPolicySettings getPageCspSettings()
+	public final ContentSecurityPolicySettings<WebPage> getPageCspSettings()
 	{
 		checkSettingsAvailable();
 
 		if (pageCspSettings == null)
 		{
-			pageCspSettings = new ContentSecurityPolicySettings(this);
+			pageCspSettings = new ContentSecurityPolicySettings<>(this);
 		}
 		return pageCspSettings;
 	}
@@ -1145,7 +1146,7 @@ public abstract class WebApplication extends Application
 	 *            the new settings
 	 * @since 12.0.0
 	 */
-	public void setPageCspSettings(ContentSecurityPolicySettings pageCspSettings)
+	public void setPageCspSettings(ContentSecurityPolicySettings<WebPage> pageCspSettings)
 	{
 		this.pageCspSettings = pageCspSettings;
 	}
@@ -1158,7 +1159,7 @@ public abstract class WebApplication extends Application
 	 *             after the pages next to {@link #getResourceCspSettings()}.
 	 */
 	@Deprecated(since = "12.0.0", forRemoval = true)
-	public final ContentSecurityPolicySettings getCspSettings()
+	public final ContentSecurityPolicySettings<WebPage> getCspSettings()
 	{
 		return getPageCspSettings();
 	}
@@ -1171,7 +1172,7 @@ public abstract class WebApplication extends Application
 	 * @deprecated Use {@link #setPageCspSettings(ContentSecurityPolicySettings)}.
 	 */
 	@Deprecated(since = "12.0.0", forRemoval = true)
-	public void setCspSettings(ContentSecurityPolicySettings cspSettings)
+	public void setCspSettings(ContentSecurityPolicySettings<WebPage> cspSettings)
 	{
 		setPageCspSettings(cspSettings);
 	}
@@ -1203,21 +1204,18 @@ public abstract class WebApplication extends Application
 	 * the headers do not govern.
 	 * <p>
 	 * Resources are left out with
-	 * {@link ContentSecurityPolicySettings#setProtectedResourceFilter(java.util.function.Predicate)}.
-	 * The members of the settings that concern pages, such as
-	 * {@link ContentSecurityPolicySettings#setProtectedFilter(java.util.function.Predicate)}, have
-	 * no effect on them.
+	 * {@link ContentSecurityPolicySettings#setProtectedFilter(java.util.function.Predicate)}.
 	 *
 	 * @return The {@link ContentSecurityPolicySettings} for the resources of this application.
 	 * @since 12.0.0
 	 */
-	public final ContentSecurityPolicySettings getResourceCspSettings()
+	public final ContentSecurityPolicySettings<IResource> getResourceCspSettings()
 	{
 		checkSettingsAvailable();
 
 		if (resourceCspSettings == null)
 		{
-			resourceCspSettings = new ContentSecurityPolicySettings(this);
+			resourceCspSettings = new ContentSecurityPolicySettings<>(this);
 		}
 		return resourceCspSettings;
 	}
@@ -1229,7 +1227,8 @@ public abstract class WebApplication extends Application
 	 *            the new settings
 	 * @since 12.0.0
 	 */
-	public void setResourceCspSettings(ContentSecurityPolicySettings resourceCspSettings)
+	public void setResourceCspSettings(
+		ContentSecurityPolicySettings<IResource> resourceCspSettings)
 	{
 		this.resourceCspSettings = resourceCspSettings;
 	}

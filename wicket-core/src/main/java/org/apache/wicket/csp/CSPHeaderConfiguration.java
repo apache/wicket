@@ -462,7 +462,7 @@ public class CSPHeaderConfiguration
 	 *            The current {@link RequestCycle}.
 	 * @return the rendered header.
 	 */
-	public String renderHeaderValue(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String renderHeaderValue(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return directives.entrySet()
 			.stream()

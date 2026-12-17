@@ -93,8 +93,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 	@Test
 	void aPolicyThatIsOnlyReportedIsWrittenInTheReportOnlyHeader()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication()
-			.getResourceCspSettings();
+		var settings = tester.getApplication().getResourceCspSettings();
 		settings.blocking().disabled();
 		settings.reporting().add(DEFAULT_SRC, NONE);
 
@@ -110,7 +109,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 		IResource authored = file();
 		tester.getApplication()
 			.getResourceCspSettings()
-			.setProtectedResourceFilter(resource -> resource != authored);
+			.setProtectedFilter(resource -> resource != authored);
 
 		assertNull(headerOf(authored));
 		assertNotNull(headerOf(file()));

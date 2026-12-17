@@ -59,6 +59,9 @@ import java.util.function.Supplier;
  * {@link WebApplication#getResourceCspSettings()} the policy its resources are served with.
  * Disabling or changing one leaves the other as it is.
  *
+ * @param <T>
+ *            the type of what these settings protect: {@link WebPage} for the pages,
+ *            {@link IResource} for the resources
  * @see <a href="https://www.w3.org/TR/CSP2/">https://www.w3.org/TR/CSP2</a>
  * @see <a href=
  *      "https://developer.mozilla.org/en-US/docs/Web/Security/CSP">https://developer.mozilla.org/en-US/docs/Web/Security/CSP</a>
@@ -66,7 +69,7 @@ import java.util.function.Supplier;
  * @author Sven Haster
  * @author Emond Papegaaij
  */
-public class ContentSecurityPolicySettings
+public class ContentSecurityPolicySettings<T>
 {
 	// The number of bytes to use for a nonce, 18 will result in a 24 char nonce.
 	private static final int NONCE_LENGTH = 18;
@@ -89,9 +92,7 @@ public class ContentSecurityPolicySettings
 
 	private final CSPHeaderWriter cspHeaderWriter;
 
-	private Predicate<WebPage> protectedFilter = page -> true;
-
-	private Predicate<IResource> protectedResourceFilter = resource -> true;
+	private Predicate<T> protectedFilter = protectable -> true;
 
 	private Supplier<String> nonceCreator;
 
@@ -128,7 +129,7 @@ public class ContentSecurityPolicySettings
 	 *            The new creator, must not be null.
 	 * @return {@code this} for chaining.
 	 */
-	public ContentSecurityPolicySettings setNonceCreator(Supplier<String> nonceCreator)
+	public ContentSecurityPolicySettings<T> setNonceCreator(Supplier<String> nonceCreator)
 	{
 		Args.notNull(nonceCreator, "nonceCreator");
 		this.nonceCreator = nonceCreator;
@@ -136,14 +137,16 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Sets the predicate that determines which pages must be protected by the CSP. When the
-	 * predicate evaluates to false, the page will not be protected.
+	 * Sets the predicate that determines which pages or resources, depending on the settings, are
+	 * protected by the CSP. One the predicate rejects is sent without the headers: a page renders
+	 * without them, and the document the browser makes of the response of a resource is held to
+	 * no policy.
 	 *
 	 * @param protectedFilter
 	 *            The new filter, must not be null.
 	 * @return {@code this} for chaining.
 	 */
-	public ContentSecurityPolicySettings setProtectedFilter(Predicate<WebPage> protectedFilter)
+	public ContentSecurityPolicySettings<T> setProtectedFilter(Predicate<T> protectedFilter)
 	{
 		Args.notNull(protectedFilter, "protectedFilter");
 		this.protectedFilter = protectedFilter;
@@ -151,52 +154,20 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Should the given page be protected by CSP.
+	 * Should the given page or resource be protected by CSP. {@link WebPage} asks this of the
+	 * settings of {@link WebApplication#getPageCspSettings()}, and {@link AbstractResource} of the
+	 * ones of {@link WebApplication#getResourceCspSettings()}; an {@link IResource} that does not
+	 * extend it asks and writes the headers with {@link #getHeaderWriter()} itself.
 	 *
-	 * @param page
-	 *            the page being rendered
-	 * @return <code>true</code> by default for all {@link WebPage}s
+	 * @param protectable
+	 *            the page being rendered or the resource being served
+	 * @return <code>true</code> by default for all of them, while the settings are enabled
 	 *
 	 * @see #setProtectedFilter(Predicate)
 	 */
-	public boolean mustProtect(WebPage page)
+	public boolean mustProtect(T protectable)
 	{
-		return isEnabled() && protectedFilter.test(page);
-	}
-
-	/**
-	 * Sets the predicate that determines which resources are served with the headers. A resource
-	 * the predicate rejects is served without them, so the document the browser makes of its
-	 * response is held to no policy. It is read on the settings of
-	 * {@link WebApplication#getResourceCspSettings()} only.
-	 *
-	 * @param protectedResourceFilter
-	 *            The new filter, must not be null.
-	 * @return {@code this} for chaining.
-	 * @since 12.0.0
-	 */
-	public ContentSecurityPolicySettings setProtectedResourceFilter(
-		Predicate<IResource> protectedResourceFilter)
-	{
-		Args.notNull(protectedResourceFilter, "protectedResourceFilter");
-		this.protectedResourceFilter = protectedResourceFilter;
-		return this;
-	}
-
-	/**
-	 * Should the given resource be served with the headers. {@link AbstractResource} asks this of
-	 * the settings of {@link WebApplication#getResourceCspSettings()} and writes them with
-	 * {@link #getHeaderWriter()}; an {@link IResource} that does not extend it does both itself.
-	 *
-	 * @param resource
-	 *            the resource being served
-	 * @return <code>true</code> by default for all resources, while the settings are enabled
-	 * @see #setProtectedResourceFilter(Predicate)
-	 * @since 12.0.0
-	 */
-	public boolean mustProtect(IResource resource)
-	{
-		return isEnabled() && protectedResourceFilter.test(resource);
+		return isEnabled() && protectedFilter.test(protectable);
 	}
 
 	/**
@@ -227,20 +198,23 @@ public class ContentSecurityPolicySettings
 	 * Types policy. It is a dependency of the Wicket Ajax JavaScript, and it is only present when
 	 * the CSP of the page that is rendered allows the policy.
 	 *
+	 * @param settings
+	 *            the settings of the CSP of the pages
 	 * @param cycle
 	 *            the current request cycle, may be {@code null}
 	 * @return the header item, empty if the JavaScript has to leave its values as strings
 	 * @since 12.0.0
 	 */
-	public Optional<HeaderItem> getTrustedTypesHeaderItem(RequestCycle cycle)
+	public static Optional<HeaderItem> getTrustedTypesHeaderItem(
+		ContentSecurityPolicySettings<WebPage> settings, RequestCycle cycle)
 	{
-		if (!isTrustedTypesEnabled())
+		if (!settings.isTrustedTypesEnabled())
 		{
 			return Optional.empty();
 		}
 		if (cycle != null
 			&& IPageRequestHandler.getPage(cycle.getActiveRequestHandler()) instanceof WebPage page
-			&& !mustProtect(page))
+			&& !settings.mustProtect(page))
 		{
 			return Optional.empty();
 		}

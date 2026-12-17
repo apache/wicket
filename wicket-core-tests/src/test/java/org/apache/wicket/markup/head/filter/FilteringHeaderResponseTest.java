@@ -48,7 +48,7 @@ class FilteringHeaderResponseTest extends WicketTestCase
 			{
 				super.init();
 
-				setPageCspSettings(new ContentSecurityPolicySettings(this)
+				setPageCspSettings(new ContentSecurityPolicySettings<>(this)
 				{
 					@Override
 					public String getNonce(RequestCycle cycle)

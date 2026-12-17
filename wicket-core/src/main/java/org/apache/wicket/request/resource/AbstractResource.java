@@ -30,7 +30,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.WicketRuntimeException;
-import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.HttpHeaderCollection;
 import org.apache.wicket.request.Request;
@@ -891,7 +890,7 @@ public abstract class AbstractResource implements IResource
 		if (response.isHeaderSupported() && Application.exists()
 			&& Application.get() instanceof WebApplication application)
 		{
-			ContentSecurityPolicySettings settings = application.getResourceCspSettings();
+			var settings = application.getResourceCspSettings();
 			if (settings.mustProtect(this))
 			{
 				settings.getHeaderWriter().write(response, RequestCycle.get());

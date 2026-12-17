@@ -115,7 +115,7 @@ A resource that needs more than the others, for example because its scripts have
 
 [source,java]
 ----
-  getResourceCspSettings().setProtectedResourceFilter(resource -> !(resource instanceof ReportResource));
+  getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource));
 ----
 
 The two policies are independent of each other. _getPageCspSettings().blocking().disabled()_ disables the one of the pages only, so an application that wants no Content Security Policy at all also calls:

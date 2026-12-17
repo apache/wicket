@@ -54,7 +54,7 @@ class CSPTrustedTypesTest extends WicketTestCase
 		+ "object-src 'none'; manifest-src 'self'; child-src 'self'; frame-ancestors 'self'; "
 		+ "base-uri 'self'; frame-src 'self'";
 
-	private ContentSecurityPolicySettings settings()
+	private ContentSecurityPolicySettings<WebPage> settings()
 	{
 		return tester.getApplication().getPageCspSettings().setNonceCreator(() -> "NONCE");
 	}

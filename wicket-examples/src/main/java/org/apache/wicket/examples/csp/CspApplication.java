@@ -33,7 +33,7 @@ public class CspApplication extends WicketExampleApplication
 		super.init();
 
 		mountPage("noncedemo", NonceDemoPage.class);
-		getResourceCspSettings().setProtectedResourceFilter(
+		getResourceCspSettings().setProtectedFilter(
 			resource -> !(resource instanceof SampleFileResource file) || file.isServedWithCsp());
 		SampleFileReference.all()
 			.forEach(reference -> mountResource("files/" + reference.getName(), reference));

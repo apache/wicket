@@ -44,7 +44,7 @@ public class RelativeURICSPValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return cycle.getUrlRenderer().renderContextRelativeUrl(relativeUri);
 	}
