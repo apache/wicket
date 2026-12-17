@@ -20,12 +20,12 @@ test
 <script type="text/javascript" src="../../javascripturlB"></script>
 </head>]]></header-contribution><priority-evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function(){prepend();})();
+(function($wr){$wr(()=>{prepend();});})(Wicket.Ajax.run);
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></priority-evaluate><evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function(){domReady();})();(function(){domReadyB();})();(function(){append();})();(function(){onLoad();})();(function(){onLoadB();})();
+(function($wr){$wr(()=>{domReady();});$wr(()=>{domReadyB();});$wr(()=>{append();});$wr(()=>{onLoad();});$wr(()=>{onLoadB();});})(Wicket.Ajax.run);
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></evaluate></ajax-response>

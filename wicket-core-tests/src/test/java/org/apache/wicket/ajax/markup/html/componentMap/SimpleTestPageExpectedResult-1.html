@@ -12,7 +12,7 @@ Wicket.Ajax.baseUrl="wicket/bookmarkable/org.apache.wicket.ajax.markup.html.comp
 </script>
 </head>]]></header-contribution><evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function(){Wicket.Timer.set('linja1_1.0', function(){Wicket.Ajax.ajax({"u":"./org.apache.wicket.ajax.markup.html.componentMap.SimpleTestPage?0-1.0-testPanel-baseSpan-linja1","c":"linja1_1"});}, 2000);})();
+(function($wr){$wr(()=>{Wicket.Timer.set('linja1_1.0', function(){Wicket.Ajax.ajax({"u":"./org.apache.wicket.ajax.markup.html.componentMap.SimpleTestPage?0-1.0-testPanel-baseSpan-linja1","c":"linja1_1"});}, 2000);});})(Wicket.Ajax.run);
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></evaluate></ajax-response>

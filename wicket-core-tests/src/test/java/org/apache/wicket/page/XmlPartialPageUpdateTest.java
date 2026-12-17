@@ -221,4 +221,25 @@ class XmlPartialPageUpdateTest extends WicketTestCase
 
 		assertTrue(response.getTextResponse().toString().contains("<data name=\"allowed\">"));
 	}
+
+	@Test
+	void scriptsOfAPhaseRunThroughWicketAjaxRun()
+	{
+		PageForPartialUpdate page = new PageForPartialUpdate();
+
+		XmlPartialPageUpdate update = new XmlPartialPageUpdate(page);
+		update.prependJavaScript("first();");
+		update.appendJavaScript("second();");
+		update.appendJavaScript("third();");
+
+		MockWebResponse response = new MockWebResponse();
+		update.writeTo(response, "UTF-8");
+
+		String xml = response.getTextResponse().toString();
+		assertTrue(xml.contains("(function($wr){$wr(()=>{first();});})(Wicket.Ajax.run);"));
+		assertTrue(xml.contains(
+			"(function($wr){$wr(()=>{second();});$wr(()=>{third();});})(Wicket.Ajax.run);"));
+		assertEquals(1, xml.split("<evaluate>", -1).length - 1);
+		assertEquals(1, xml.split("<priority-evaluate>", -1).length - 1);
+	}
 }

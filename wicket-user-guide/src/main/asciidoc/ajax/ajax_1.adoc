@@ -76,6 +76,8 @@ new AjaxLink<Void>("ajaxLink"){
 };
 ----
 
+If a script throws an exception, the browser reports it as an uncaught error and the scripts added after it still run.
+
 WARNING: Repeaters component that have _org.apache.wicket.markup.repeater.AbstractRepeater_ as base class (like _ListView_, _RepeatingView_, etc...) can not be directly updated via AJAX.
 
 If we want to refresh their markup via AJAX we must add one of their parent containers to the _AjaxRequestTarget_.

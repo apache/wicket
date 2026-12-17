@@ -181,3 +181,9 @@ A resource that passes both values to `PartWriterCallback`, as `PackageResource`
 `AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
 
 `PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
+
+## A failing script in an Ajax response no longer stops the scripts after it
+
+All scripts of a phase still go to the browser in one `<evaluate>` (or `<priority-evaluate>`), but each now runs through `Wicket.Ajax.run`. An exception in one script is thrown again from a `setTimeout`, so it still reaches the console and `window.onerror`, and the scripts after it run. Before, it stopped every later script of the block, among them the dom-ready scripts that bind the Ajax behaviors of the components in the response.
+
+The wrapper around each script changed from `(function(){...})();` to `$wr(()=>{...});`, inside `(function($wr){...})(Wicket.Ajax.run);`. A test that looks for the old wrapper text in an Ajax response has to look for the new one. A script that reads a global named `$wr`, or `arguments` at its top level, sees the parameter of the block instead.
