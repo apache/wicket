@@ -1942,13 +1942,15 @@
 							var suspension = {
 								suspended: 0,
 										
+								evaluating: true,
+
 								suspend: function() {
 									suspension.suspended++;
 								},
 										
 								release: function() {
 									suspension.suspended--;
-									if (suspension.suspended === 0) {
+									if (suspension.suspended === 0 && !suspension.evaluating) {
 										notify();
 									}
 								}
@@ -1970,7 +1972,8 @@
 							} catch (exception) {
 								Wicket.Log.error("Ajax.Call.processEvaluation: Exception evaluating javascript: %s", text, exception);
 							} finally {
-								Wicket.Ajax.currentSuspension = undefined;
+								suspension.evaluating = false;
+								Wicket.Ajax._currentSuspension = undefined;
 							}
 
 							// continue to next step
