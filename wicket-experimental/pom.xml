@@ -34,6 +34,7 @@
 		<module>wicket-metrics</module>
 		<module>wicket-resumable-upload</module>
 		<module>wicket-tus</module>
+		<module>wicket-tus-servlet</module>
 	</modules>
 
 	<properties>
