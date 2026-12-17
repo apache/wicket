@@ -279,10 +279,12 @@ public abstract class PartialPageUpdate
 
 	private CharSequence renderScripts(Collection<CharSequence> scripts) {
 		StringBuilder combinedScript = new StringBuilder(1024);
+		combinedScript.append("(function($wr){");
 		for (CharSequence script : scripts)
 		{
-			combinedScript.append("(function(){").append(script).append("})();");
+			combinedScript.append("$wr(()=>{").append(script).append("});");
 		}
+		combinedScript.append("})(Wicket.Ajax.run);");
 
 		StringResponse stringResponse = new StringResponse(combinedScript.length() + SCRIPT_BLOCK_LENGTH);
 		IHeaderResponse decoratedHeaderResponse = Application.get().decorateHeaderResponse(new HeaderResponse()
