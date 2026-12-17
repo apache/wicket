@@ -45,6 +45,7 @@ import org.apache.wicket.authorization.UnauthorizedInstantiationException;
 import org.apache.wicket.core.util.lang.WicketObjects;
 import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.OnEventHeaderItem;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.markup.html.basic.Label;
@@ -501,5 +502,7 @@ public class SourcesPage extends WebPage
 		super.renderHead(response);
 		response.render(
 			CssHeaderItem.forReference(new CssResourceReference(SourcesPage.class, "style.css")));
+		response.render(OnEventHeaderItem.forMarkupId("close", "click",
+			"event.preventDefault(); window.close()"));
 	}
 }

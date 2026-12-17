@@ -65,4 +65,16 @@ public class SourcesPageTest extends WicketTestCase
 		String response = render("../style.css");
 		assertTrue(response.contains("Unable to read the source for"));
 	}
+
+	/**
+	 * The close link does not need a {@code javascript:} URL, which the default Content Security
+	 * Policy blocks.
+	 */
+	@Test
+	public void closeLinkUsesAnEventHandler()
+	{
+		String response = render("HelloWorld.html");
+		assertFalse(response.contains("javascript:"), response);
+		assertTrue(response.contains("Wicket.Event.add('close', 'click'"), response);
+	}
 }
