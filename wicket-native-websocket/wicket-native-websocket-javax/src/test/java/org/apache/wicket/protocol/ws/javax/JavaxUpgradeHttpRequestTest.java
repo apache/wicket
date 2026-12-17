@@ -17,11 +17,14 @@
 package org.apache.wicket.protocol.ws.javax;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.net.URI;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -39,7 +42,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Tests that {@link JavaxUpgradeHttpRequest} keeps the header contract of
- * {@link HttpServletRequest}.
+ * {@link HttpServletRequest}, and describes the handshake it was created for.
  */
 class JavaxUpgradeHttpRequestTest
 {
@@ -92,7 +95,55 @@ class JavaxUpgradeHttpRequestTest
 		assertEquals("http://example.com", copy.getHeader("Origin"));
 	}
 
+	@Test
+	void schemeHostAndPortAreThoseOfTheHandshake()
+	{
+		JavaxUpgradeHttpRequest secure = upgradeRequest(null,
+			URI.create("wss://example.com/app/wicket/websocket"));
+		assertEquals("https", secure.getScheme());
+		assertTrue(secure.isSecure());
+		assertEquals("example.com", secure.getServerName());
+		assertEquals(443, secure.getServerPort());
+
+		JavaxUpgradeHttpRequest plain = upgradeRequest(null,
+			URI.create("ws://example.com:8080/app/wicket/websocket"));
+		assertEquals("http", plain.getScheme());
+		assertFalse(plain.isSecure());
+		assertEquals("example.com", plain.getServerName());
+		assertEquals(8080, plain.getServerPort());
+	}
+
+	@Test
+	void hostHeaderNamesTheServerWhenTheRequestUriDoesNot()
+	{
+		JavaxUpgradeHttpRequest explicitPort = upgradeRequest(
+			Map.of("Host", List.of("example.com:8443")), URI.create("/app/wicket/websocket"), true);
+		assertEquals("https", explicitPort.getScheme());
+		assertTrue(explicitPort.isSecure());
+		assertEquals("example.com", explicitPort.getServerName());
+		assertEquals(8443, explicitPort.getServerPort());
+
+		JavaxUpgradeHttpRequest defaultPort = upgradeRequest(
+			Map.of("Host", List.of("example.com")), URI.create("/app/wicket/websocket"), false);
+		assertEquals("http", defaultPort.getScheme());
+		assertFalse(defaultPort.isSecure());
+		assertEquals("example.com", defaultPort.getServerName());
+		assertEquals(80, defaultPort.getServerPort());
+	}
+
 	private static JavaxUpgradeHttpRequest upgradeRequest(Map<String, List<String>> headers)
+	{
+		return upgradeRequest(headers, null);
+	}
+
+	private static JavaxUpgradeHttpRequest upgradeRequest(Map<String, List<String>> headers,
+		URI requestUri)
+	{
+		return upgradeRequest(headers, requestUri, false);
+	}
+
+	private static JavaxUpgradeHttpRequest upgradeRequest(Map<String, List<String>> headers,
+		URI requestUri, boolean secure)
 	{
 		Map<String, Object> userProperties = new HashMap<>();
 		userProperties.put(JavaxUpgradeHttpRequest.SESSION, new MockHttpSession(null));
@@ -103,6 +154,8 @@ class JavaxUpgradeHttpRequestTest
 
 		Session session = mock(Session.class);
 		when(session.getUserProperties()).thenReturn(userProperties);
+		when(session.getRequestURI()).thenReturn(requestUri);
+		when(session.isSecure()).thenReturn(secure);
 		return new JavaxUpgradeHttpRequest(session, mock(EndpointConfig.class));
 	}
 }

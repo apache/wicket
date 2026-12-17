@@ -70,9 +70,6 @@ public abstract class WicketCdiTestCase
 			contextManager.destroy();
 		}
 		tester.destroy();
-
-		// make sure no leaked BeanManager are present
-		BeanManagerLookup.detach();
 	}
 
 	@BeforeEach

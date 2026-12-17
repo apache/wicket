@@ -493,4 +493,20 @@ class StringsTest
 		assertEquals("", Strings.escapeMarkup("\ufffe\uFDDF\uFDE0\uFDD0\uFDEF").toString());
 		assertEquals("", Strings.toEscapedUnicode("\ufffe\uFDDF\uFDE0\uFDD0\uFDEF"));
 	}
+
+	@Test
+	void isValidXmlChar()
+	{
+		assertTrue(Strings.isValidXmlChar('\t'));
+		assertTrue(Strings.isValidXmlChar('\n'));
+		assertTrue(Strings.isValidXmlChar('\r'));
+		assertTrue(Strings.isValidXmlChar('a'));
+		assertTrue(Strings.isValidXmlChar(0x1F600));
+		assertFalse(Strings.isValidXmlChar(0x0));
+		assertFalse(Strings.isValidXmlChar(0xB));
+		assertFalse(Strings.isValidXmlChar(0x1F));
+		assertFalse(Strings.isValidXmlChar(0xD800));
+		assertFalse(Strings.isValidXmlChar(0xFFFE));
+		assertFalse(Strings.isValidXmlChar(0x110000));
+	}
 }

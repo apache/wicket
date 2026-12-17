@@ -113,7 +113,8 @@ public interface IAuthorizationStrategy
 	 * {@link org.apache.wicket.markup.html.link.ResourceLink}, an
 	 * {@link org.apache.wicket.markup.html.image.Image}, an
 	 * {@link org.apache.wicket.markup.html.form.ImageButton}, or the AjaxDownloadBehavior of
-	 * wicket-extensions.
+	 * wicket-extensions, and about the original image a ThumbnailImageResource of wicket-extensions
+	 * scales.
 	 * <p>
 	 * It is also asked about a shared WebSocketResource of wicket-native-websocket, once, when a
 	 * client opens a WebSocket connection naming it. That resource serves nothing over HTTP, so a

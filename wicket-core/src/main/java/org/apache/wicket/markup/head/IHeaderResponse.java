@@ -66,8 +66,10 @@ public interface IHeaderResponse extends Closeable
 	/**
 	 * Returns the response that can be used to write arbitrary text to the head section.
 	 * <p>
-	 * Note: This method is kind of dangerous as users are able to write to the output whatever they
-	 * like.
+	 * <b>Whatever is written to it reaches the &lt;head&gt; as is, without escaping.</b> Any part
+	 * of it that comes from user input or other dynamic content must be escaped by the caller, for
+	 * example with {@link org.apache.wicket.util.string.Strings#escapeMarkup(CharSequence)
+	 * Strings#escapeMarkup(CharSequence)}.
 	 * 
 	 * @return Response
 	 */

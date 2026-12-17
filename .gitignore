@@ -21,3 +21,8 @@ MAVEN.md
 /mvnw.cmd
 /.mvn/
 *.out
+wicket-experimental/wicket-islands/npm/packages/*/dist/
+wicket-experimental/wicket-islands/npm/packages/*/.svelte-kit/
+wicket-experimental/wicket-islands/npm/packages/*/LICENSE
+wicket-experimental/wicket-islands/npm/packages/*/NOTICE
+wicket-experimental/wicket-islands/npm/packages/*/*.tgz

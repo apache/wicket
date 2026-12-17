@@ -88,6 +88,7 @@ To deactivate:
 ----
 WicketMetrics.getSettings().stopJmxReporter();
 ----
+The reporter is stopped automatically when the application is destroyed, so you only need to call this to stop it while the application keeps running.
 
 To disable measurement:
 [source,java]
