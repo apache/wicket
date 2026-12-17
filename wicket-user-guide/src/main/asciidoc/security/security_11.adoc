@@ -1,0 +1,33 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+A browser that receives a response may guess its content type from the content instead of using the one the server sent. A file that the application serves as _text/plain_ can then run as a script. The response header https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options[X-Content-Type-Options: nosniff] tells the browser to take the content type as it is, and to refuse a script or a stylesheet that does not have the content type its context asks for.
+
+Wicket sets the header on every response whose content type it sets: pages, Ajax responses, resources and the error pages of Wicket, and on a response sent with _WebResponse#sendError_. A response without a content type does not get it, because the browser would refuse such a response as a script, and the browser still guesses its type. That includes a 302 redirect and a _304 Not Modified_, for which the browser keeps the header of the response it has stored. The header is not set either on a content type that application code sets with _WebResponse#setHeader_ or on the container response itself, on a static file, also where _WicketServlet_ serves it itself, or on the error page for a request that no mapper handles.
+
+The header is on by default. A script or a stylesheet that is served with a wrong content type, such as a JavaScript file served as _text/plain_, no longer runs in the browser: correct its content type. The setting is read for every response. A deployment that already sets the header in a proxy or a filter can turn Wicket's header off in _init()_:
+
+[source,java]
+----
+@Override
+protected void init()
+{
+   super.init();
+
+   getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+}
+----
