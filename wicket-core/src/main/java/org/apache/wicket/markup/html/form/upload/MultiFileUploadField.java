@@ -201,7 +201,7 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 				Collection<FileUpload> uploads = MultiFileUploadField.this.getModelObject();
 				if (uploads == null || uploads.isEmpty())
 				{
-					tag.put("style", "display:none");
+					tag.put("hidden", "");
 				}
 			}
 		};
