@@ -30,6 +30,9 @@ wicket-examples/src/main/java/org/apache/wicket/examples/preview/behaviour.js
 # Generated release notes
 CHANGELOG-*
 
+# Email templates Apache Trusted Releases fills in and sends as is
+build-tools/atr/*.txt
+
 # Git settings, and manifests, which have no comment syntax
 **/.gitignore
 **/META-INF/MANIFEST.MF
