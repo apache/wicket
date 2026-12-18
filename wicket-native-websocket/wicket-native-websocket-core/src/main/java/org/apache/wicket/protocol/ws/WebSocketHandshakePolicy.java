@@ -42,6 +42,19 @@ import org.apache.wicket.util.string.Strings;
  * fallback policy}: some browsers send no Fetch Metadata with a handshake, but every browser sends
  * {@code Origin}.
  * <p>
+ * That fallback accepts only the origin the handshake was sent to. An application that accepts
+ * other origins, for example with
+ * {@link org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy#setSameSiteAllowed(boolean)},
+ * accepts them on a handshake without Fetch Metadata by adding a policy of its own, which is
+ * consulted before the fallback:
+ *
+ * <pre>
+ * getSecuritySettings().getResourceIsolationConfiguration().setPolicies(
+ * 	new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+ * 	new WebSocketHandshakePolicy(
+ * 		new OriginResourceIsolationPolicy().addAcceptedOrigin("example.com")));
+ * </pre>
+ * <p>
  * A handshake whose {@code Origin} is {@code null} comes from an opaque origin, such as a sandboxed
  * frame, and is {@link ResourceIsolationOutcome#DISALLOWED DISALLOWED} without consulting the
  * other policy, so that it is refused even when the application lets requests with an
@@ -57,6 +70,10 @@ public class WebSocketHandshakePolicy implements IResourceIsolationPolicy
 	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener} about, because a
 	 * handshake over HTTP/2 (RFC 8441) carries neither {@code Upgrade} nor
 	 * {@code Sec-WebSocket-Key}.
+	 * <p>
+	 * It is public only because the WebSocket processor and this policy live in different
+	 * packages. An application must not set it: a request that carries it is judged as a handshake
+	 * whatever its headers say.
 	 */
 	public static final String CONFIRMED_HANDSHAKE_ATTRIBUTE = WebSocketHandshakePolicy.class
 		.getName() + ".confirmedHandshake";

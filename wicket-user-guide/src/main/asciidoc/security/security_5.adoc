@@ -70,6 +70,30 @@ For example:
  }
 ----
 
+There is only one listener, so an application that treats parts of itself differently does so in a policy. A policy is given the page the request targets, and answers __UNKNOWN__ where it has nothing to say, which leaves the decision to the policies after it. For example, to let clients that send no Fetch Metadata invoke listeners on the pages of an API, while every other page still aborts such requests:
+
+[source,java]
+----
+public class ApiPagesPolicy implements IResourceIsolationPolicy {
+  @Override
+  public ResourceIsolationOutcome isRequestAllowed(HttpServletRequest request,
+	IRequestablePage targetPage) {
+	return targetPage instanceof ApiPage ? ResourceIsolationOutcome.ALLOWED
+	    : ResourceIsolationOutcome.UNKNOWN;
+  }
+}
+
+  @Override
+ protected void init() {
+  super.init();
+  getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy(), new ApiPagesPolicy());
+  // ...
+ }
+----
+
+The order matters: __FetchMetadataResourceIsolationPolicy__ comes first, so a browser that does send Fetch Metadata is still refused when it invokes a listener on an _ApiPage_ from another site. Only the requests that policy cannot judge reach _ApiPagesPolicy_.
+
 Besides these policies the listener consults fallback policies, which libraries add with _addFallbackPolicies()_ and which _setPolicies()_ leaves in place. Wicket's native WebSocket support adds one: Chromium sends no Fetch Metadata with a WebSocket handshake, so a handshake without it is judged by its Origin, which a browser always sends with a handshake. See <<nativewebsockets.adoc#_how_to_use,the chapter on native WebSockets>>.
 
 The _Sec-Fetch-Site_ header tells __FetchMetadataResourceIsolationPolicy__ where a request came from. A value of _same-origin_ means it was made from the very same scheme, host and port. _cross-site_ means it came from a different site altogether. _same-site_ sits in between: the same registrable domain and scheme, but a *different* origin - another subdomain, or another port. A _same-site_ request is therefore always cross-origin.
@@ -92,6 +116,8 @@ If every origin on our site is trusted - for instance when all of our subdomains
   // ...
  }
 ----
+
+With Wicket's native WebSocket support, the origins we trust this way must also be accepted on a WebSocket handshake, which Chromium sends without Fetch Metadata. See <<nativewebsockets.adoc#_how_to_use,the chapter on native WebSockets>>.
 
 WARNING: Enabling this trusts every origin on our site. A hostile sibling origin - obtained through a subdomain takeover, through delegated user content, or through an XSS somewhere else on the site - can then perform actions on behalf of an authenticated user.
 

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
@@ -54,19 +55,21 @@ class DefaultWebSocketResourceIsolationTest
 	{
 		RecordingPage.reset();
 		asked.set(0);
-		tester = new WicketTester(new MockApplication()
+		tester = newTester(configuration -> configuration.setPolicies((request, page) -> {
+			asked.incrementAndGet();
+			return new FetchMetadataResourceIsolationPolicy().isRequestAllowed(request, page);
+		}));
+	}
+
+	private static WicketTester newTester(Consumer<ResourceIsolationConfiguration> configurer)
+	{
+		WicketTester tester = new WicketTester(new MockApplication()
 		{
 			@Override
 			protected void init()
 			{
 				super.init();
-				ResourceIsolationConfiguration configuration = getSecuritySettings()
-					.getResourceIsolationConfiguration();
-				configuration.setPolicies((request, page) -> {
-					asked.incrementAndGet();
-					return new FetchMetadataResourceIsolationPolicy().isRequestAllowed(request,
-						page);
-				});
+				configurer.accept(getSecuritySettings().getResourceIsolationConfiguration());
 			}
 		});
 		tester.getSession().bind();
@@ -78,6 +81,7 @@ class DefaultWebSocketResourceIsolationTest
 		}
 		WebSocketSettings.Holder.get(application)
 			.setWebSocketPushMessageExecutor(new WebSocketSettings.SameThreadExecutor());
+		return tester;
 	}
 
 	@AfterEach
@@ -129,6 +133,32 @@ class DefaultWebSocketResourceIsolationTest
 
 		assertFalse(processor.getTestConnection().isOpen());
 		assertTrue(RecordingPage.MESSAGES.isEmpty());
+	}
+
+	/**
+	 * An application that trusts its sibling origins has the handshake from Chromium, which sends
+	 * no Fetch Metadata, judged by a handshake policy of its own before the fallback.
+	 */
+	@Test
+	void anAcceptedOriginOfTheApplicationAppliesToAHandshakeWithoutFetchMetadata()
+	{
+		tester.destroy();
+		tester = newTester(configuration -> configuration.setPolicies(
+			new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+			new WebSocketHandshakePolicy(
+				new OriginResourceIsolationPolicy().addAcceptedOrigin("example.com"))));
+		RecordingPage page = startPage();
+
+		TestWebSocketProcessor sibling = open(page, WebRequest.HEADER_ORIGIN,
+			"https://www.example.com");
+		sibling.onMessage("sibling");
+		TestWebSocketProcessor foreign = open(page, WebRequest.HEADER_ORIGIN,
+			"https://other.example");
+		foreign.onMessage("foreign");
+
+		assertTrue(sibling.getTestConnection().isOpen());
+		assertFalse(foreign.getTestConnection().isOpen());
+		assertEquals(List.of("sibling"), RecordingPage.MESSAGES);
 	}
 
 	/**
