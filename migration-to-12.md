@@ -234,3 +234,35 @@ A resource that passes both values to `PartWriterCallback`, as `PackageResource`
 `AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
 
 `PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
+
+## Resources are served with a Content Security Policy of their own
+
+A resource that extends `AbstractResource` now sends a `Content-Security-Policy` header with its response. Before, only pages did. The policy is not the one of the pages: it is configured in `WebApplication#getResourceCspSettings()` and is `default-src 'none'; frame-ancestors 'self'` by default, whatever `getPageCspSettings()` holds.
+
+For the stylesheets, scripts and images that a page loads nothing changes. This affects:
+
+- a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`;
+- an audio or video file that is served by a resource and opened on its own, in a tab or in a frame. Chromium does not play it under `default-src 'none'`. Allow it with `getResourceCspSettings().blocking().add(CSPDirective.MEDIA_SRC, CSPDirectiveSrcValue.SELF)`. An image opened on its own is still shown, and so is anything a page loads with `<audio>`, `<video>` or `<img>`;
+- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. Images, scripts and stylesheets that another origin loads are not affected;
+- a script that is served by a resource and started as a worker, with `new Worker(url)`, as a shared worker or as a service worker. The worker runs under the policy of its own response, so its `importScripts()`, `fetch()` and WebSocket connections are blocked. Exclude the resource with the filter;
+- an application that disabled the Content Security Policy with `getPageCspSettings().blocking().disabled()`. That call still disables the policy of the pages only. To serve the resources without the header as well, add `getResourceCspSettings().blocking().disabled()`;
+- an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
+
+In development mode the violations are reported back to the application and logged, as they are for pages.
+
+## The strict Content Security Policy has the embedding protection
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.
+
+This affects:
+
+- an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
+- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
+
+## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
+
+The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.
+
+## `ContentSecurityPolicySettings` has the type of what it protects
+
+`ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.

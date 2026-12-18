@@ -58,7 +58,7 @@ public class MyAuthenticatedWebApplication extends AuthenticatedWebApplication
 
 		getDebugSettings().setDevelopmentUtilitiesEnabled(true);
 
-		getCspSettings().blocking()
+		getPageCspSettings().blocking()
 			.strict()
 			.reportBack()
 			.requireTrustedTypes()

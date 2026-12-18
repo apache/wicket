@@ -193,6 +193,76 @@ class CSPDirectiveTest
 	}
 
 	@Test
+	void strictHasTheEmbeddingProtection()
+	{
+		CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+		CSPHeaderConfiguration unsafeInline = new CSPHeaderConfiguration().unsafeInline();
+
+		assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+			strict.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
+		assertEquals(List.of(CSPDirectiveSrcValue.NONE),
+			strict.getDirectives().get(CSPDirective.OBJECT_SRC));
+		assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FRAME_ANCESTORS));
+		assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.OBJECT_SRC));
+	}
+
+	@Test
+	void objectSrcOfStrictIsRemovedBeforeAValueIsAddedToIt()
+	{
+		assertThrows(IllegalArgumentException.class, () -> new CSPHeaderConfiguration().strict()
+			.add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF));
+
+		CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+			.remove(CSPDirective.OBJECT_SRC)
+			.add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF);
+
+		assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+			strict.getDirectives().get(CSPDirective.OBJECT_SRC));
+	}
+
+	@Test
+	void anotherHostCanBeAddedToTheOnesThatEmbedAPage()
+	{
+		CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+			.add(CSPDirective.FRAME_ANCESTORS, "https://portal.example");
+
+		assertEquals(List.of("'self'", "https://portal.example"),
+			strict.getDirectives()
+				.get(CSPDirective.FRAME_ANCESTORS)
+				.stream()
+				.map(value -> value.render(null, null))
+				.toList());
+	}
+
+	@Test
+	void aValueTheDirectiveAlreadyHoldsIsNotAddedAgain()
+	{
+		CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+			.add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
+			.add(CSPDirective.IMG_SRC, "https://images.example")
+			.add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
+			.add(CSPDirective.IMG_SRC, "https://images.example")
+			.add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.NONE)
+			.add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.NONE);
+
+		assertEquals("img-src 'self' https://images.example; object-src 'none'",
+			configuration.renderHeaderValue(null, null));
+	}
+
+	@Test
+	void embeddingProtectionIsNotAddedTwice()
+	{
+		CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().strict()
+			.enableStrictEmbeddingProtection()
+			.enableStrictEmbeddingProtection();
+
+		assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+			configuration.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
+		assertEquals(List.of(CSPDirectiveSrcValue.NONE),
+			configuration.getDirectives().get(CSPDirective.OBJECT_SRC));
+	}
+
+	@Test
 	void presetsDoNotRequireTrustedTypes()
 	{
 		CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();

@@ -38,7 +38,7 @@ public interface CSPRenderable
 	 *            The current {@link RequestCycle}.
 	 * @return The rendered value.
 	 */
-	String render(ContentSecurityPolicySettings settings, RequestCycle cycle);
+	String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle);
 
 	/**
 	 * Checks if the {@code CSPRenderable} represents a valid value for a {@code -src} directive. By
