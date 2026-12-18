@@ -35,6 +35,13 @@ xpath /pom:project/pom:version/text()
 EOF
 }
 
+function getOutputTimestampFromPom {
+    cat << EOF | xmllint --noent --shell "$1" | grep content | cut -f2 -d=
+setns pom=http://maven.apache.org/POM/4.0.0
+xpath /pom:project/pom:properties/pom:project.build.outputTimestamp/text()
+EOF
+}
+
 function list_wicket_staging_repositories {
     local output
     output=$(mvn --batch-mode org.sonatype.plugins:nexus-staging-maven-plugin:LATEST:rc-list -DnexusUrl=https://repository.apache.org -DserverId=apache.releases.https) \
@@ -66,6 +73,26 @@ function sign_archives {
         gpg --armor --detach-sign --use-agent --sign "$archive" \
             || fail "Unable to sign $archive"
     done
+}
+
+# Writes the aggregate SBOM given first to the file given last, with the timestamp given second, and
+# the ASF as supplier and manufacturer, which the CycloneDX Maven plugin leaves out.
+function write_sbom {
+    [[ $2 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] \
+        || { >&2 echo "Not a timestamp: '$2'"; return 1; }
+    awk -v timestamp="$2" '
+        /^  "metadata" : \{$/ && !written {
+            asf = "{ \"name\" : \"The Apache Software Foundation\", \"url\" : [ \"https://apache.org/\" ] }"
+            print
+            print "    \"timestamp\" : \"" timestamp "\","
+            print "    \"supplier\" : " asf ","
+            print "    \"manufacturer\" : " asf ","
+            written = 1
+            next
+        }
+        { print }
+        END { exit !written }
+    ' "$1" > "$3"
 }
 
 function getJdkToolchain {
@@ -475,9 +502,14 @@ tar cfz dist/binaries/apache-wicket-$version-bin.tar.gz apache-wicket-$version-b
 zip -r dist/binaries/apache-wicket-$version-bin.zip apache-wicket-$version-bin \
     || fail "Unable to create the binary zip"
 
+# ATR pairs apache-wicket-$version-bin.cdx.json with both the tar.gz and the zip
+write_sbom checkout/target/bom.json "$(getOutputTimestampFromPom checkout/pom.xml)" \
+    dist/binaries/apache-wicket-$version-bin.cdx.json \
+    || fail "Unable to write the SBOM of the binary distribution"
+
 pushd dist/binaries
-sign_archives apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip
-write_sha512 apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip
+sign_archives apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip apache-wicket-$version-bin.cdx.json
+write_sha512 apache-wicket-$version-bin.tar.gz apache-wicket-$version-bin.zip apache-wicket-$version-bin.cdx.json
 popd
 popd
 }
@@ -535,10 +567,10 @@ echo "$script" > publish-npm-$version.sh
     git add publish-npm-$version.sh
 }
 
-# Verifies that every archive in target/dist has a valid signature and checksum.
+# Verifies that every archive and SBOM in target/dist has a valid signature and checksum.
 function verify_signatures {
 local archive archives=0
-for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz" -o -name "*.tgz") ; do
+for archive in $(find target/dist -name "*.zip" -o -name "*.tar.gz" -o -name "*.tgz" -o -name "*.cdx.json") ; do
     gpg --verify "$archive.asc" "$archive" || fail "The signature of $archive does not verify"
     (
         cd "$(dirname "$archive")" || exit 1

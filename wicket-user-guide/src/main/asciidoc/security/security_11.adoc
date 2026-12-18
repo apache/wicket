@@ -1,0 +1,39 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+Every Wicket release comes with a software bill of materials (SBOM) in the https://cyclonedx.org/[CycloneDX] JSON format. It lists the libraries a Wicket module needs, with their versions, package URLs and declared licenses, so that tools such as https://dependencytrack.org/[Dependency-Track] or https://google.github.io/osv-scanner/[OSV-Scanner] can check them for known vulnerabilities and license policy.
+
+=== Where to find the SBOMs
+
+Each module on Maven Central has its own SBOM next to its jar, with the classifier `cyclonedx` and the type `json`, for example `wicket-core-<version>-cyclonedx.json`. Maven fetches it like any other artifact:
+
+[source,shell]
+----
+mvn dependency:copy -Dartifact=org.apache.wicket:wicket-core:<version>:json:cyclonedx -DoutputDirectory=.
+----
+
+The binary distribution on https://downloads.apache.org/wicket/[downloads.apache.org] has one SBOM for the whole distribution, `apache-wicket-<version>-bin.cdx.json`, next to the `-bin.tar.gz` and `-bin.zip` archives it describes. It has a PGP signature (`.asc`) and a SHA-512 checksum (`.sha512`), which you verify with the keys in the https://downloads.apache.org/wicket/KEYS[KEYS file], the same way as the archives.
+
+=== What the SBOMs contain
+
+An SBOM lists the dependencies a module needs to compile and run: those in the scopes compile, runtime, provided and system of its POM. Test dependencies are left out. The SBOM of the binary distribution contains the modules in the distribution and their dependencies. It leaves out the examples and the quickstart archetype, which are not part of the distribution.
+
+The libraries are not in the distribution itself: it contains only Wicket's own jars, and your build tool brings in the rest. The SBOM tells you which libraries and versions a Wicket module asks for. The versions your application ends up with are the ones your build resolves, so produce an SBOM of your application as well, for example with the https://github.com/CycloneDX/cyclonedx-maven-plugin[CycloneDX Maven plugin]. It includes Wicket and everything Wicket brings in.
+
+A component with the scope `optional` is only needed for an optional feature. Maven doesn't bring such a dependency into your application: you add it yourself if you use the feature. The OpenRewrite recipe modules that `wicket-migration` builds on are an example. They are licensed under the Moderne Source Available License, which the ASF counts as Category X, and only some of the migration recipes need them.
+
+The SBOMs on Maven Central have no timestamp. Wicket's build is reproducible, and a timestamp would make the SBOM differ between two builds of the same source. The SBOM of the binary distribution carries the timestamp of the release build.
