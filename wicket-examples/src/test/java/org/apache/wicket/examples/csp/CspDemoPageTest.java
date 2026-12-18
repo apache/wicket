@@ -45,7 +45,7 @@ class CspDemoPageTest extends WicketTestCase
 	}
 
 	@Test
-	void filesAreServedWithoutNosniffByDefault()
+	void filesAreServedWithNosniffByDefault()
 	{
 		tester.startPage(CspDemoPage.class);
 		String url = linkUrl();
@@ -53,7 +53,7 @@ class CspDemoPageTest extends WicketTestCase
 
 		tester.executeUrl(url);
 
-		assertNull(tester.getLastResponse().getHeader("X-Content-Type-Options"));
+		assertEquals("nosniff", tester.getLastResponse().getHeader("X-Content-Type-Options"));
 	}
 
 	@Test
