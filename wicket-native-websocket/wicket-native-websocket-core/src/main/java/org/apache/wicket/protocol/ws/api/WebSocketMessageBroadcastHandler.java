@@ -20,6 +20,7 @@ import org.apache.wicket.Application;
 import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.event.Broadcast;
+import org.apache.wicket.protocol.http.IResourceIsolationExempt;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.event.WebSocketPayload;
 import org.apache.wicket.request.IRequestCycle;
@@ -32,9 +33,10 @@ import org.apache.wicket.util.lang.Classes;
 
 /**
  * An {@link org.apache.wicket.request.IRequestHandler} that broadcasts the payload to the
- * page/resource
+ * page/resource. It is {@link IResourceIsolationExempt}: the payload is pushed by the server, not
+ * sent by a client.
  */
-public class WebSocketMessageBroadcastHandler implements IRequestHandler
+public class WebSocketMessageBroadcastHandler implements IRequestHandler, IResourceIsolationExempt
 {
 	private final int pageId;
 	private final String resourceName;

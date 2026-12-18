@@ -50,4 +50,18 @@ class CssUtilsTest
 			"<link rel=\"stylesheet\" type=\"text/css\" href=\"some/url;jsessionid=1234?with=parameters&amp;p1=v1\" media=\"some&amp;bad&amp;media (min-height: 680px), screen and (orientation: portrait)\" id=\"markupId\" />",
 			response.toString());
 	}
+
+	@Test
+	void writeInlineStyle()
+	{
+		StringResponse response = new StringResponse();
+		AttributeMap attributes = new AttributeMap();
+		attributes.putAttribute(CssUtils.ATTR_ID, "markupId");
+		CssUtils.writeInlineStyle(response,
+			"p::after { content: '</style><script>alert(1)</script>'; }", attributes);
+
+		assertEquals("<style type=\"text/css\" id=\"markupId\">\n" //
+			+ "p::after { content: '<\\/style><script>alert(1)<\\/script>'; }" //
+			+ "</style>\n", response.toString());
+	}
 }

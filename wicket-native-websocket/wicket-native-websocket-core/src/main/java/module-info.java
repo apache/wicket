@@ -32,4 +32,6 @@ module org.apache.wicket.websocket.core
 
 	//opening packages to allow resources access
 	opens org.apache.wicket.protocol.ws.api.res.js;
+
+	provides org.apache.wicket.IInitializer with org.apache.wicket.protocol.ws.Initializer;
 }
