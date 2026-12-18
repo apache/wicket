@@ -1005,6 +1005,11 @@ include::karaf.adoc[]
 include::karaf/karaf_1.adoc[leveloffset=+1]
 
 [appendix]
+== Wicket markup tags and attributes
+
+include::markupReference.adoc[]
+
+[appendix]
 == Contributing to this guide
 
 include::contributing.adoc[]
