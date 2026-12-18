@@ -404,6 +404,14 @@ serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
 
+For defence in depth on the deserialization path itself, applications using
+`JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
+`JavaSerializer#setObjectInputFilter(ObjectInputFilter)` (or the two-argument
+constructor) to restrict permitted classes and stream limits (`maxdepth`,
+`maxarray`, `maxrefs`, `maxbytes`). When a JVM-wide serialization filter is
+also active, `JavaSerializer` composes both via `ObjectInputFilter.merge` so
+that neither filter weakens the other.
+
 ### Model data and bundle values are escaped; markup is trusted
 
 Wicket escapes the text a component renders from its model. `Component`'s
