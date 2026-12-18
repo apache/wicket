@@ -96,7 +96,9 @@ export function defineIsland<P extends object>(Component: ComponentType<P>,
 		mount(root, context) {
 			const canMount = options?.canMount;
 			return mountWhenReady(root, context, {
-				prepare: () => canMount ? canMount(context as IslandContext<unknown>) : true,
+				prepare: () => canMount
+					? allows(canMount(context as IslandContext<unknown>))
+					: true,
 				create: (_, props) => {
 					const binding: Binding = {
 						context: context as IslandContext<unknown>,
@@ -296,4 +298,10 @@ export function useIsland<P>(): UseIsland<P> {
 		signal: context.signal,
 		call: context.call
 	};
+}
+
+function allows(answer: boolean | PromiseLike<boolean>): boolean | PromiseLike<boolean> {
+	return typeof (answer as PromiseLike<boolean> | null)?.then === 'function'
+		? Promise.resolve(answer).then(Boolean)
+		: Boolean(answer);
 }

@@ -57,7 +57,9 @@ export function defineIsland<P extends Props>(component: Component<P>,
 		mount(root, context) {
 			const canMount = options?.canMount;
 			return mountWhenReady(root, context, {
-				prepare: () => canMount ? canMount(context as IslandContext<unknown>) : true,
+				prepare: () => canMount
+					? allows(canMount(context as IslandContext<unknown>))
+					: true,
 				create: (_, initial) => {
 					const props = $state(copy(initial));
 					const binding: Binding = {
@@ -277,4 +279,10 @@ function binding(name: string): Binding {
 			`${name}() can only be used while a component passed to defineIsland() initializes.`);
 	}
 	return found;
+}
+
+function allows(answer: boolean | PromiseLike<boolean>): boolean | PromiseLike<boolean> {
+	return typeof (answer as PromiseLike<boolean> | null)?.then === 'function'
+		? Promise.resolve(answer).then(Boolean)
+		: Boolean(answer);
 }
