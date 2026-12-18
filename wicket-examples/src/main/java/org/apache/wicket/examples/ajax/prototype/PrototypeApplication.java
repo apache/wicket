@@ -36,7 +36,7 @@ public class PrototypeApplication extends WicketExampleApplication
 		getResourceSettings().setThrowExceptionOnMissingResource(false);
 
 		// prototype.js predates Trusted Types and assigns strings to innerHTML
-		getCspSettings().blocking()
+		getPageCspSettings().blocking()
 			.remove(CSPDirective.REQUIRE_TRUSTED_TYPES_FOR)
 			.remove(CSPDirective.TRUSTED_TYPES);
 	}

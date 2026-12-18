@@ -72,7 +72,7 @@ class AutoLinkResolverTest extends WicketTestCase
 	void testNonceIsPresentForAutoLinkLocalizedResource() {
 		PageWithAutoLinkedLocalResource instance = new PageWithAutoLinkedLocalResource();
 
-		var settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 
 		settings.blocking().disabled();
 		tester.startPage(instance);
