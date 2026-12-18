@@ -88,6 +88,70 @@ Amongst other things, file pom.xml contains a section delimited by tag <dependen
 
 If we need to use more Wicket modules or additional libraries, we can add the appropriate XML fragments here.
 
+=== Managing Wicket module versions with the BOM
+
+Applications that use several Wicket modules can import `wicket-bom` instead of repeating the same
+Wicket version on every dependency. The BOM manages published Wicket modules only; it does not
+manage third-party libraries. Import it in the `dependencyManagement` section and then omit the
+version from Wicket dependencies:
+
+[source,xml]
+----
+<properties>
+	<wicket.version>12.0.0</wicket.version>
+</properties>
+
+<dependencyManagement>
+	<dependencies>
+		<dependency>
+			<groupId>org.apache.wicket</groupId>
+			<artifactId>wicket-bom</artifactId>
+			<version>${wicket.version}</version>
+			<type>pom</type>
+			<scope>import</scope>
+		</dependency>
+	</dependencies>
+</dependencyManagement>
+
+<dependencies>
+	<dependency>
+		<groupId>org.apache.wicket</groupId>
+		<artifactId>wicket-core</artifactId>
+	</dependency>
+	<dependency>
+		<groupId>org.apache.wicket</groupId>
+		<artifactId>wicket-extensions</artifactId>
+	</dependency>
+</dependencies>
+----
+
+Use the release version appropriate for your application. Most modules use the
+`org.apache.wicket` group. Experimental modules retain their own group ID; for example,
+`wicket-metrics` uses `org.apache.wicket.experimental.wicket12` on the Wicket 12 line. Specify that
+same group ID and omit the version when adding an experimental module.
+
+The BOM covers the published modules of this Wicket line, including `wicket-core`, `wicket-ioc`,
+`wicket-extensions`, `wicket-auth-roles`, `wicket-spring`, and the other consumable Wicket artifacts.
+It does not manage test-only, example, benchmark, or documentation modules.
+
+Do not import `wicket-parent` as a substitute for `wicket-bom`. The parent POM contains the version
+management and scopes for the entire Wicket build, including third-party dependencies. Importing it
+can override management from your other BOMs and, with Maven 4, produce warnings about conflicting
+management. The published `wicket-bom` has no parent and carries only the Wicket module versions.
+
+For Gradle, import the BOM as a platform and omit versions from the corresponding dependencies:
+
+[source,groovy]
+----
+dependencies {
+	implementation platform("org.apache.wicket:wicket-bom:${wicketVersion}")
+	implementation "org.apache.wicket:wicket-core"
+	implementation "org.apache.wicket:wicket-extensions"
+}
+----
+
+Set `wicketVersion` to the Wicket release used by the project.
+
 === Importing a Maven project into our IDE
 
 Maven projects can be easily imported into the most popular Java IDEs. However, the procedure needed to do this differs from IDE to IDE. In this paragraph we can find the instructions to import Maven projects into three of the most popular IDEs among Java developers: NetBeans, JetBrains IDEA and Eclipse.
