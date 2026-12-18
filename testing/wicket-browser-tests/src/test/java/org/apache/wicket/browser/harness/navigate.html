@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<!--
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+-->
+<html>
+<head>
+	<meta charset="utf-8">
+	<title>Links to the URL in its "href" parameter, and posts a form to its "action" parameter</title>
+</head>
+<body>
+	<a id="link">link</a>
+	<form id="form" method="post">
+		<input name="value" value="posted">
+		<button id="submit" type="submit">submit</button>
+	</form>
+	<script>
+		(function () {
+			'use strict';
+
+			const parameters = new URLSearchParams(location.search);
+			if (parameters.has('href')) {
+				document.getElementById('link').href = parameters.get('href');
+			}
+			if (parameters.has('action')) {
+				document.getElementById('form').action = parameters.get('action');
+			}
+		})();
+	</script>
+</body>
+</html>
