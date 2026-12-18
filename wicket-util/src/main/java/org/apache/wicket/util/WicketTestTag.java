@@ -23,4 +23,11 @@ package org.apache.wicket.util;
 public interface WicketTestTag {
 
 	String SLOW = "SLOW";
+
+	/**
+	 * Marks tests of what a component escapes and when it writes a value as markup.
+	 *
+	 * @since 12.0.0
+	 */
+	String RAW_MARKUP_SINK = "RAW_MARKUP_SINK";
 }

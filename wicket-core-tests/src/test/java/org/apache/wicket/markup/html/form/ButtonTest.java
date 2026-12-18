@@ -28,10 +28,12 @@ import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.CompoundPropertyModel;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,6 +46,7 @@ class ButtonTest extends WicketTestCase
 	 * WICKET-4734 Asserting that the value attribute on tag input is escaped once by default
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenInputElement_thenModelObjectIsUsedForValueAttribute()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
@@ -64,6 +67,7 @@ class ButtonTest extends WicketTestCase
 	 * is. Escaping the body is what escapeModelStrings asks for, and it is on by default.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenButtonElement_thenModelObjectIsUsedAsEscapedTextContent()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
@@ -88,6 +92,7 @@ class ButtonTest extends WicketTestCase
 	 * Markup in the model of a button does not become markup in the body of the button element.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenButtonElement_thenMarkupInModelObjectIsEscaped()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
@@ -113,6 +118,7 @@ class ButtonTest extends WicketTestCase
 	 * responsibility for it, so the body of the button element carries that markup.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenEscapeModelStringsDisabled_thenMarkupInModelObjectIsRendered()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
@@ -136,6 +142,7 @@ class ButtonTest extends WicketTestCase
 	 * cannot carry markup.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenEscapeModelStringsDisabled_thenValueAttributeIsStillEscapedOnce()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
