@@ -17,8 +17,9 @@
 package org.apache.wicket.islands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,8 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.wicket.islands.serializer.IIslandSerializer;
+import org.apache.wicket.islands.serializer.IslandSerializationException;
 import org.apache.wicket.util.string.Strings;
 import org.junit.jupiter.api.Test;
 
@@ -44,32 +47,87 @@ class IslandPagePropertiesTest extends IslandTestCase
 	{
 	}
 
+	public static class Bean
+	{
+		public String getUrl()
+		{
+			return "/api/v1";
+		}
+	}
+
 	@Override
 	protected void configureIslands(IslandSettings settings)
 	{
 		super.configureIslands(settings);
-		settings.setPageProperty("api", new Api("/api/v1"))
-			.setPageProperty("theme", "dark")
-			.setPageProperty("theme", null);
+		settings.setPageProperty("api", new Api("/api/v1"));
 	}
 
 	@Test
 	void rendersThePropertiesOnceForAllIslandsOfThePage()
 	{
-		tester.getSession().setLocale(Locale.forLanguageTag("nl-NL"));
-
 		tester.startPage(new MarkupIslandPage(
 			"<div wicket:id=\"one\"></div><div wicket:id=\"two\"></div>", "one", "two"));
 
 		List<Map<?, ?>> properties = properties(tester.getLastResponseAsString());
 		assertEquals(1, properties.size());
-		Map<?, ?> page = properties.get(0);
+		assertEquals(Map.of("url", "/api/v1"), properties.get(0).get("api"));
+	}
+
+	@Test
+	void rendersTheStandardProperties()
+	{
+		tester.getSession().setLocale(Locale.forLanguageTag("nl-NL"));
+
+		tester.startPage(new MarkupIslandPage("<div wicket:id=\"one\"></div>", "one"));
+
+		Map<?, ?> page = properties(tester.getLastResponseAsString()).get(0);
 		assertEquals("/context", page.get("contextPath"));
 		assertEquals("/servlet", page.get("filterPath"));
 		assertEquals("nl-NL", page.get("locale"));
-		assertEquals(tester.getApplication().usesDevelopmentConfig(), page.get("development"));
-		assertEquals(Map.of("url", "/api/v1"), page.get("api"));
-		assertTrue(!page.containsKey("theme"), page.toString());
+		assertEquals(true, page.get("development"));
+	}
+
+	@Test
+	void replacesAPropertyThatIsSetAgain()
+	{
+		IslandSettings settings = IslandSettings.get();
+
+		settings.setPageProperty("theme", "dark").setPageProperty("theme", "light");
+
+		assertEquals("light", settings.getPageProperties().get("theme"));
+	}
+
+	@Test
+	void removesAPropertySetToNull()
+	{
+		IslandSettings settings = IslandSettings.get();
+
+		settings.setPageProperty("api", null);
+
+		assertFalse(settings.getPageProperties().containsKey("api"),
+			settings.getPageProperties().toString());
+	}
+
+	@Test
+	void refusesAValueTheSerializerCannotWrite()
+	{
+		IslandSettings settings = IslandSettings.get();
+
+		assertThrows(IllegalArgumentException.class,
+			() -> settings.setPageProperty("bean", new Bean()));
+		assertFalse(settings.getPageProperties().containsKey("bean"),
+			settings.getPageProperties().toString());
+	}
+
+	@Test
+	void refusesASerializerThatCannotWriteAPropertyThatIsSet()
+	{
+		IslandSettings settings = IslandSettings.get();
+		IIslandSerializer serializer = settings.getSerializer();
+
+		assertThrows(IllegalArgumentException.class,
+			() -> settings.setSerializer(new RefusingSerializer()));
+		assertSame(serializer, settings.getSerializer());
 	}
 
 	@Test
@@ -109,6 +167,21 @@ class IslandPagePropertiesTest extends IslandTestCase
 		public Locale getLocale()
 		{
 			return Locale.GERMANY;
+		}
+	}
+
+	private static class RefusingSerializer implements IIslandSerializer
+	{
+		@Override
+		public String toJson(Object value)
+		{
+			throw new IslandSerializationException("refused", null);
+		}
+
+		@Override
+		public <T> T fromJson(String json, Class<T> type)
+		{
+			throw new IslandSerializationException("refused", null);
 		}
 	}
 
