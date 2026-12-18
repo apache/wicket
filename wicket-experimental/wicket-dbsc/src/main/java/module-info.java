@@ -15,13 +15,14 @@
  * limitations under the License.
  */
 
-module org.apache.wicket.dbsc {
-    requires org.apache.wicket.util;
-    requires org.apache.wicket.request;
-    requires org.apache.wicket.core;
-    requires static jakarta.servlet;
-    requires org.slf4j;
-    requires com.github.openjson;
+module org.apache.wicket.dbsc
+{
+	requires org.apache.wicket.util;
+	requires org.apache.wicket.request;
+	requires org.apache.wicket.core;
+	requires static jakarta.servlet;
+	requires org.slf4j;
+	requires com.github.openjson;
 
-    exports org.apache.wicket.dbsc;
+	exports org.apache.wicket.dbsc;
 }

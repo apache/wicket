@@ -102,7 +102,7 @@ public class ThumbnailImageResource extends DynamicImageResource
 	public ThumbnailImageResource(final IResource unscaledImageResource, final int maxSize)
 	{
 		Args.notNull(unscaledImageResource, "unscaledImageResource");
-		
+
 		this.unscaledImageResource = unscaledImageResource;
 		this.maxSize = maxSize;
 	}

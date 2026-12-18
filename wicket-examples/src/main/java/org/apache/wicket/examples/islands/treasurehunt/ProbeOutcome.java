@@ -30,6 +30,5 @@ import java.io.Serializable;
  * @param distance
  *            the distance to the nearest treasure still hidden, 0 when there is none
  */
-public record ProbeOutcome(int x, int y, boolean treasure, int distance) implements Serializable
-{
+public record ProbeOutcome(int x, int y, boolean treasure, int distance) implements Serializable {
 }

@@ -66,8 +66,7 @@ public class ResourceIsolationConfiguration
 
 	private final Set<String> exemptedPaths = new LinkedHashSet<>();
 
-	private Function<ResourceIsolationConfiguration, ResourceIsolationRequestCycleListener>
-		factory = ResourceIsolationRequestCycleListener::new;
+	private Function<ResourceIsolationConfiguration, ResourceIsolationRequestCycleListener> factory = ResourceIsolationRequestCycleListener::new;
 
 	/**
 	 * Sets whether {@link WebApplication} registers the listener. Disabling it removes the
@@ -289,8 +288,7 @@ public class ResourceIsolationConfiguration
 	/**
 	 * @return the factory {@link WebApplication} creates the listener with
 	 */
-	public Function<ResourceIsolationConfiguration, ResourceIsolationRequestCycleListener>
-		getListenerFactory()
+	public Function<ResourceIsolationConfiguration, ResourceIsolationRequestCycleListener> getListenerFactory()
 	{
 		return factory;
 	}

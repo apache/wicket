@@ -32,8 +32,7 @@ public class MembersEndpoint implements IPagelessEndpoint<MembersEndpoint.Member
 	 * @param prefix
 	 *            the start of the name, any case; empty for all members
 	 */
-	public record MemberQuery(String prefix)
-	{
+	public record MemberQuery(String prefix) {
 	}
 
 	private final BoardRepository repository;

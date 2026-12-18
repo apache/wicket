@@ -25,6 +25,5 @@ package org.apache.wicket.examples.islands.treasurehunt;
  * @param y
  *            the row
  */
-public record Probe(int x, int y)
-{
+public record Probe(int x, int y) {
 }

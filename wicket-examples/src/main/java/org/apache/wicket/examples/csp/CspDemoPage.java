@@ -51,14 +51,13 @@ import org.apache.wicket.util.string.Strings;
 public class CspDemoPage extends WicketExamplePage
 {
 
-	private static final ResourceReference JS_DELAYED =
-		new JavaScriptResourceReference(CspDemoPage.class, "delayedVisible.js");
+	private static final ResourceReference JS_DELAYED = new JavaScriptResourceReference(CspDemoPage.class,
+		"delayedVisible.js");
 
-	private static final ResourceReference CSS_DELAYED =
-		new CssResourceReference(CspDemoPage.class, "delayedVisible.css");
+	private static final ResourceReference CSS_DELAYED = new CssResourceReference(CspDemoPage.class,
+		"delayedVisible.css");
 
-	private static final ResourceReference CSS =
-		new CssResourceReference(CspDemoPage.class, "CspDemoPage.css");
+	private static final ResourceReference CSS = new CssResourceReference(CspDemoPage.class, "CspDemoPage.css");
 
 	private static final String FILE_FRAME = "fileFrame";
 
@@ -90,7 +89,7 @@ public class CspDemoPage extends WicketExamplePage
 		delayedVisible.setOutputMarkupPlaceholderTag(true);
 		delayedVisible.setVisible(false);
 		add(delayedVisible);
-		
+
 		WebMarkupContainer blacktext = new WebMarkupContainer("blacktext");
 		blacktext.setOutputMarkupId(true);
 		add(blacktext);
@@ -113,7 +112,7 @@ public class CspDemoPage extends WicketExamplePage
 
 				delayedVisible.setVisible(true);
 				target.add(delayedVisible);
-				
+
 				blacktext.add(AttributeModifier.replace("style", "color: red"));
 				target.add(blacktext);
 			}
@@ -171,9 +170,9 @@ public class CspDemoPage extends WicketExamplePage
 						}
 						link.add(new ResourceLink<Void>("link",
 							new SampleFileReference(file, contentType), parameters)
-							.setBody(contentType.isEmpty() ? new ResourceModel("noContentType")
-								: Model.of(contentType))
-							.add(AttributeModifier.replace("target", FILE_FRAME)));
+								.setBody(contentType.isEmpty() ? new ResourceModel("noContentType")
+									: Model.of(contentType))
+								.add(AttributeModifier.replace("target", FILE_FRAME)));
 					}
 				});
 			}

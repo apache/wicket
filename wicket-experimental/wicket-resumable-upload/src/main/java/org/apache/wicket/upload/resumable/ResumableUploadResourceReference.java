@@ -191,8 +191,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	private final transient Map<String, ResumableUpload> uploads = new ConcurrentHashMap<>();
 
-	private final transient Map<String, Set<ResumableUpload>> uploadsByOwner =
-		new ConcurrentHashMap<>();
+	private final transient Map<String, Set<ResumableUpload>> uploadsByOwner = new ConcurrentHashMap<>();
 
 	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
 	private final AtomicLong heldBytes = new AtomicLong();

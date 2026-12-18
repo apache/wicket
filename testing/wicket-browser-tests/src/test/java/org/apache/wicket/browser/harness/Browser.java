@@ -47,11 +47,9 @@ import org.openqa.selenium.remote.RemoteWebDriver;
  * Firefox on a grid needs an IP address here.</dd>
  * </dl>
  */
-public enum Browser
-{
+public enum Browser {
 	/** Chrome, or Chrome for Testing when no Chrome is installed. */
-	CHROME
-	{
+	CHROME {
 		@Override
 		Capabilities options()
 		{
@@ -71,8 +69,7 @@ public enum Browser
 	},
 
 	/** Firefox. */
-	FIREFOX
-	{
+	FIREFOX {
 		@Override
 		Capabilities options()
 		{

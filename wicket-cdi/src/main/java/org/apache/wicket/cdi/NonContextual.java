@@ -61,7 +61,8 @@ public class NonContextual<T>
 	 * @return The NonContextual for the instance's class
 	 */
 	@SuppressWarnings("unchecked")
-	public static <T> NonContextual<T> of(T t) {
+	public static <T> NonContextual<T> of(T t)
+	{
 		// cast is necessary for Eclipse compiler :/
 		return (NonContextual<T>)of(t.getClass());
 	}
@@ -117,7 +118,7 @@ public class NonContextual<T>
 	{
 		BeanManager manager = currentBeanManager();
 		AnnotatedType<? extends T> type = manager.createAnnotatedType(clazz);
-		this.it = (InjectionTarget<T>) manager.getInjectionTargetFactory(type)
+		this.it = (InjectionTarget<T>)manager.getInjectionTargetFactory(type)
 			.createInjectionTarget(null);
 	}
 

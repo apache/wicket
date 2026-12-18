@@ -19,8 +19,7 @@ package org.apache.wicket.examples.islands.taskboard;
 /**
  * The columns of a board, in order.
  */
-public enum Column
-{
+public enum Column {
 	TODO("To do", 0),
 
 	IN_PROGRESS("In progress", 3),

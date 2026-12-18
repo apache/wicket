@@ -138,8 +138,7 @@ public class Poll implements IClusterable
 		options.stream()
 			.filter(option -> option.id == id)
 			.findFirst()
-			.orElseThrow(() -> new IllegalPollChangeException("This option no longer exists."))
-			.votes++;
+			.orElseThrow(() -> new IllegalPollChangeException("This option no longer exists.")).votes++;
 	}
 
 	/**

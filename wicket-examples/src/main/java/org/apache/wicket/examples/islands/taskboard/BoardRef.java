@@ -28,8 +28,7 @@ import org.apache.wicket.islands.IPagelessAuthorization;
  * @param boardId
  *            the id of the board
  */
-public record BoardRef(String boardId) implements Serializable
-{
+public record BoardRef(String boardId) implements Serializable {
 	/**
 	 * Allows a call when the session may access the board of its handle.
 	 */

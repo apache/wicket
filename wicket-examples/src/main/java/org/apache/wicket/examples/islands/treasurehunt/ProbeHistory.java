@@ -34,8 +34,7 @@ public class ProbeHistory extends Island<ProbeHistory.HistoryProps>
 	 * @param probes
 	 *            the probes, newest first
 	 */
-	public record HistoryProps(List<ProbeOutcome> probes)
-	{
+	public record HistoryProps(List<ProbeOutcome> probes) {
 		static HistoryProps of(Game game)
 		{
 			return new HistoryProps(game.getProbes().reversed());

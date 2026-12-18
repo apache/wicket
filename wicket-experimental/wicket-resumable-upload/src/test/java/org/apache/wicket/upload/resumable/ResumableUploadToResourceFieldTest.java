@@ -668,7 +668,8 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	@Test
 	void takesTheTimingsOfItsUploads()
 	{
-		assertEquals(List.of(5000L, 10000L), ResumableUploadToResourceField.reconnectCheckDelaysOf(Duration.ofSeconds(10)));
+		assertEquals(List.of(5000L, 10000L), ResumableUploadToResourceField.reconnectCheckDelaysOf(Duration.ofSeconds(
+			10)));
 		assertEquals(List.of(2000L), ResumableUploadToResourceField.reconnectCheckDelaysOf(Duration.ofSeconds(2)));
 		assertEquals(List.of(5000L, 10000L, 20000L, 60000L),
 			ResumableUploadToResourceField.reconnectCheckDelaysOf(Duration.ofMinutes(1)));
@@ -1737,8 +1738,7 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	}
 
 	/** What the field was given of an uploaded file. */
-	private record FileUploadToResourceFieldInfo(String clientFileName, byte[] bytes)
-	{
+	private record FileUploadToResourceFieldInfo(String clientFileName, byte[] bytes) {
 	}
 
 	private static class TestField extends ResumableUploadToResourceField

@@ -14,18 +14,19 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-module org.apache.wicket.islands {
-    requires static jakarta.servlet;
-    requires org.slf4j;
-    requires tools.jackson.databind;
-    requires org.apache.wicket.util;
-    requires org.apache.wicket.request;
-    requires org.apache.wicket.core;
+module org.apache.wicket.islands
+{
+	requires static jakarta.servlet;
+	requires org.slf4j;
+	requires tools.jackson.databind;
+	requires org.apache.wicket.util;
+	requires org.apache.wicket.request;
+	requires org.apache.wicket.core;
 
-    exports org.apache.wicket.islands;
-    exports org.apache.wicket.islands.modules;
-    exports org.apache.wicket.islands.serializer;
+	exports org.apache.wicket.islands;
+	exports org.apache.wicket.islands.modules;
+	exports org.apache.wicket.islands.serializer;
 
-    opens org.apache.wicket.islands;
-    opens org.apache.wicket.islands.modules to tools.jackson.databind;
+	opens org.apache.wicket.islands;
+	opens org.apache.wicket.islands.modules to tools.jackson.databind;
 }

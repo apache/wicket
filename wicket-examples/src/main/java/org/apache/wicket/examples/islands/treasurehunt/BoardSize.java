@@ -19,8 +19,7 @@ package org.apache.wicket.examples.islands.treasurehunt;
 /**
  * The sizes of the board.
  */
-public enum BoardSize
-{
+public enum BoardSize {
 	/** 8 by 8, 3 treasures, 16 probes. */
 	SMALL(8, 8, 3, 16),
 
