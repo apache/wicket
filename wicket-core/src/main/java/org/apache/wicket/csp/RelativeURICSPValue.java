@@ -54,7 +54,12 @@ public class RelativeURICSPValue implements CSPRenderable
 	{
 		try
 		{
-			new URI("https://example.com/" + relativeUri);
+			URI uri = new URI(relativeUri);
+			if (uri.getScheme() != null || uri.getRawAuthority() != null)
+			{
+				throw new IllegalArgumentException(
+					"Expected a relative URI, but got " + relativeUri);
+			}
 		}
 		catch (URISyntaxException urise)
 		{

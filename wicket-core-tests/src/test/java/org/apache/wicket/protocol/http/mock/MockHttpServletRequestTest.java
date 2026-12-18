@@ -20,8 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Collections;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 import jakarta.servlet.http.HttpSession;
 
@@ -176,6 +179,27 @@ class MockHttpServletRequestTest extends WicketTestCase
 		headers = request.getHeaders(headerName);
 		assertEquals("completelyNewValue", headers.nextElement());
 		assertFalse(headers.hasMoreElements());
+	}
+
+	@Test
+	void headerNamesAreMatchedIgnoringCase()
+	{
+		MockHttpServletRequest request = new MockHttpServletRequest(null,
+			new MockHttpSession(null), null);
+		request.setHeader("Sec-Fetch-Site", "same-origin");
+		request.addHeader("sec-fetch-site", "cross-site");
+
+		assertEquals("same-origin", request.getHeader("SEC-FETCH-SITE"));
+		assertEquals(List.of("same-origin", "cross-site"),
+			Collections.list(request.getHeaders("sec-fetch-site")));
+		List<String> names = Collections.list(request.getHeaderNames());
+		assertTrue(names.contains("Sec-Fetch-Site"));
+		assertFalse(names.contains("sec-fetch-site"));
+
+		request.setHeader("SEC-FETCH-SITE", "none");
+		assertEquals(List.of("none"), Collections.list(request.getHeaders("Sec-Fetch-Site")));
+		assertNull(request.getHeader("Sec-Fetch-Mode"));
+		assertFalse(request.getHeaders("Sec-Fetch-Mode").hasMoreElements());
 	}
 
 	@Test

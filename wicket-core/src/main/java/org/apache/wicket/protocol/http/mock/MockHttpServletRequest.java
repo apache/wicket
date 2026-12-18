@@ -131,7 +131,7 @@ public class MockHttpServletRequest implements HttpServletRequest
 
 	private final Map<Cookies.Key, Cookie> cookies = new LinkedHashMap<>();
 
-	private final ValueMap headers = new ValueMap();
+	private final Map<String, List<String>> headers = new LinkedHashMap<>();
 
 	private String method;
 
@@ -264,14 +264,7 @@ public class MockHttpServletRequest implements HttpServletRequest
 	 */
 	public void addHeader(String name, String value)
 	{
-		@SuppressWarnings("unchecked")
-		List<String> list = (List<String>)headers.get(name);
-		if (list == null)
-		{
-			list = new ArrayList<>(1);
-			headers.put(name, list);
-		}
-		list.add(value);
+		headerValues(name).add(value);
 	}
 
 	/**
@@ -285,15 +278,34 @@ public class MockHttpServletRequest implements HttpServletRequest
 	 */
 	public void setHeader(String name, String value)
 	{
-		@SuppressWarnings("unchecked")
-		List<String> list = (List<String>)headers.get(name);
-		if (list == null)
-		{
-			list = new ArrayList<>(1);
-			headers.put(name, list);
-		}
+		List<String> list = headerValues(name);
 		list.clear();
 		list.add(value);
+	}
+
+	/** Header names are matched ignoring case, as the Servlet API requires. */
+	private List<String> headerValues(String name)
+	{
+		String key = findHeaderName(name);
+		if (key == null)
+		{
+			List<String> list = new ArrayList<>(1);
+			headers.put(name, list);
+			return list;
+		}
+		return headers.get(key);
+	}
+
+	private String findHeaderName(String name)
+	{
+		for (String key : headers.keySet())
+		{
+			if (key.equalsIgnoreCase(name))
+			{
+				return key;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -507,8 +519,8 @@ public class MockHttpServletRequest implements HttpServletRequest
 	@Override
 	public String getHeader(final String name)
 	{
-		@SuppressWarnings("unchecked")
-		final List<String> l = (List<String>)headers.get(name);
+		String key = findHeaderName(name);
+		final List<String> l = key == null ? null : headers.get(key);
 		if (l == null || l.size() < 1)
 		{
 			return null;
@@ -540,13 +552,8 @@ public class MockHttpServletRequest implements HttpServletRequest
 	@Override
 	public Enumeration<String> getHeaders(final String name)
 	{
-		@SuppressWarnings("unchecked")
-		List<String> list = (List<String>)headers.get(name);
-		if (list == null)
-		{
-			list = new ArrayList<String>();
-		}
-		return Collections.enumeration(list);
+		String key = findHeaderName(name);
+		return Collections.enumeration(key == null ? Collections.emptyList() : headers.get(key));
 	}
 
 	/**

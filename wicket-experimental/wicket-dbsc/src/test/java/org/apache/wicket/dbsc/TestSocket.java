@@ -24,6 +24,7 @@ import java.util.concurrent.Future;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.wicket.Page;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.ws.api.AbstractWebSocketConnection;
@@ -65,6 +66,8 @@ final class TestSocket extends AbstractWebSocketProcessor
 		request.addParameter("pageId", String.valueOf(page.getPageId()));
 		request.addParameter("context", page.getClass().getName());
 		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
+		request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
+			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
 		if (cookieHeader != null)
 		{
 			request.setHeader("Cookie", cookieHeader);
