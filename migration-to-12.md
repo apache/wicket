@@ -111,6 +111,23 @@ Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:
 
 Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.
 
+## Autocomplete choices use the selection event
+
+Wicket 12 removes `AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression(T)` ([#2050](https://github.com/apache/wicket/issues/2050)). Wicket no longer evaluates a choice's `onselect` attribute when the user selects that choice.
+
+Search your application code and custom renderers for `getOnSelectJavaScriptExpression`. An override without `@Override` can still compile after the upgrade. Wicket no longer calls that method, so remove it and move its selection logic into a `wicket-autocomplete-select` listener on the input. Return any per-choice values from `getChoiceData(T)`. In this example the listener uses the renderer's `code` entry as the selected text.
+
+```javascript
+const input = document.getElementById('my-autocomplete');
+input.addEventListener('wicket-autocomplete-select', event => {
+    event.detail.value = event.detail.item.dataset.code;
+});
+```
+
+Replace `my-autocomplete` with the field's rendered HTML ID. Register the listener after the input is in the DOM. For an example using the field's `renderHead()` with `OnDomReadyHeaderItem`, see the [`AbstractAutoCompleteRenderer` Javadoc](wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/autocomplete/AbstractAutoCompleteRenderer.java).
+
+The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
+
 ## New abstract methods for the data part of an Ajax response
 
 An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
@@ -201,3 +218,19 @@ getSecuritySettings().getResourceIsolationConfiguration()
 ### Tests
 
 `WicketTester` now sends the `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest` headers a browser would send: `same-origin` for a link click, a form submit or an Ajax request, `none` for a page or URL the test starts itself. Tests that invoke listeners therefore pass with the listener in place, and tests that set `sec-fetch-site` themselves no longer have to. A header the test sets is kept, so a test that sets `same-site` now gets that request aborted, as a browser would: set `same-origin` instead, or configure `setSameSiteAllowed(true)` on the policy. `WicketTester#setFetchMetadataEnabled(false)` sends no Fetch Metadata, to test a client without it. `WebSocketTester` opens its connections with the headers of a same-origin handshake.
+
+## Byte ranges: suffix ranges in `CONTENT_RANGE_STARTBYTE`, and 416 for unsatisfiable ranges
+
+`AbstractResource` now answers the byte ranges of RFC 9110 the way it defines them ([#1676](https://github.com/apache/wicket/issues/1676)). A suffix range such as `bytes=-500` gets the last 500 bytes, where it got the first 501. A range that starts at or past the end of the content gets `416 Range Not Satisfiable` with `Content-Range: bytes */<length>`, no body and caching disabled, where it got a 206 with an empty body. An invalid range such as `bytes=20-10`, or a header that cannot be parsed, is ignored and the whole content is served with 200, where it got a wrong part of the content or a 500. Of a header with several ranges only the first is served, as before; if it starts past the end, the whole content is served with 200.
+
+This changes the values behind `AbstractResource.CONTENT_RANGE_STARTBYTE` and `CONTENT_RANGE_ENDBYTE`:
+
+- For a suffix range, `CONTENT_RANGE_STARTBYTE` holds the negated suffix length, `-500`, and `CONTENT_RANGE_ENDBYTE` holds -1. Before, they held 0 and 500. For `bytes=-0`, which selects no bytes, the start is `Long.MAX_VALUE`.
+- Neither key is set for an invalid range, including `bytes=-`, or for a header that cannot be parsed.
+- `CONTENT_RANGE_ENDBYTE` may still lie past the end of the content.
+
+A resource that passes both values to `PartWriterCallback`, as `PackageResource` and `FileSystemResource` do, needs no change. A resource that skips to the start of the range itself, or writes a `Content-Range` from the values, has to resolve the start against the content length first, with `AbstractResource.firstBytePosition(startbyte, contentLength)`, and end the range at `contentLength - 1` at the latest. Otherwise its body no longer matches the `Content-Range` that `AbstractResource` writes: for `bytes=-5` on 25 bytes the header says `bytes 20-24/25`, while `skip(-5)` skips nothing and the whole content goes out.
+
+`AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
+
+`PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.

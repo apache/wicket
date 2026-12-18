@@ -28,6 +28,12 @@ public interface ILinkParser
 	/**
 	 * Parses the <code>text</code> and changes it according to the provided
 	 * <code>ILinkRenderStrategy</code> implementations.
+	 * <p>
+	 * <b>The returned text is written to the markup as is, without escaping.</b> The text
+	 * {@link SmartLinkLabel} and {@link SmartLinkMultiLineLabel} pass in has already been escaped
+	 * while their escapeModelStrings flag is set; anything the parser adds to it must be markup it
+	 * can vouch for.
+	 * </p>
 	 * 
 	 * @param text
 	 *            the input text which should be modified.

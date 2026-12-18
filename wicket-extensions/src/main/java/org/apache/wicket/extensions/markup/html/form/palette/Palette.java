@@ -50,6 +50,13 @@ import org.apache.wicket.request.resource.ResourceReference;
  * index.
  * <p>
  * You can add a {@link DefaultTheme} to style this component in a left to right fashion.
+ * <p>
+ * The display values of the options are escaped by the components that render the two lists,
+ * according to their own {@link #setEscapeModelStrings(boolean) escapeModelStrings} flag, which is
+ * set by default. Clearing the flag on the palette itself has no effect on them. <b>Clearing it on
+ * the components returned by {@link #newChoicesComponent()} and {@link #newSelectionComponent()}
+ * writes the display values to the markup as is, without escaping.</b> The option ids and the
+ * additional attributes are escaped either way.
  * 
  * @author Igor Vaynberg ( ivaynberg )
  * @param <T>

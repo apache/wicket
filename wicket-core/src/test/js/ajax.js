@@ -130,6 +130,35 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert);
 		});
 
+		test('suspendCall() fails once the evaluation is over.', assert => {
+			Wicket.assert = assert;
+			const done = assert.async();
+			assert.expect(3);
+
+			const attrs = {
+				u: 'data/ajax/suspendOutsideEvaluation.xml',
+				sh: [
+					function () {
+						const logError = Wicket.Log.error;
+						const errors = [];
+						Wicket.Log.error = function (message) {
+							errors.push(message);
+						};
+						try {
+							assert.strictEqual(Wicket.Ajax.suspendCall(), undefined,
+								'No suspension outside an evaluation');
+						} finally {
+							Wicket.Log.error = logError;
+						}
+						assert.deepEqual(errors, ["Can't suspend: no Ajax call in process"],
+							'Suspending outside an evaluation is logged');
+						done();
+					}
+				]
+			};
+			execute(attrs, assert, done);
+		});
+
 		test('processData publishes data entries in order, after evaluations.', assert => {
 			const done = assert.async();
 			assert.expect(5);
