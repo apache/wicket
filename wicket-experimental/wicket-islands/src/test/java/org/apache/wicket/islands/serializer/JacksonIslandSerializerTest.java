@@ -143,16 +143,16 @@ class JacksonIslandSerializerTest
 	void rejectsTheUtcStringOfAJavaScriptDateForALocalDate()
 	{
 		assertThrows(IslandSerializationException.class,
-			() -> serializer.fromJson("{\"from\":\"2026-12-15T23:30:00.000Z\"}", Period.class));
+			() -> serializer.fromJson("\"2026-12-15T23:30:00.000Z\"", LocalDate.class));
 	}
 
 	@Test
 	void rejectsAnOffsetForALocalDateTime()
 	{
 		assertThrows(IslandSerializationException.class,
-			() -> serializer.fromJson("{\"at\":\"2026-12-15T23:30:00.000Z\"}", Period.class));
+			() -> serializer.fromJson("\"2026-12-15T23:30:00.000Z\"", LocalDateTime.class));
 		assertThrows(IslandSerializationException.class,
-			() -> serializer.fromJson("{\"at\":\"2026-12-16T00:30:00+01:00\"}", Period.class));
+			() -> serializer.fromJson("\"2026-12-16T00:30:00+01:00\"", LocalDateTime.class));
 	}
 
 	@Test
