@@ -122,7 +122,7 @@ public class RequestsPage extends DevUtilsPage
 					.getClass()
 					.getName() : "";
 				item.add(new Label("responseTarget", new Model<>(responseTarget)));
-				item.add(new Label("alteredObjects", new Model<>(rd.getAlteredObjects())).setEscapeModelStrings(false));
+				item.add(new Label("alteredObjects", new Model<>(rd.getAlteredObjects())));
 				item.add(new Label("sessionSize", new Model<>(Bytes.bytes(rd.getSessionSize()))));
 			}
 		};

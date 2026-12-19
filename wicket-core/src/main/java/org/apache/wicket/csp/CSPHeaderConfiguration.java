@@ -126,11 +126,19 @@ public class CSPHeaderConfiguration
 	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
-	 * {@code frame-src 'self'} {@code base-uri 'self'}. This will allow most resources to be loaded
-	 * from {@code 'self'} (the current host). Scripts and styles are only allowed when rendered with
-	 * the correct nonce.
+	 * {@code frame-src 'self'} {@code base-uri 'self'}, and those of
+	 * {@link #enableStrictEmbeddingProtection()}: {@code frame-ancestors 'self'}
+	 * {@code object-src 'none'}. This will allow most resources to be loaded from {@code 'self'}
+	 * (the current host). Scripts and styles are only allowed when rendered with the correct
+	 * nonce.
 	 * Wicket will automatically add the nonces to the {@code script} and {@code link} (CSS)
 	 * elements and to the headers.
+	 * <p>
+	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
+	 * host. An application that is embedded by another host on purpose adds that host to
+	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
+	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
+	 * before a value is added to it.
 	 * <p>
 	 * A {@code report-uri} that is already configured is kept.
 	 *
@@ -146,12 +154,14 @@ public class CSPHeaderConfiguration
 			.add(FONT_SRC, SELF)
 			.add(MANIFEST_SRC, SELF)
 			.add(CHILD_SRC, SELF)
-			.add(BASE_URI, SELF);
+			.add(BASE_URI, SELF)
+			.enableStrictEmbeddingProtection();
 	}
 
 	/**
 	 * Hardens the CSP configuration by adding {@code frame-ancestors 'self'} to prevent embedding
-	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution.
+	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution. {@link #strict()}
+	 * already has both.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -180,8 +190,10 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Configures the CSP to report violations at the specified relative URI, replacing any
-	 * {@code report-uri} that is already configured.
+	 * Configures the CSP to report violations at the specified relative URI inside the application,
+	 * replacing any {@code report-uri} that is already configured. Use
+	 * {@link #add(CSPDirective, String...)} with {@link CSPDirective#REPORT_URI} to report to an
+	 * external collector.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
 	 * violations and flood your logs or even DDoS your server. In addition, it is an open endpoint
@@ -190,8 +202,11 @@ public class CSPHeaderConfiguration
 	 * prevent this.
 	 *
 	 * @param mountPath
-	 *            The path to report the violations at.
+	 *            The path to report the violations at, relative to the context root. A leading
+	 *            {@code /} is accepted and means the same thing.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when {@code mountPath} is not a relative URI or is malformed
 	 * @see <a href=
 	 *      "https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp">https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp</a>
 	 */
@@ -307,9 +322,9 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Adds the given values to the CSP directive on this configuration. A {@code report-uri} holds
-	 * a single URI, so values for {@link CSPDirective#REPORT_URI} replace the one that is already
-	 * configured.
+	 * Adds the given values to the CSP directive on this configuration. A value the directive
+	 * already holds is not added again. A {@code report-uri} holds a single URI, so values for
+	 * {@link CSPDirective#REPORT_URI} replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -329,7 +344,8 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds a free-form value to a directive for the CSP header. This is primarily meant to used for
-	 * URIs. A {@code report-uri} holds a single URI, so values for {@link CSPDirective#REPORT_URI}
+	 * URIs. A value the directive already holds is not added again. A {@code report-uri} holds a
+	 * single URI, so values for {@link CSPDirective#REPORT_URI}
 	 * replace the one that is already configured.
 	 *
 	 * @param directive
@@ -433,6 +449,10 @@ public class CSPHeaderConfiguration
 				new ClonedCSPValue(this, CSPDirective.CHILD_SRC));
 		}
 		List<CSPRenderable> values = directives.computeIfAbsent(directive, x -> new ArrayList<>());
+		if (values.contains(value))
+		{
+			return;
+		}
 		directive.checkValueForDirective(value, values);
 		values.add(value);
 	}
@@ -447,7 +467,7 @@ public class CSPHeaderConfiguration
 	 *            The current {@link RequestCycle}.
 	 * @return the rendered header.
 	 */
-	public String renderHeaderValue(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String renderHeaderValue(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return directives.entrySet()
 			.stream()

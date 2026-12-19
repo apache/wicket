@@ -29,9 +29,10 @@ import org.apache.wicket.request.cycle.RequestCycle;
  */
 public class CSPNonceHeaderResponseDecorator extends DecoratingHeaderResponse
 {
-	private final ContentSecurityPolicySettings settings;
+	private final ContentSecurityPolicySettings<?> settings;
 
-	public CSPNonceHeaderResponseDecorator(IHeaderResponse real, ContentSecurityPolicySettings settings)
+	public CSPNonceHeaderResponseDecorator(IHeaderResponse real,
+		ContentSecurityPolicySettings<?> settings)
 	{
 		super(real);
 

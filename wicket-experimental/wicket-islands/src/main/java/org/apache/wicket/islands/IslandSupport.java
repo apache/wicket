@@ -293,7 +293,7 @@ final class IslandSupport implements IClusterable
 	{
 		response.render(MetaDataHeaderItem.forMetaTag(PAGE_PROPERTIES,
 			serializer().toJson(pageProperties(component))));
-		ContentSecurityPolicySettings csp = WebApplication.get().getCspSettings();
+		ContentSecurityPolicySettings<?> csp = WebApplication.get().getPageCspSettings();
 		if (csp.isNonceEnabled())
 		{
 			response.render(new MetaDataHeaderItem(MetaDataHeaderItem.META_TAG)
