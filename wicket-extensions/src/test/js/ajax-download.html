@@ -17,25 +17,25 @@
 -->
 <html>
 <head>
-    <title>Wicket.AjaxDownload JavaScript tests</title>
-    <meta http-equiv="content-type" content="text/html; charset=UTF-8">
-    <link rel="stylesheet" href="/wicket-core/src/test/js/qunit/qunit.css" type="text/css" />
+	<title>Wicket.AjaxDownload JavaScript tests</title>
+	<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+	<link rel="stylesheet" href="/wicket-core/src/test/js/qunit/qunit.css" type="text/css" />
 </head>
 <body>
-    <div id="qunit"></div>
-    <div id="qunit-fixture"></div>
+	<div id="qunit"></div>
+	<div id="qunit-fixture"></div>
 
-    <script>
-        var version = location.search.match(/\?(.*?)(&|$)/)[1];
-        if (version === 'vanilla') {
-            document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/ajax/res/js/wicket-ajax.js'></scr" + "ipt>");
-        } else {
-            document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/resource/jquery/jquery-" + version + ".js'></scr" + "ipt>");
-            document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/ajax/res/js/wicket-ajax-jquery.js'></scr" + "ipt>");
-        }
-    </script>
- <script src="/wicket-core/src/test/js/qunit/qunit.js"></script>
- <script src="/wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/wicket-ajaxdownload.js"></script>
- <script src="ajax-download-test.js"></script>
+	<script>
+		var version = location.search.match(/\?(.*?)(&|$)/)[1];
+		if (version === 'vanilla') {
+			document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/ajax/res/js/wicket-ajax.js'></scr" + "ipt>");
+		} else {
+			document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/resource/jquery/jquery-" + version + ".js'></scr" + "ipt>");
+			document.write("<scr" + "ipt src='/wicket-core/src/main/java/org/apache/wicket/ajax/res/js/wicket-ajax-jquery.js'></scr" + "ipt>");
+		}
+	</script>
+	<script src="/wicket-core/src/test/js/qunit/qunit.js"></script>
+	<script src="/wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/wicket-ajaxdownload.js"></script>
+	<script src="ajax-download-test.js"></script>
 </body>
 </html>
