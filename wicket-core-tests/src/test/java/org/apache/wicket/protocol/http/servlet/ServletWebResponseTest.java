@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.http.servlet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,12 +31,15 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.wicket.Application;
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.settings.SecuritySettings;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.w3c.dom.Element;
@@ -263,5 +267,130 @@ class ServletWebResponseTest
 
 		ServletWebResponse webResponse = new ServletWebResponse(webRequest, httpServletResponse);
 		assertEquals(url + ";foo", webResponse.encodeRedirectURL(url));
+	}
+
+	@AfterEach
+	void detachApplication()
+	{
+		ThreadContext.setApplication(null);
+	}
+
+	@Test
+	void setContentTypeSetsNosniff()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse)
+			.setContentType("text/html");
+
+		verify(httpServletResponse).setContentType("text/html");
+		verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+	}
+
+	@Test
+	void setContentTypeWithoutTypeSetsNoHeader()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse)
+			.setContentType(null);
+
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	@Test
+	void setContentTypeWithoutApplicationSetsNoHeader()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse)
+			.setContentType("text/html");
+
+		verify(httpServletResponse).setContentType("text/html");
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	@Test
+	void setContentTypeSetsNoHeaderWhenTurnedOff()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		SecuritySettings settings = new SecuritySettings();
+		settings.getContentTypeOptionsConfiguration().setEnabled(false);
+		bindApplication(settings);
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse)
+			.setContentType("text/html");
+
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	@Test
+	void sendErrorSetsNosniff() throws IOException
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse).sendError(404,
+			null);
+
+		verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+		verify(httpServletResponse).sendError(404);
+	}
+
+	@Test
+	void sendRedirectInAnAjaxRequestSetsNosniff() throws IOException
+	{
+		ServletWebRequest webRequest = mock(ServletWebRequest.class);
+		when(webRequest.isAjax()).thenReturn(Boolean.TRUE);
+		Url baseUrl = Url.parse("./baseUrl");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("someHost");
+		baseUrl.setPort(80);
+		when(webRequest.getClientUrl()).thenReturn(baseUrl);
+		HttpServletRequest httpServletRequest = mock(HttpServletRequest.class);
+		when(webRequest.getContainerRequest()).thenReturn(httpServletRequest);
+		when(httpServletRequest.getCharacterEncoding()).thenReturn("UTF-8");
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		when(httpServletResponse.encodeRedirectURL(ArgumentMatchers.anyString()))
+			.thenReturn("./relative/path");
+		when(httpServletResponse.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(webRequest, httpServletResponse).sendRedirect("./relative/path");
+
+		verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+	}
+
+	@Test
+	void sendRedirectOutsideAnAjaxRequestSetsNoHeader() throws IOException
+	{
+		ServletWebRequest webRequest = mock(ServletWebRequest.class);
+		when(webRequest.isAjax()).thenReturn(Boolean.FALSE);
+		Url baseUrl = Url.parse("./baseUrl");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("someHost");
+		baseUrl.setPort(80);
+		when(webRequest.getClientUrl()).thenReturn(baseUrl);
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		when(httpServletResponse.encodeRedirectURL(ArgumentMatchers.anyString()))
+			.thenReturn("./relative/path");
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(webRequest, httpServletResponse).sendRedirect("./relative/path");
+
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	private void bindApplication(SecuritySettings settings)
+	{
+		Application application = mock(Application.class);
+		when(application.getSecuritySettings()).thenReturn(settings);
+		ThreadContext.setApplication(application);
 	}
 }

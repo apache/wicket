@@ -94,6 +94,18 @@ These change what users see, and can be switched off:
 - Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
 - An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
 
+## `X-Content-Type-Options: nosniff` is set on responses with a content type
+
+`ServletWebResponse` now sets the response header `X-Content-Type-Options: nosniff` whenever it sets a content type, so every page, Ajax response, resource and error page of Wicket has it, and so has an error sent with `sendError`. A browser takes the content type of such a response as it is, and refuses a script or a stylesheet that does not have the content type its context asks for. A response without a content type, such as a 302 redirect or a 304, does not get the header.
+
+A script or stylesheet that your application serves with a wrong content type, such as a JavaScript file served as `text/plain` by a resource, no longer runs in the browser, and the console says that it was refused because of its MIME type. Correct the content type of the resource.
+
+A deployment that sets the header itself, in a filter or a proxy, can turn Wicket's header off in `init()`:
+
+```java
+getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+```
+
 ## Dependencies
 
 Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.

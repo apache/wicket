@@ -26,6 +26,7 @@ import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration;
 import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration.CoepMode;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration.CoopMode;
+import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import java.util.Collection;
 import java.util.List;
 
@@ -74,6 +75,12 @@ public class SecuritySettings
 	 * This setting basically disables {@link org.apache.wicket.core.request.mapper.BookmarkableMapper}
 	 */
 	private boolean enforceMounts = false;
+
+	/**
+	 * Represents the configuration for X-Content-Type-Options headers
+	 */
+	private final ContentTypeOptionsConfiguration contentTypeOptionsConfiguration =
+		new ContentTypeOptionsConfiguration();
 
 	/**
 	 * Represents the configuration for Cross-Origin-Opener-Policy headers
@@ -337,6 +344,18 @@ public class SecuritySettings
 				DEFAULT_UNAUTHORIZED_RESOURCE_REQUEST_LISTENER :
 				listener;
 		return this;
+	}
+
+	/**
+	 * @return the configuration of the {@code X-Content-Type-Options: nosniff} header, which is set
+	 *         unless it is turned off with
+	 *         {@link ContentTypeOptionsConfiguration#setEnabled(boolean)}
+	 * @see ContentTypeOptionsConfiguration
+	 * @since 12.0.0
+	 */
+	public ContentTypeOptionsConfiguration getContentTypeOptionsConfiguration()
+	{
+		return contentTypeOptionsConfiguration;
 	}
 
 	public CrossOriginOpenerPolicyConfiguration getCrossOriginOpenerPolicyConfiguration()

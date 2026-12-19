@@ -21,7 +21,9 @@ import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
@@ -80,6 +82,10 @@ public class ServletWebResponse extends WebResponse
 	public void setContentType(String mimeType)
 	{
 		httpServletResponse.setContentType(mimeType);
+		if (mimeType != null)
+		{
+			setContentTypeOptions();
+		}
 	}
 
 	@Override
@@ -156,6 +162,7 @@ public class ServletWebResponse extends WebResponse
 	@Override
 	public void sendError(int sc, String msg)
 	{
+		setContentTypeOptions();
 		try
 		{
 			if (msg == null)
@@ -170,6 +177,16 @@ public class ServletWebResponse extends WebResponse
 		catch (IOException e)
 		{
 			throw new WicketRuntimeException(e);
+		}
+	}
+
+	private void setContentTypeOptions()
+	{
+		if (Application.exists() && Application.get().getSecuritySettings()
+			.getContentTypeOptionsConfiguration().isEnabled())
+		{
+			httpServletResponse.setHeader(ContentTypeOptionsConfiguration.HEADER_NAME,
+				ContentTypeOptionsConfiguration.NOSNIFF);
 		}
 	}
 
