@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.HttpHeaderCollection;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
@@ -872,7 +873,13 @@ public abstract class AbstractResource implements IResource
 	}
 
 	/**
-	 * Sets the response header of resource response to the response received from the attributes
+	 * Sets the response header of resource response to the response received from the attributes.
+	 * The Content Security Policy headers of {@link WebApplication#getResourceCspSettings()} are
+	 * written as well, unless their filter leaves this resource out. A
+	 * {@code Content-Security-Policy} header that the resource adds to
+	 * {@link ResourceResponse#getHeaders()} is sent next to them, and the browser enforces both
+	 * policies: the resource can make its policy stricter, not looser. A resource that needs a
+	 * looser policy is left out with the filter and sends its own.
 	 *
 	 * @param resourceResponse
 	 *            the resource response to get the header fields from
@@ -982,6 +989,8 @@ public abstract class AbstractResource implements IResource
 				webResponse.setContentLength(contentLength);
 			}
 
+			writeCspHeaders(webResponse);
+
 			// add custom headers and values
 			final HttpHeaderCollection headers = resourceResponse.getHeaders();
 
@@ -993,6 +1002,19 @@ public abstract class AbstractResource implements IResource
 				{
 					webResponse.addHeader(name, value);
 				}
+			}
+		}
+	}
+
+	private void writeCspHeaders(WebResponse response)
+	{
+		if (response.isHeaderSupported() && Application.exists()
+			&& Application.get() instanceof WebApplication application)
+		{
+			var settings = application.getResourceCspSettings();
+			if (settings.mustProtect(this))
+			{
+				settings.getHeaderWriter().write(response, RequestCycle.get());
 			}
 		}
 	}

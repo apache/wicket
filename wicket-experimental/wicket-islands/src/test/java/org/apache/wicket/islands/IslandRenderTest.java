@@ -51,7 +51,7 @@ class IslandRenderTest extends IslandTestCase
 	@Test
 	void rendersTheCspNonceForStylesTheModulesInject()
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 
 		tester.startPage(IslandTestPage.class);
 

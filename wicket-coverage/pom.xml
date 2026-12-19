@@ -175,6 +175,8 @@
 			  wicket-common-tests    its single test only opens jar files off the
 			                         classpath; no meaningful coverage
 			  wicket-js-tests        surefire is skipped there, so no jacoco.exec exists
+			  wicket-browser-tests   its tests only run with -Dwicket.selenium=true, against
+			                         a Jetty in the same JVM
 		-->
 		<dependency>
 			<groupId>org.apache.wicket</groupId>

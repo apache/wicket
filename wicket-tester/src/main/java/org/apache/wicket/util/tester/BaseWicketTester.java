@@ -93,6 +93,7 @@ import org.apache.wicket.mock.MockRequestParameters;
 import org.apache.wicket.model.PropertyModel;
 import org.apache.wicket.page.IPageManager;
 import org.apache.wicket.protocol.http.AjaxEnclosureListener;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.IMetaDataBufferingWebResponse;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.WicketFilter;
@@ -189,6 +190,11 @@ public class BaseWicketTester
 	// User may provide request header value any time. They get applied (and reset) upon next
 	// invocation of processRequest()
 	private Map<String, String> preHeader;
+
+	private boolean fetchMetadataEnabled = true;
+
+	/** Whether the next request is one the user starts rather than one a rendered page makes. */
+	private boolean startedDirectly;
 
 	/**
 	 * Creates <code>WicketTester</code> and automatically create a <code>WebApplication</code>, but
@@ -668,6 +674,82 @@ public class BaseWicketTester
 	}
 
 	/**
+	 * Sets whether requests send the Fetch Metadata headers ({@code Sec-Fetch-Site},
+	 * {@code Sec-Fetch-Mode} and {@code Sec-Fetch-Dest}) a browser would send, so that the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener} of the
+	 * application lets them through. Enabled by default.
+	 * <p>
+	 * A request made from a rendered page, such as clicking a link or submitting a form, comes from
+	 * the same origin; a request the test starts itself, with {@code startPage},
+	 * {@code startResource} or {@code executeUrl}, is one the user started; a redirect keeps the
+	 * {@code Sec-Fetch-Site} of the request that caused it. A header the test has set itself,
+	 * through {@link #addRequestHeader(String, String)} or on {@link #getRequest()}, is never
+	 * replaced, so a test can simulate a request from another origin by setting
+	 * {@code Sec-Fetch-Site} to {@code cross-site}. Disable this to simulate a client that sends no
+	 * Fetch Metadata at all.
+	 *
+	 * @param fetchMetadataEnabled
+	 *            {@code false} to send no Fetch Metadata headers the test did not set itself
+	 * @return {@code this}, for chaining
+	 * @since 12.0.0
+	 */
+	public BaseWicketTester setFetchMetadataEnabled(boolean fetchMetadataEnabled)
+	{
+		this.fetchMetadataEnabled = fetchMetadataEnabled;
+		return this;
+	}
+
+	/**
+	 * @return whether requests send the Fetch Metadata headers a browser would send
+	 * @see #setFetchMetadataEnabled(boolean)
+	 * @since 12.0.0
+	 */
+	public boolean isFetchMetadataEnabled()
+	{
+		return fetchMetadataEnabled;
+	}
+
+	private void addFetchMetadata(boolean redirect, boolean direct)
+	{
+		String site;
+		String mode = FetchMetadataResourceIsolationPolicy.MODE_NAVIGATE;
+		String dest = FetchMetadataResourceIsolationPolicy.DEST_DOCUMENT;
+		if (redirect)
+		{
+			String previousSite = lastRequest == null ? null
+				: lastRequest.getHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER);
+			site = Strings.isEmpty(previousSite) ? FetchMetadataResourceIsolationPolicy.SAME_ORIGIN
+				: previousSite;
+		}
+		else if (request.getHeader("Wicket-Ajax") != null)
+		{
+			site = FetchMetadataResourceIsolationPolicy.SAME_ORIGIN;
+			mode = FetchMetadataResourceIsolationPolicy.CORS;
+			dest = "empty";
+		}
+		else if (direct)
+		{
+			site = FetchMetadataResourceIsolationPolicy.NONE;
+		}
+		else
+		{
+			site = FetchMetadataResourceIsolationPolicy.SAME_ORIGIN;
+		}
+
+		addMissingHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER, site);
+		addMissingHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_MODE_HEADER, mode);
+		addMissingHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_DEST_HEADER, dest);
+	}
+
+	private void addMissingHeader(String name, String value)
+	{
+		if (request.getHeaders(name).hasMoreElements() == false)
+		{
+			request.setHeader(name, value);
+		}
+	}
+
+	/**
 	 * Process the request. This is a fairly central function and is almost always invoked for
 	 * executing the request.
 	 * <p>
@@ -691,6 +773,9 @@ public class BaseWicketTester
 
 		forcedHandler = forcedRequestHandler;
 
+		boolean direct = startedDirectly;
+		startedDirectly = false;
+
 		if (!redirect && getRequest().getHeader("Wicket-Ajax") == null)
 		{
 			lastRenderedPage = null;
@@ -709,6 +794,11 @@ public class BaseWicketTester
 
 			// Reset the user provided headers
 			preHeader = null;
+		}
+
+		if (fetchMetadataEnabled)
+		{
+			addFetchMetadata(redirect, direct);
 		}
 
 		applyRequest();
@@ -880,6 +970,7 @@ public class BaseWicketTester
 		// prepare request
 		request.setURL(request.getContextPath() + request.getServletPath() + "/");
 		IRequestHandler handler = new RenderPageRequestHandler(pageProvider);
+		startedDirectly = true;
 
 		// process request
 		processRequest(request, handler);
@@ -950,6 +1041,7 @@ public class BaseWicketTester
 		// prepare request
 		request.setURL(request.getContextPath() + request.getServletPath() + "/");
 		IRequestHandler handler = new ResourceReferenceRequestHandler(reference, pageParameters);
+		startedDirectly = true;
 
 		// execute request
 		processRequest(request, handler);
@@ -1314,6 +1406,7 @@ public class BaseWicketTester
 		// prepare the request
 		request.setUrl(application.getRootRequestMapper().mapHandler(
 			new BookmarkablePageRequestHandler(new PageProvider(pageClass, parameters))));
+		startedDirectly = true;
 
 		// process the request
 		processRequest();
@@ -2829,6 +2922,7 @@ public class BaseWicketTester
 		Url url = Url.parse(_url, Charset.forName(request.getCharacterEncoding()));
 		transform(url);
 		getRequest().setUrl(url);
+		startedDirectly = true;
 		processRequest();
 	}
 

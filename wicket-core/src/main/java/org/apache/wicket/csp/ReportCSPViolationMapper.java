@@ -44,9 +44,9 @@ public class ReportCSPViolationMapper extends AbstractMapper
 
 	private static final Logger log = LoggerFactory.getLogger(ReportCSPViolationMapper.class);
 
-	private final ContentSecurityPolicySettings settings;
+	private final ContentSecurityPolicySettings<?> settings;
 
-	public ReportCSPViolationMapper(ContentSecurityPolicySettings settings)
+	public ReportCSPViolationMapper(ContentSecurityPolicySettings<?> settings)
 	{
 		this.settings = settings;
 	}

@@ -178,6 +178,59 @@ To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpa
 
 Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
 
+## CSRF protection is on by default
+
+`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.
+
+The listener is configured through `getSecuritySettings().getResourceIsolationConfiguration()` in `init()`, and is created from that configuration when the application has been initialized:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true))
+	.setUnknownOutcomeAction(CsrfAction.ALLOW)
+	.addExemptedPaths("/callback");
+```
+
+`setEnabled(false)` turns it off. A subclass of the listener, for example one that overrides `isChecked`, is registered with `setListenerFactory(MyListener::new)`; its constructor takes the configuration.
+
+### An application that registers the listener itself does not start
+
+If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleListeners()`, the application now fails to start with an `IllegalStateException`, also when the configuration is disabled, because the listener Wicket registers is the only one there may be. Move its configuration to the settings: the arguments of the constructor become `setPolicies(...)`, and `setUnknownOutcomeAction`, `setDisallowedOutcomeAction`, `setErrorCode`, `setErrorMessage` and `addExemptedPaths` move to the configuration unchanged. Those methods, and the constructor that takes policies, are deprecated on the listener. A subclass is registered with `setListenerFactory`. A listener added after `init()` is not detected, and then runs next to the default one.
+
+The default listener is registered ahead of the request cycle listeners the application adds, so it sees every request before they do.
+
+`WebSocketAwareResourceIsolationRequestCycleListener` has been removed: remove its registration. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, which is all the subclass did.
+
+### Requests without Fetch Metadata are aborted
+
+By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Until Wicket 11, its default constructor also added `OriginResourceIsolationPolicy`, which decided requests without `Sec-Fetch-*` headers by their `Origin` or `Referer`. Now the outcome of such a request is unknown, and an unknown outcome aborts a listener invocation. This affects:
+
+- browsers that send no Fetch Metadata;
+- pages served over plain HTTP to a host other than `localhost`, because browsers send Fetch Metadata only to secure origins. The listener logs a warning the first time it refuses such a request;
+- HTTP clients other than browsers, and proxies that remove these headers.
+
+`setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
+
+### WebSocket connections
+
+With `wicket-native-websocket`, the opening of a WebSocket connection to a page is judged by the same configuration. Chromium sends no Fetch Metadata with a WebSocket handshake, so `wicket-native-websocket` adds a fallback policy that judges a handshake without it by its `Origin`. It is added with `addFallbackPolicies`, so it stays when the application calls `setPolicies`.
+
+That fallback accepts only an `Origin` that matches the scheme, host and port the servlet container reports for the handshake. Behind a proxy that terminates TLS, the container itself has to handle the forwarded headers, for example with Tomcat's `RemoteIpValve` or Jetty's `ForwardedRequestCustomizer`. Otherwise every connection from Chromium is closed with code 1008, while other browsers, which do send Fetch Metadata, connect. `XForwardedRequestWrapperFactory` does not apply to WebSocket connections.
+
+An application that accepts other origins as well, for example with `setSameSiteAllowed(true)`, accepts them on a handshake without Fetch Metadata with a handshake policy of its own, which is consulted before the fallback:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+		new WebSocketHandshakePolicy(new OriginResourceIsolationPolicy().addAcceptedOrigin("example.com")));
+```
+
+`addAcceptedOrigin("example.com")` accepts `example.com` and every subdomain of it.
+
+### Tests
+
+`WicketTester` now sends the `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest` headers a browser would send: `same-origin` for a link click, a form submit or an Ajax request, `none` for a page or URL the test starts itself. Tests that invoke listeners therefore pass with the listener in place, and tests that set `sec-fetch-site` themselves no longer have to. A header the test sets is kept, so a test that sets `same-site` now gets that request aborted, as a browser would: set `same-origin` instead, or configure `setSameSiteAllowed(true)` on the policy. `WicketTester#setFetchMetadataEnabled(false)` sends no Fetch Metadata, to test a client without it. `WebSocketTester` opens its connections with the headers of a same-origin handshake.
+
 ## Byte ranges: suffix ranges in `CONTENT_RANGE_STARTBYTE`, and 416 for unsatisfiable ranges
 
 `AbstractResource` now answers the byte ranges of RFC 9110 the way it defines them ([#1676](https://github.com/apache/wicket/issues/1676)). A suffix range such as `bytes=-500` gets the last 500 bytes, where it got the first 501. A range that starts at or past the end of the content gets `416 Range Not Satisfiable` with `Content-Range: bytes */<length>`, no body and caching disabled, where it got a 206 with an empty body. An invalid range such as `bytes=20-10`, or a header that cannot be parsed, is ignored and the whole content is served with 200, where it got a wrong part of the content or a 500. Of a header with several ranges only the first is served, as before; if it starts past the end, the whole content is served with 200.
@@ -193,3 +246,35 @@ A resource that passes both values to `PartWriterCallback`, as `PackageResource`
 `AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
 
 `PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
+
+## Resources are served with a Content Security Policy of their own
+
+A resource that extends `AbstractResource` now sends a `Content-Security-Policy` header with its response. Before, only pages did. The policy is not the one of the pages: it is configured in `WebApplication#getResourceCspSettings()` and is `default-src 'none'; frame-ancestors 'self'` by default, whatever `getPageCspSettings()` holds.
+
+For the stylesheets, scripts and images that a page loads nothing changes. This affects:
+
+- a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`;
+- an audio or video file that is served by a resource and opened on its own, in a tab or in a frame. Chromium does not play it under `default-src 'none'`. Allow it with `getResourceCspSettings().blocking().add(CSPDirective.MEDIA_SRC, CSPDirectiveSrcValue.SELF)`. An image opened on its own is still shown, and so is anything a page loads with `<audio>`, `<video>` or `<img>`;
+- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. Images, scripts and stylesheets that another origin loads are not affected;
+- a script that is served by a resource and started as a worker, with `new Worker(url)`, as a shared worker or as a service worker. The worker runs under the policy of its own response, so its `importScripts()`, `fetch()` and WebSocket connections are blocked. Exclude the resource with the filter;
+- an application that disabled the Content Security Policy with `getPageCspSettings().blocking().disabled()`. That call still disables the policy of the pages only. To serve the resources without the header as well, add `getResourceCspSettings().blocking().disabled()`;
+- an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
+
+In development mode the violations are reported back to the application and logged, as they are for pages.
+
+## The strict Content Security Policy has the embedding protection
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.
+
+This affects:
+
+- an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
+- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
+
+## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
+
+The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.
+
+## `ContentSecurityPolicySettings` has the type of what it protects
+
+`ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.
