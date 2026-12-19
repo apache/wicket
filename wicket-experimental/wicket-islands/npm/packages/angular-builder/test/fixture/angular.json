@@ -1,0 +1,126 @@
+{
+  "$schema": "../../../../node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": {
+    "analytics": false,
+    "cache": {
+      "enabled": false
+    }
+  },
+  "newProjectRoot": "projects",
+  "projects": {
+    "fixture": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@apache-wicket/angular-builder-islands:application",
+          "options": {
+            "browser": "src/islands/main.ts",
+            "outputPath": "dist/islands",
+            "tsConfig": "tsconfig.app.json",
+            "polyfills": [
+              "zone.js",
+              "src/polyfills.ts"
+            ],
+            "styles": [
+              "src/styles.scss",
+              {
+                "input": "src/lazy.css",
+                "bundleName": "lazy",
+                "inject": false
+              }
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "src/theme"
+              ]
+            }
+          },
+          "configurations": {
+            "production": {
+              "outputHashing": "all",
+              "optimization": true
+            },
+            "development": {
+              "optimization": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.development.ts"
+                }
+              ]
+            },
+            "layered": {
+              "globalCss": "layered",
+              "outputHashing": "all"
+            },
+            "zoneless": {
+              "polyfills": [],
+              "outputHashing": "all"
+            },
+            "localized": {
+              "localize": true
+            },
+            "delegated": {
+              "delegate": "./tools/delegate:application",
+              "outputHashing": "all"
+            },
+            "flat": {
+              "outputPath": {
+                "base": "dist/flat",
+                "browser": ""
+              },
+              "outputHashing": "all"
+            }
+          },
+          "defaultConfiguration": "production"
+        },
+        "plain": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/islands/main.ts",
+            "outputPath": "dist/plain",
+            "tsConfig": "tsconfig.app.json",
+            "polyfills": [
+              "zone.js",
+              "src/polyfills.ts"
+            ],
+            "styles": [
+              "src/styles.scss"
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "src/theme"
+              ]
+            },
+            "index": false,
+            "statsJson": true
+          }
+        },
+        "manifest": {
+          "builder": "@apache-wicket/angular-builder-islands:manifest",
+          "options": {
+            "buildTarget": "fixture:plain"
+          }
+        },
+        "unbuilt": {
+          "builder": "@apache-wicket/angular-builder-islands:manifest",
+          "options": {
+            "buildTarget": "fixture:never"
+          }
+        },
+        "never": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/islands/main.ts",
+            "outputPath": "dist/never",
+            "tsConfig": "tsconfig.app.json"
+          }
+        }
+      }
+    }
+  }
+}

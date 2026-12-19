@@ -1,0 +1,26 @@
+<html xmlns:wicket="http://wicket.apache.org">
+<body>
+<wicket:extend>
+	<p>
+		The bookings of the rooms on <a wicket:id="rooms">the rooms page</a>. The date range
+		picker in the booking dialog is an island of the same Angular application, in a Wicket
+		form: its value is a Java record of two <code>LocalDate</code>s, validated on the server
+		like any form component's.
+	</p>
+
+	<div wicket:id="bookings">
+		<p wicket:id="none">No room is booked yet.</p>
+		<table class="bookings">
+			<tr wicket:id="booking">
+				<td wicket:id="room"></td>
+				<td wicket:id="dates"></td>
+			</tr>
+		</table>
+	</div>
+
+	<p><a wicket:id="book" href="#">Book a room</a></p>
+
+	<div wicket:id="dialog"></div>
+</wicket:extend>
+</body>
+</html>

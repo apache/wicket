@@ -18,6 +18,7 @@ package org.apache.wicket.islands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,7 @@ import org.apache.wicket.RuntimeConfigurationType;
 import org.junit.jupiter.api.Test;
 
 /**
- * Island calls in deployment mode.
+ * Islands in deployment mode.
  */
 class IslandDeploymentModeTest extends IslandTestCase
 {
@@ -46,5 +47,16 @@ class IslandDeploymentModeTest extends IslandTestCase
 
 		assertEquals("error", error.get("kind"));
 		assertFalse(((List<String>)error.get("messages")).get(0).contains("secret detail"));
+	}
+
+	@Test
+	void loadsABuildFromTheClasspathWhateverItsDevServer()
+	{
+		IslandBuild angular = IslandSettings.get()
+			.addBuild("angular", "org/apache/wicket/islands/testangular/", "manifest.json")
+			.setDevServerUrl("http://localhost:4200");
+
+		assertSame(angular.getManifestModuleLoader(),
+			IslandSettings.get().getModuleLoader("screen-list"));
 	}
 }

@@ -1,0 +1,6 @@
+{
+  "name": "fixture-delegate",
+  "private": true,
+  "type": "module",
+  "builders": "./builders.json"
+}

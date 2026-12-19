@@ -108,6 +108,17 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	public static final String ATTR_PROTOCOL = "data-wicket-island-protocol";
 
 	/**
+	 * The attribute holding the URL of a module of the build the island's module comes from, for
+	 * a build that registers all its island types at once.
+	 */
+	public static final String ATTR_BUILD = "data-wicket-island-build";
+
+	/**
+	 * The attribute marking an island that brought the global style sheets of its build.
+	 */
+	public static final String ATTR_GLOBAL_STYLES = "data-wicket-island-global-styles";
+
+	/**
 	 * The version of the protocol between this module and the client-side runtime: the markup of
 	 * the host, the island state, the calls and their answers. The islands of separately built
 	 * bundles share one runtime on a page, so it also covers the contract between the runtime and
@@ -290,6 +301,46 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	 * behaviors on the island are only called on such a page when they would be on any component,
 	 * see {@link org.apache.wicket.Component#canCallListenerAfterExpiry()}.
 	 */
+	/**
+	 * Sets whether this island brings the global style sheets of its build, such as the theme and
+	 * the reset of an Angular application's <code>styles</code>, which a whole screen wants and an
+	 * island embedded in a Wicket page, such as a form field, does not. Islands want them by
+	 * default. A build of Vite has none.
+	 * <p>
+	 * <strong>Global style sheets are global.</strong> They are rendered when at least one island
+	 * on the page wants them, and then style the whole page, every other island included, until
+	 * the page is left. Turning them off for an island has no effect on a page where another
+	 * island brings them.
+	 * <p>
+	 * They are rendered before the island's own module. On a full render, with Wicket's default
+	 * header order, they come before the page's own style sheets, which then win at equal
+	 * specificity. When they first arrive with an Ajax response, they come after the page's
+	 * style sheets and win. A
+	 * {@link org.apache.wicket.markup.head.PriorityFirstComparator PriorityFirstComparator} that
+	 * renders the page's items first, set with
+	 * {@code getResourceSettings().setHeaderItemComparator(new PriorityFirstComparator(true))},
+	 * makes them win in both cases; the builder option {@code globalCss: 'layered'} makes them
+	 * lose in both.
+	 *
+	 * @param globalStyles
+	 *            whether this island brings the global style sheets of its build
+	 * @return {@code this}
+	 */
+	public final Island<P> setGlobalStyles(boolean globalStyles)
+	{
+		island.setGlobalStyles(globalStyles);
+		return this;
+	}
+
+	/**
+	 * @return whether this island brings the global style sheets of its build
+	 * @see #setGlobalStyles(boolean)
+	 */
+	public final boolean isGlobalStyles()
+	{
+		return island.isGlobalStyles();
+	}
+
 	@Override
 	public boolean canCallListenerAfterExpiry()
 	{

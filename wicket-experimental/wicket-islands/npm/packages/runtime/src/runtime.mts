@@ -18,6 +18,7 @@
 import { IslandCallError, type IslandCallErrorKind, type IslandContext, type IslandInstance,
 	type IslandModule } from './types.mts';
 import { HostFormBinding, type FormState } from './form.mts';
+import { pageProperties } from './page.mts';
 import { PROTOCOL } from './protocol.mts';
 import { ClientStores } from './store.mts';
 import { captureViewState, restoreViewState, type ViewState } from './view-state.mts';
@@ -28,6 +29,8 @@ import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_AJAX_CALL_SUCCESS,
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';
 const ATTR_PROTOCOL = 'data-wicket-island-protocol';
+const ATTR_BUILD = 'data-wicket-island-build';
+const ATTR_GLOBAL_STYLES = 'data-wicket-island-global-styles';
 const SELECTOR_STATE = ':scope > script[data-wicket-island-state]';
 const SELECTOR_ROOT = ':scope > [data-wicket-island-root]';
 
@@ -97,6 +100,12 @@ export class IslandRuntime {
 
 	private readonly refused = new WeakSet<HTMLElement>();
 
+	private readonly completeBuilds = new Set<string>();
+
+	private readonly reported = new WeakSet<Element>();
+
+	private globalStylesWarned = false;
+
 	private readonly invalidationListeners = new Set<(keys: readonly string[]) => void>();
 
 	readonly stores = new ClientStores();
@@ -109,6 +118,22 @@ export class IslandRuntime {
 		this.modules.set(type, module);
 		this.connect();
 		this.scan(document.documentElement);
+	}
+
+	/**
+	 * Marks the build whose modules are at a URL as complete: every island type it has is
+	 * registered. From then on an island the server routed to that build, but whose type was never
+	 * registered, is reported, rather than left empty without a word.
+	 */
+	completeBuild(base: string): void {
+		const build = buildOf(base);
+		if (build === undefined) {
+			console.error(`Wicket Islands: '${base}' is not the URL of a build.`);
+			return;
+		}
+		this.completeBuilds.add(build);
+		this.connect();
+		this.checkTypes(document.documentElement);
 	}
 
 	/**
@@ -128,8 +153,10 @@ export class IslandRuntime {
 		this.api = api;
 		api.Event.subscribe(TOPIC_DOM_NODE_REMOVING,
 			(_event, element: Element) => this.captureViewStates(element));
-		api.Event.subscribe(TOPIC_DOM_NODE_ADDED,
-			(_event, element: Element) => this.scan(element));
+		api.Event.subscribe(TOPIC_DOM_NODE_ADDED, (_event, element: Element) => {
+			this.scan(element);
+			this.checkTypes(element);
+		});
 		api.Event.subscribe(TOPIC_AJAX_CALL_DATA,
 			(_event, _attributes: unknown, name: string, value: string) => {
 				if (name === DATA_NAME) {
@@ -177,6 +204,53 @@ export class IslandRuntime {
 				this.attach(host as HTMLElement);
 			} catch (e) {
 				console.error(`Wicket Islands: cannot mount island host ${host.id}`, e);
+			}
+		}
+		this.checkGlobalStyles();
+	}
+
+	private checkTypes(element: Element): void {
+		if (this.completeBuilds.size === 0) {
+			return;
+		}
+		for (const host of hostsIn(element, `[${ATTR_BUILD}]`)) {
+			const type = host.getAttribute(ATTR_TYPE)!;
+			const build = buildOf(host.getAttribute(ATTR_BUILD)!);
+			if (build !== undefined && this.completeBuilds.has(build) && !this.modules.has(type) &&
+				!this.reported.has(host)) {
+				this.reported.add(host);
+				console.error(`Wicket Islands: island ${host.id} has type '${type}', which its `
+					+ `build at ${build} does not have. Is the type misspelled on the server?`);
+			}
+		}
+	}
+
+	/**
+	 * Warns, in development, when an island opted out of the global styles of its build while
+	 * another island of that build brought them, since they then apply to the whole page.
+	 */
+	private checkGlobalStyles(): void {
+		if (this.globalStylesWarned || pageProperties().development !== true) {
+			return;
+		}
+		const styled = new Map<string, Element>();
+		for (const host of hostsIn(document.documentElement, `[${ATTR_GLOBAL_STYLES}]`)) {
+			const build = buildOf(host.getAttribute(ATTR_BUILD) ?? '');
+			if (build !== undefined && !styled.has(build)) {
+				styled.set(build, host);
+			}
+		}
+		if (styled.size === 0) {
+			return;
+		}
+		for (const host of hostsIn(document.documentElement, `[${ATTR_BUILD}]`)) {
+			const bringer = styled.get(buildOf(host.getAttribute(ATTR_BUILD)!) ?? '');
+			if (bringer !== undefined && !host.hasAttribute(ATTR_GLOBAL_STYLES)) {
+				this.globalStylesWarned = true;
+				console.warn(`Wicket Islands: island ${host.id} does not want the global styles of `
+					+ `its build, but island ${bringer.id} on the same page brings them, and they `
+					+ 'apply to the whole page.');
+				return;
 			}
 		}
 	}
@@ -478,6 +552,24 @@ const AJAX_LOCATION = 'Ajax-Location';
 
 interface AjaxResponse {
 	getResponseHeader(name: string): string | null;
+}
+
+/**
+ * The directory of a URL, without a path parameter such as <code>;jsessionid</code> or a query:
+ * the build a module at that URL belongs to.
+ */
+function buildOf(url: string): string | undefined {
+	try {
+		return new URL('.', new URL(url, document.baseURI)).href;
+	} catch {
+		return undefined;
+	}
+}
+
+function hostsIn(element: Element, selector: string): Element[] {
+	const hosts: Element[] = element.matches(selector) ? [element] : [];
+	hosts.push(...element.querySelectorAll(selector));
+	return hosts;
 }
 
 function callNames(state: IslandState): readonly string[] {
