@@ -22,7 +22,9 @@ const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 // The tests run against the sources, not against the dist folders the packages publish
 const alias = [
-	{ find: /^@apache-wicket\/islands$/, replacement: source('packages/runtime/src/index.ts') },
+	{ find: /^@apache-wicket\/islands$/, replacement: source('packages/runtime/src/index.mts') },
+	{ find: /^@apache-wicket\/islands\/testing$/,
+		replacement: source('packages/runtime/src/testing.mts') },
 	{ find: /^@apache-wicket\/islands-react$/, replacement: source('packages/react/src/index.tsx') },
 	{ find: /^@apache-wicket\/islands-svelte$/,
 		replacement: source('packages/svelte/src/index.svelte.ts') }

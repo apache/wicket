@@ -46,6 +46,13 @@ import org.apache.wicket.util.lang.Args;
  * contain only what the interaction may change; the handler validates it and applies it to the
  * server-side state.
  * <p>
+ * The body of the island's tag in the markup is a placeholder, such as a skeleton of what the
+ * peer will show: it is written into the element the peer is mounted into, and replaced when the
+ * peer is mounted, or cleared when it fails to mount. It is part of the page's markup and is
+ * written as is, without escaping. It must be plain HTML: an island has no children, so a
+ * {@code wicket:id}, a {@code wicket:} tag or any other tag Wicket processes, such as one with a
+ * relative URL Wicket would rewrite, fails at render.
+ * <p>
  * <strong>The island's module is trusted like the page's markup.</strong> It runs with the page's
  * privileges: it can invoke any listener on the page as the user and read the handles of every
  * island. That trust extends to every npm package the application's build bundles, so its
@@ -117,12 +124,25 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	private final IslandSupport island;
 
 	/**
+	 * Creates an island without props. Its peer gets {@code null} as props.
+	 *
+	 * @param id
+	 *            the component id
+	 * @param type
+	 *            the island type, naming the client-side module; letters, digits, '-' and '_'
+	 */
+	public Island(String id, String type)
+	{
+		this(id, type, null);
+	}
+
+	/**
 	 * @param id
 	 *            the component id
 	 * @param type
 	 *            the island type, naming the client-side module; letters, digits, '-' and '_'
 	 * @param props
-	 *            the model of the props
+	 *            the model of the props, {@code null} for none
 	 */
 	public Island(String id, String type, IModel<P> props)
 	{
@@ -155,6 +175,11 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 
 	/**
 	 * Registers a call that returns a result.
+	 * <p>
+	 * The JSON payload the client sends is converted into the request type, and the result is
+	 * written as JSON. Either can be a record or a single value: a call registered with
+	 * {@code Long.class} takes the payload of {@code call(name, 42)}, and a {@code String} result
+	 * arrives as a string.
 	 *
 	 * @param <Q>
 	 *            the request type
@@ -163,9 +188,9 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	 * @param name
 	 *            the name the client calls
 	 * @param requestType
-	 *            the request type, {@link Void} for a call without payload
+	 *            the type the payload is converted into, {@link Void} for a call without payload
 	 * @param resultType
-	 *            the result type
+	 *            the result type, {@link Void} for a call that answers without a value
 	 * @param handler
 	 *            the handler
 	 * @return {@code this}
@@ -178,14 +203,15 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	}
 
 	/**
-	 * Registers a call that returns no result.
+	 * Registers a call that returns no result. The payload is converted into the request type as
+	 * for {@link #onCall(String, Class, Class, IslandCallHandler)}.
 	 *
 	 * @param <Q>
 	 *            the request type
 	 * @param name
 	 *            the name the client calls
 	 * @param requestType
-	 *            the request type, {@link Void} for a call without payload
+	 *            the type the payload is converted into, {@link Void} for a call without payload
 	 * @param handler
 	 *            the handler
 	 * @return {@code this}
@@ -281,7 +307,8 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	@Override
 	public void onComponentTagBody(MarkupStream markupStream, ComponentTag openTag)
 	{
-		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null));
+		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null,
+			IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	@Override
@@ -289,7 +316,7 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	{
 		super.renderHead(response);
 
-		island.renderHead(response);
+		island.renderHead(this, response);
 	}
 
 	@Override

@@ -22,14 +22,19 @@ import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.Component;
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
 import org.apache.wicket.markup.ComponentTag;
+import org.apache.wicket.markup.MarkupElement;
+import org.apache.wicket.markup.MarkupException;
+import org.apache.wicket.markup.MarkupStream;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.MetaDataHeaderItem;
 import org.apache.wicket.markup.parser.XmlTag.TagType;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.request.Request;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.io.IClusterable;
@@ -46,6 +51,11 @@ final class IslandSupport implements IClusterable
 	private static final Pattern TYPE_PATTERN = Pattern.compile("[A-Za-z0-9_-]+");
 
 	private static final int KEY_BYTES = 12;
+
+	/**
+	 * The name of the meta tag holding the page properties.
+	 */
+	static final String PAGE_PROPERTIES = "wicket-islands-page";
 
 	private record Endpoint(Class<?> requestType, IslandCallHandler<Object, Object> handler)
 		implements IClusterable
@@ -204,13 +214,49 @@ final class IslandSupport implements IClusterable
 	}
 
 	/**
+	 * Reads the body of the island's tag in the markup, which the root shows until the peer is
+	 * mounted. It is plain HTML: an island has no children, so a tag Wicket would process is
+	 * refused rather than dropped. The stream is left where it was.
+	 */
+	static CharSequence readPlaceholder(MarkupStream markupStream, ComponentTag openTag)
+	{
+		if (!openTag.isOpen())
+		{
+			return "";
+		}
+		StringBuilder body = new StringBuilder();
+		int start = markupStream.getCurrentIndex();
+		try
+		{
+			for (MarkupElement element = markupStream.get(); element != null &&
+				!element.closes(openTag); element = markupStream.next())
+			{
+				if (element instanceof ComponentTag tag)
+				{
+					throw new MarkupException(markupStream, "The body of island '" +
+						openTag.getId() + "' is a placeholder of plain HTML, which Wicket does " +
+						"not process: remove " + tag + " from it, or use an absolute URL in it.");
+				}
+				body.append(element.toCharSequence());
+			}
+		}
+		finally
+		{
+			markupStream.setCurrentIndex(start);
+		}
+		return body;
+	}
+
+	/**
 	 * @param props
 	 *            the props
 	 * @param form
 	 *            the JSON of the form state, {@code null} for an island that is no form component
+	 * @param placeholder
+	 *            the markup the root shows until the peer is mounted, written as is
 	 * @return the body of the host element after any markup of its own: the state and the root
 	 */
-	String renderState(Object props, String form)
+	String renderState(Object props, String form, CharSequence placeholder)
 	{
 		IIslandSerializer serializer = serializer();
 		String state = "{\"props\":" + serializer.toJson(props) + ",\"calls\":" +
@@ -219,7 +265,8 @@ final class IslandSupport implements IClusterable
 			",\"pageless\":" + serializer.toJson(renderPageless()) +
 			(form != null ? ",\"form\":" + form : "") + "}";
 		return "<script type=\"application/json\" " + Island.ATTR_STATE + ">" +
-			IslandJson.escapeForScript(state) + "</script><div " + Island.ATTR_ROOT + "></div>";
+			IslandJson.escapeForScript(state) + "</script><div " + Island.ATTR_ROOT + ">" +
+			placeholder + "</div>";
 	}
 
 	private Map<String, Map<String, String>> renderPageless()
@@ -242,8 +289,10 @@ final class IslandSupport implements IClusterable
 		return rendered;
 	}
 
-	void renderHead(IHeaderResponse response)
+	void renderHead(Component component, IHeaderResponse response)
 	{
+		response.render(MetaDataHeaderItem.forMetaTag(PAGE_PROPERTIES,
+			serializer().toJson(pageProperties(component))));
 		ContentSecurityPolicySettings<?> csp = WebApplication.get().getPageCspSettings();
 		if (csp.isNonceEnabled())
 		{
@@ -252,6 +301,21 @@ final class IslandSupport implements IClusterable
 				.addTagAttribute("nonce", csp.getNonce(RequestCycle.get())));
 		}
 		IslandSettings.get().getModuleLoader(type).renderHead(type, response);
+	}
+
+	/**
+	 * The properties of the page, the same for every island on it.
+	 */
+	private static Map<String, Object> pageProperties(Component component)
+	{
+		Request request = RequestCycle.get().getRequest();
+		Map<String, Object> properties = new LinkedHashMap<>();
+		properties.put("contextPath", request.getContextPath());
+		properties.put("filterPath", request.getFilterPath());
+		properties.put("locale", component.getPage().getLocale().toLanguageTag());
+		properties.put("development", Application.get().usesDevelopmentConfig());
+		properties.putAll(IslandSettings.get().getPageProperties());
+		return properties;
 	}
 
 	void detach()

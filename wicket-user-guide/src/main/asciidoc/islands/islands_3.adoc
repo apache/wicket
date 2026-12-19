@@ -30,6 +30,10 @@ public record RatingProps(int stars, int votes)
 }
 ----
 
+A record names several values. Props of one value, such as a string or a number, need no
+record around them; a plain class is refused, so map it to a record. An island without props
+is created with `new Island<Void>(id, type)`, and its peer gets `null`.
+
 The request of the `rate` call is a record too. It holds only what the call may change:
 
 [source,java]
@@ -145,3 +149,143 @@ marks as stale.
 |_useFormState()_ |Whether a form island is required and enabled, its label and its feedback
 messages.
 |===
+
+=== Before the peer is mounted
+
+A host is empty until the island's module has loaded and its peer has mounted. For a large
+island, such as a whole screen, that shows as a blank area and a layout shift. The body of the
+island's tag fills the gap: it is written into the peer's root, and replaced when the peer
+mounts.
+
+[source,html]
+----
+<div wicket:id="worklist"><div class="skeleton-table" aria-hidden="true"></div></div>
+----
+
+The body is plain HTML. An island has no children, so a `wicket:id`, a `wicket:` tag or any other
+tag Wicket would process, such as one with a relative URL Wicket would rewrite, fails when the page
+renders. A placeholder in another language comes from a locale variant of the markup file, as for
+any markup. The runtime also clears the placeholder when the peer fails to mount, so it never says
+"loading" when nothing will come. Marking it for assistive technologies, with `aria-hidden` or
+`aria-busy`, is up to the application.
+
+An adapter can also wait for the application to decide whether an island is shown at all, such as
+by checking the user's rights on the client. The Vite plugin takes a module whose default export
+is that check, for all islands or per type:
+
+[source,javascript]
+----
+wicketIslands({
+	islands: {
+		'star-rating': 'src/StarRating.tsx'
+	},
+	canMount: 'src/can-mount.ts',
+	...reactIslands
+})
+----
+
+[source,javascript]
+----
+import type { CanMount } from '@apache-wicket/islands';
+
+const canMount: CanMount = async island => (await rights()).includes(island.type);
+export default canMount;
+----
+
+The function gets the island's context, with its `type`, `key` and `props`, and may return a
+promise. The placeholder stays while it runs; an island it refuses stays empty. A hand-written
+entry passes it to _defineIsland(component, { canMount })_ instead. It decides what is shown, not
+what is sent, as <<_what_canmount_decides,the security section>> explains.
+
+=== Page properties
+
+Every page with islands carries a few facts the peers may need, which only the server knows. The
+runtime's _pageProperties()_ returns them:
+
+[options="header"]
+|===
+|Property |Value
+|`contextPath` |The context path of the web application, such as `/shop`; empty at the root.
+|`filterPath` |The path Wicket's filter is mapped to within the context, such as `/app`.
+|`locale` |The locale of the page, as a language tag such as `nl-NL`; _pageLocale()_ returns it.
+|`development` |Whether the application runs in development mode.
+|===
+
+The application adds its own with _IslandSettings#setPageProperty(name, value)_, such as the URL of
+a REST API the peers use. The value is written by the island serializer. Page properties are
+public, like props: never put a secret in them.
+
+=== Dates
+
+Dates cross the bridge as ISO-8601 strings in the shape of their Java type, and the bridge
+converts nothing. A JavaScript _Date_ is always an instant, so the bridge cannot know whether the
+Java side means a calendar day or a moment in time. The _Temporal_ API maps one to one onto
+`java.time`, and its values write the strings Jackson reads:
+
+[options="header"]
+|===
+|Java |On the wire |Temporal
+|_LocalDate_ |`"2026-12-16"` |_Temporal.PlainDate_
+|_LocalDateTime_ |`"2026-12-16T00:30:00"` |_Temporal.PlainDateTime_
+|_LocalTime_ |`"00:30:00"` |_Temporal.PlainTime_
+|_YearMonth_ |`"2026-12"` |_Temporal.PlainYearMonth_
+|_Instant_ |`"2026-12-15T23:30:00Z"` |_Temporal.Instant_
+|_OffsetDateTime_ |`"2026-12-16T00:30:00+01:00"` |_Temporal.Instant_, which drops the offset
+|_ZonedDateTime_ |`"2026-12-16T00:30:00+01:00[Europe/Amsterdam]"` |_Temporal.ZonedDateTime_
+|===
+
+Two traps come with _Date_. `JSON.stringify` writes a _Date_ as an instant in UTC, so a day picked
+in Amsterdam at 00:30 becomes the day before. And `new Date("2026-12-16")` is midnight UTC, a day
+early west of UTC. The default island serializer therefore reads a _LocalDate_ and a
+_LocalDateTime_ strictly: a string with a time or an offset is rejected, as an `invalid` call or a
+conversion error of a form island, instead of being cut to the wrong day.
+
+==== A moment in time
+
+Three Java types name a moment. They differ in what they carry besides it:
+
+* An _Instant_ is the moment alone, written in UTC. It suits a timestamp, such as when a record
+was changed, that the browser shows in the user's own time zone. _Date_ reads it, and a _Date_
+the peer sends arrives as one.
+* An _OffsetDateTime_ adds the offset from UTC the moment was recorded at, such as `+01:00`. The
+offset is fixed: it knows nothing of daylight saving time, so adding a day across the change of
+the clocks moves the local time by an hour. Use it when the offset is part of the data, such as
+the local time a measurement was taken at. _Date_ reads it, but drops the offset.
+* A _ZonedDateTime_ adds a region, such as `Europe/Amsterdam`, with its rules for daylight saving
+time. It suits an appointment that belongs to a place: a meeting at 9:00 in Amsterdam stays at
+9:00 when the clocks change. Only _Temporal.ZonedDateTime_ reads it. `new Date(...)` gives an
+Invalid Date for it, without an error, because of the region in brackets.
+
+The serializer keeps the zone or offset of a value it reads. A _ZonedDateTime_ read from a string
+without a region gets the offset as its zone, so a value the peer sends back without the region,
+as a _Date_ does with `Z`, has lost its rules for daylight saving time. An _Instant_ and an
+_OffsetDateTime_ refuse a string with a region.
+
+==== Using Date
+
+A peer that has to work with _Date_, for a component library that wants one, converts at the
+edge of the island:
+
+[source,typescript]
+----
+// Instant and OffsetDateTime: Date reads them as they are
+const changed = new Date(props.changed);
+
+// ZonedDateTime: drop the region first; the offset still gives the right moment
+const start = new Date(props.start.replace(/\[[^\]]*\]$/, ''));
+
+// LocalDate: build the day in the browser's time zone from its parts
+const [year, month, day] = props.day.split('-').map(Number);
+const date = new Date(year, month - 1, day);
+
+// and back from the parts, never with toISOString(), which gives the day in UTC
+const pad = (n: number) => String(n).padStart(2, '0');
+const value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+----
+
+A _Date_ sent in a payload arrives as an instant in UTC. Declare such a field as an _Instant_ or
+an _OffsetDateTime_; a _ZonedDateTime_ that the peer edits as a _Date_ comes back without its
+region.
+
+Temporal is in Firefox and Chrome; for Safari, import it from a ponyfill such as
+`temporal-polyfill`. Neither the runtime nor the adapters depend on it.
