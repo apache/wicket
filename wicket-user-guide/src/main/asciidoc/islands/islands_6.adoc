@@ -82,7 +82,10 @@ JSON that does not match `T` is a conversion error with the message key
 
 The form state tells the peer what the server knows about the component: `required`, `enabled`,
 its `label`, and its feedback messages of level error and up as `errors`; messages of a lower
-level, such as _info_ or _success_, are left to the page's feedback panels. A host element is a `<div>`, so it has no
+level, such as _info_ or _success_, are left to the page's feedback panels. The label and the
+messages are plain text, never HTML. Wicket's _FeedbackPanel_ escapes the messages it renders,
+which often quote what the user typed, but the peer receives them as they are: render them as
+text, or escape them before rendering them as HTML. A host element is a `<div>`, so it has no
 `disabled` attribute: the peer has to honour `enabled` itself. After an Ajax request that
 validated the form island, it sends the peer its new form state, so validation messages reach the
 peer at once. The island is not re-rendered for that, which would replace the value the user is

@@ -16,14 +16,14 @@
  */
 
 import { IslandCallError, type IslandCallErrorKind, type IslandContext, type IslandInstance,
-	type IslandModule } from './types.ts';
-import { HostFormBinding, type FormState } from './form.ts';
-import { PROTOCOL } from './protocol.ts';
-import { ClientStores } from './store.ts';
-import { captureViewState, restoreViewState, type ViewState } from './view-state.ts';
+	type IslandModule } from './types.mts';
+import { HostFormBinding, type FormState } from './form.mts';
+import { PROTOCOL } from './protocol.mts';
+import { ClientStores } from './store.mts';
+import { captureViewState, restoreViewState, type ViewState } from './view-state.mts';
 import { TOPIC_AJAX_CALL_DATA, TOPIC_AJAX_CALL_DONE, TOPIC_AJAX_CALL_SUCCESS,
 	TOPIC_DOM_NODE_ADDED, TOPIC_DOM_NODE_REMOVING, wicket, type WicketAjaxAttributes,
-	type WicketApi } from './wicket.ts';
+	type WicketApi } from './wicket.mts';
 
 const ATTR_TYPE = 'data-wicket-island';
 const ATTR_KEY = 'data-wicket-island-key';
@@ -93,6 +93,8 @@ export class IslandRuntime {
 
 	private readonly pending = new Map<string, PendingCall>();
 
+	private readonly left = new Set<PendingCall>();
+
 	private readonly refused = new WeakSet<HTMLElement>();
 
 	private readonly invalidationListeners = new Set<(keys: readonly string[]) => void>();
@@ -136,6 +138,24 @@ export class IslandRuntime {
 			});
 		api.Event.subscribe(TOPIC_AJAX_CALL_DONE, () => this.sweep());
 		api.Event.subscribe(TOPIC_AJAX_CALL_SUCCESS, () => this.sweep());
+		window.addEventListener('pageshow', event => {
+			if (event.persisted) {
+				this.rejectLeft();
+			}
+		});
+	}
+
+	/**
+	 * Rejects the calls whose answer redirected the browser away, now that it brought the page
+	 * back from its back-forward cache.
+	 */
+	private rejectLeft(): void {
+		const left = [...this.left];
+		this.left.clear();
+		for (const call of left) {
+			call.reject(new IslandCallError('navigated',
+				['The page was left before the call was answered.']));
+		}
 	}
 
 	private captureViewStates(element: Element): void {
@@ -202,6 +222,7 @@ export class IslandRuntime {
 		} catch (e) {
 			this.mounted.delete(key);
 			island.abort.abort();
+			island.root.replaceChildren();
 			throw e;
 		}
 	}
@@ -214,6 +235,7 @@ export class IslandRuntime {
 			return;
 		}
 		this.refused.add(host);
+		host.querySelector(SELECTOR_ROOT)?.replaceChildren();
 		const rendered = host.getAttribute(ATTR_PROTOCOL) ?? 'none';
 		console.error(`Wicket Islands: island ${host.id} of type '${type}' is not mounted. The ` +
 			`server rendered it for protocol ${rendered}, but its module was built for protocol ` +
@@ -260,6 +282,10 @@ export class IslandRuntime {
 				return island.state.props;
 			},
 			key: island.key,
+			type: island.type,
+			get calls() {
+				return callNames(island.state);
+			},
 			signal: island.abort.signal,
 			form: island.form,
 			onInvalidate: this.onInvalidate,
@@ -268,7 +294,7 @@ export class IslandRuntime {
 				return payload === undefined ? key : [...key, payload];
 			},
 			store: name => this.stores.get(name),
-			call: <R>(name: string, payload?: unknown) => this.call(island, name, payload) as Promise<R>
+			call: <R,>(name: string, payload?: unknown) => this.call(island, name, payload) as Promise<R>
 		};
 	}
 
@@ -336,11 +362,15 @@ export class IslandRuntime {
 
 	/**
 	 * Ends a page-bound call whose response carried no answer. After a redirect the page goes
-	 * away, so the call is left unsettled rather than failed.
+	 * away, so the call is left unsettled rather than failed, unless the page comes back.
 	 */
 	private unanswered(id: string, sent: boolean, redirected: boolean): void {
 		if (redirected) {
-			this.pending.delete(id);
+			const pending = this.pending.get(id);
+			if (pending) {
+				this.pending.delete(id);
+				this.left.add(pending);
+			}
 			return;
 		}
 		this.fail(id, 'error', sent ? 'The server did not answer the call.'
@@ -448,6 +478,16 @@ const AJAX_LOCATION = 'Ajax-Location';
 
 interface AjaxResponse {
 	getResponseHeader(name: string): string | null;
+}
+
+function callNames(state: IslandState): readonly string[] {
+	const names = new Set(state.calls);
+	if (state.pageless) {
+		for (const name of Object.keys(state.pageless)) {
+			names.add(name);
+		}
+	}
+	return [...names];
 }
 
 function unmounted(): IslandCallError {
