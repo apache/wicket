@@ -15,7 +15,7 @@
    limitations under the License.
 ////
 
-In addition to specific components, Wicket offers also a set of built in AJAX behaviors that can be used to easily add AJAX functionalities to existing components. As we will see in this paragraph AJAX behaviors can be used also to ajaxify components that weren't initially designed to work with this technology. All the following behaviors are inside package _org.apache.wicket.ajax_. 
+In addition to specific components, Wicket offers also a set of built in AJAX behaviors that can be used to easily add AJAX functionalities to existing components. As we will see in this paragraph AJAX behaviors can be used also to ajaxify components that weren't initially designed to work with this technology. The core behaviors in this section are in package _org.apache.wicket.ajax_.
 
 === AjaxEventBehavior
 
@@ -137,3 +137,20 @@ add(dynamicLabel);
 ----
 
 NOTE: By default AJAX components and behaviors are _stateful_, but as we will see very soon they can be easily turned to stateless if we need to use them in stateless pages.
+
+=== AjaxDownloadBehavior
+
+`AjaxDownloadBehavior` in `wicket-extensions` starts a download from an AJAX request.
+When using a `ResourceReference` with `Location.IFrame`, `Location.SameWindow`, or
+`Location.NewWindow`, call `AjaxDownloadBehavior.markCompleted(attributes)` from the
+resource's `respond()` method to send the completion signal.
+
+In development mode, if the browser is still checking for a result after 30 seconds,
+it logs one warning that mentions `markCompleted()`. The file may already have arrived.
+After the warning, the browser keeps checking until it detects a result or the
+configured polling limit expires.
+
+To stop checking after a set time, call `download.setPollingTimeout(60000)` for a
+one-minute limit. The default is `0`, which leaves polling unlimited. If the limit
+expires without a result, Wicket stops checking, leaves the iframe or window in place,
+and invokes no download callback. The limit does not apply to `Location.Blob`.

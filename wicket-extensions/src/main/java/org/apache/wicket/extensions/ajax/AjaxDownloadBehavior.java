@@ -71,6 +71,13 @@ import com.github.openjson.JSONObject;
  * {@link org.apache.wicket.request.resource.ResourceStreamResource#setFileName(String)} or
  * {@link org.apache.wicket.request.resource.AbstractResource.ResourceResponse#setFileName(String)}</p>
  *
+ * <p>In development mode, the browser logs one warning if it is still checking for a result
+ * after 30 seconds in {@link Location#IFrame}, {@link Location#SameWindow}, or
+ * {@link Location#NewWindow} mode. If the download uses a {@link ResourceReference},
+ * check that its resource calls {@link #markCompleted(Attributes)} when responding.
+ * After the warning, the browser keeps checking until it detects a result or the
+ * configured polling limit expires.</p>
+ *
  * @author svenmeier
  * @author Martin Grigorov
  * @author Maxim Solodovnik
@@ -131,6 +138,8 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	private PageParameters resourceParameters;
 
 	private Location location = Location.Blob;
+
+	private int pollingTimeoutMillis;
 
 	private CookieDefaults.SameSite sameSite = CookieDefaults.SameSite.Lax;
 
@@ -282,6 +291,12 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 		settings.put("downloadUrl", url);
 		settings.put("sameSite", generateSameSiteAttribute());
 		settings.put("method", getLocation().name().toLowerCase(Locale.ROOT));
+		settings.put("developmentMode", getComponent().getApplication().usesDevelopmentConfig());
+
+		if (pollingTimeoutMillis > 0)
+		{
+			settings.put("pollingTimeoutMillis", pollingTimeoutMillis);
+		}
 
 		handler.appendJavaScript(String.format("Wicket.AjaxDownload.initiate(%s);", settings));
 
@@ -364,6 +379,26 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 
 	public AjaxDownloadBehavior setLocation(final Location location) {
 		this.location = Args.notNull(location, "location");
+		return this;
+	}
+
+	/**
+	 * Sets the time limit for checking the result of a download using {@link Location#IFrame},
+	 * {@link Location#SameWindow}, or {@link Location#NewWindow}. By default checking has no
+	 * time limit. When the limit expires without a result, the browser stops checking and
+	 * leaves the iframe or window in place. No download callback is invoked on expiry.
+	 *
+	 * @param timeoutMillis
+	 *            polling time limit in milliseconds, or zero to disable the limit
+	 * @return this behavior, for method chaining
+	 * @throws IllegalArgumentException
+	 *             if the limit is negative
+	 * @since 12.0.0
+	 */
+	public AjaxDownloadBehavior setPollingTimeout(int timeoutMillis)
+	{
+		Args.isTrue(timeoutMillis >= 0, "Polling timeout must not be negative.");
+		pollingTimeoutMillis = timeoutMillis;
 		return this;
 	}
 
