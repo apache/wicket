@@ -348,7 +348,7 @@ public class SecuritySettings
 
 	/**
 	 * @return the configuration of the {@code X-Content-Type-Options: nosniff} header, which is set
-	 *         unless it is turned off with
+	 *         on every response unless it is turned off with
 	 *         {@link ContentTypeOptionsConfiguration#setEnabled(boolean)}
 	 * @see ContentTypeOptionsConfiguration
 	 * @since 12.0.0

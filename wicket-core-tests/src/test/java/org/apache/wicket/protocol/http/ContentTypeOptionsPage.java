@@ -25,6 +25,8 @@ import org.apache.wicket.markup.html.image.Image;
 import org.apache.wicket.markup.html.link.DownloadLink;
 import org.apache.wicket.markup.html.link.Link;
 import org.apache.wicket.markup.html.link.ResourceLink;
+import org.apache.wicket.request.flow.ResetResponseException;
+import org.apache.wicket.request.handler.EmptyRequestHandler;
 import org.apache.wicket.request.handler.TextRequestHandler;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.request.resource.ByteArrayResource;
@@ -96,6 +98,29 @@ public class ContentTypeOptionsPage extends WebPage
 			{
 				getRequestCycle().scheduleRequestHandlerAfterCurrent(
 					new TextRequestHandler("text/plain", "UTF-8", "a"));
+			}
+		});
+		add(new Link<Void>("empty")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void onClick()
+			{
+				getRequestCycle().scheduleRequestHandlerAfterCurrent(new EmptyRequestHandler());
+			}
+		});
+		add(new Link<Void>("reset")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void onClick()
+			{
+				throw new ResetResponseException(new EmptyRequestHandler())
+				{
+					private static final long serialVersionUID = 1L;
+				};
 			}
 		});
 		add(new Link<Void>("notFound")

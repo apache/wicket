@@ -21,18 +21,16 @@ package org.apache.wicket.protocol.http;
  * content type of a response as it is: it does not guess a type from the content, and it refuses
  * a script or a stylesheet that does not have the type its context asks for.
  * <p>
- * {@link org.apache.wicket.protocol.http.servlet.ServletWebResponse} sets the header on every
- * response whose content type it sets, such as a page, an Ajax response or a resource, and on a
- * response sent with {@code sendError}. A response without a content type does not get it,
- * because a browser would refuse such a response as a script. That includes a 302 redirect and a
- * {@code 304 Not Modified}, for which the browser keeps the header of the response it has
- * stored. The header is also missing on a content type that application code sets with
- * {@code setHeader} or on the container response itself, on a static file, also one that
- * {@link WicketServlet} serves itself, and on the error page for a request that no mapper
- * handles.
+ * {@link org.apache.wicket.protocol.http.servlet.ServletWebResponse} sets the header when it is
+ * created and again after it is reset, so every response of Wicket has it, whatever its content
+ * type: a page, an Ajax response, a resource, a redirect, a {@code 304 Not Modified}, an error
+ * page and a response without a content type. The response to a request that Wicket passes on to
+ * the next filter or servlet has it as well, and so has a file that {@link WicketServlet} serves
+ * itself. A response that {@link WicketFilter} sends before it creates the
+ * {@code ServletWebResponse}, such as the answer to an {@code OPTIONS} request, does not get it.
  * <p>
- * The setting is read for every response. A deployment that sets the header in a proxy or a
- * filter can turn it off in {@link WebApplication#init()}:
+ * The setting is read when a response is created. A deployment that sets the header in a proxy or
+ * a filter can turn it off in {@link WebApplication#init()}:
  *
  * <pre>
  * &#064;Override

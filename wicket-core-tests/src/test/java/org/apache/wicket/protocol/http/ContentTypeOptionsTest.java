@@ -72,7 +72,7 @@ class ContentTypeOptionsTest extends WicketTestCase
 	}
 
 	@Test
-	void pageRenderedAfterARedirectHasTheHeaderAndTheRedirectHasNot()
+	void redirectAndThePageRenderedAfterItHaveTheHeader()
 	{
 		tester.clickLink("redirect");
 
@@ -81,7 +81,8 @@ class ContentTypeOptionsTest extends WicketTestCase
 		List<MockHttpServletResponse> previous = tester.getPreviousResponses();
 		MockHttpServletResponse redirect = previous.get(previous.size() - 2);
 		assertEquals(HttpServletResponse.SC_MOVED_TEMPORARILY, redirect.getStatus());
-		assertNull(redirect.getHeader(HEADER_NAME));
+		assertNull(redirect.getContentType());
+		assertNosniff(redirect);
 	}
 
 	@Test
@@ -147,32 +148,52 @@ class ContentTypeOptionsTest extends WicketTestCase
 	}
 
 	@Test
-	void resourceWithoutContentTypeHasNoHeader()
+	void resourceWithoutContentTypeHasTheHeader()
 	{
 		tester.startResource(ContentTypeOptionsPage.WITHOUT_TYPE);
 
 		assertNull(tester.getLastResponse().getContentType());
-		assertNull(tester.getLastResponse().getHeader(HEADER_NAME));
+		assertNosniff();
 	}
 
 	@Test
-	void resourceWithoutContentTypeRequestedThroughALinkHasNoHeader()
+	void resourceWithoutContentTypeRequestedThroughALinkHasTheHeader()
 	{
 		tester.clickLink("withoutType");
 
 		assertNull(tester.getLastResponse().getContentType());
-		assertNull(tester.getLastResponse().getHeader(HEADER_NAME));
+		assertNosniff();
 	}
 
 	@Test
-	void notModifiedResponseHasNoHeader()
+	void responseWithoutContentTypeHasTheHeader()
+	{
+		tester.clickLink("empty");
+
+		assertEquals(HttpServletResponse.SC_OK, tester.getLastResponse().getStatus());
+		assertNull(tester.getLastResponse().getContentType());
+		assertNosniff();
+	}
+
+	@Test
+	void responseResetByAnExceptionHasTheHeader()
+	{
+		tester.clickLink("reset");
+
+		assertEquals(HttpServletResponse.SC_OK, tester.getLastResponse().getStatus());
+		assertNull(tester.getLastResponse().getContentType());
+		assertNosniff();
+	}
+
+	@Test
+	void notModifiedResponseHasTheHeader()
 	{
 		Instant nextWeek = Instant.now().plus(7, ChronoUnit.DAYS);
 		tester.getRequest().addDateHeader("If-Modified-Since", nextWeek.toEpochMilli());
 		tester.startResourceReference(WicketAjaxJQueryResourceReference.get());
 
 		assertEquals(HttpServletResponse.SC_NOT_MODIFIED, tester.getLastResponse().getStatus());
-		assertNull(tester.getLastResponse().getHeader(HEADER_NAME));
+		assertNosniff();
 	}
 
 	@Test
@@ -225,6 +246,13 @@ class ContentTypeOptionsTest extends WicketTestCase
 		tester.startPage(new ContentTypeOptionsPage(file));
 		tester.clickLink("notFound");
 		assertNoHeader();
+
+		tester.startPage(new ContentTypeOptionsPage(file));
+		tester.clickLink("reset");
+		assertNoHeader();
+
+		tester.startResource(ContentTypeOptionsPage.WITHOUT_TYPE);
+		assertNoHeader();
 	}
 
 	@Test
@@ -233,19 +261,27 @@ class ContentTypeOptionsTest extends WicketTestCase
 		ContentTypeOptionsConfiguration configuration = tester.getApplication()
 			.getSecuritySettings().getContentTypeOptionsConfiguration();
 
+		// WicketTester creates the response of a request when the request before it ends
 		configuration.setEnabled(false);
+		tester.startResource(ContentTypeOptionsPage.TEXT);
 		tester.startResource(ContentTypeOptionsPage.TEXT);
 		assertNoHeader();
 
 		configuration.setEnabled(true);
+		tester.startResource(ContentTypeOptionsPage.TEXT);
 		tester.startResource(ContentTypeOptionsPage.TEXT);
 		assertNosniff();
 	}
 
 	private void assertNosniff()
 	{
-		assertEquals(NOSNIFF, tester.getLastResponse().getHeader(HEADER_NAME));
-		assertEquals(1, tester.getLastResponse().getHeaders(HEADER_NAME).size());
+		assertNosniff(tester.getLastResponse());
+	}
+
+	private static void assertNosniff(MockHttpServletResponse response)
+	{
+		assertEquals(NOSNIFF, response.getHeader(HEADER_NAME));
+		assertEquals(1, response.getHeaders(HEADER_NAME).size());
 	}
 
 	private void assertNoHeader()

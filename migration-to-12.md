@@ -94,18 +94,6 @@ These change what users see, and can be switched off:
 - Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
 - An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
 
-## `X-Content-Type-Options: nosniff` is set on responses with a content type
-
-`ServletWebResponse` now sets the response header `X-Content-Type-Options: nosniff` whenever it sets a content type, so every page, Ajax response, resource and error page of Wicket has it, and so has an error sent with `sendError`. A browser takes the content type of such a response as it is, and refuses a script or a stylesheet that does not have the content type its context asks for. A response without a content type, such as a 302 redirect or a 304, does not get the header.
-
-A script or stylesheet that your application serves with a wrong content type, such as a JavaScript file served as `text/plain` by a resource, no longer runs in the browser, and the console says that it was refused because of its MIME type. Correct the content type of the resource.
-
-A deployment that sets the header itself, in a filter or a proxy, can turn Wicket's header off in `init()`:
-
-```java
-getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
-```
-
 ## Dependencies
 
 Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.
@@ -261,6 +249,20 @@ For the stylesheets, scripts and images that a page loads nothing changes. This 
 - an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
 
 In development mode the violations are reported back to the application and logged, as they are for pages.
+
+## `X-Content-Type-Options: nosniff` is set on every response
+
+`ServletWebResponse` now sets the response header `X-Content-Type-Options: nosniff` when it is created and again after `reset()`, so every response of Wicket has it, whatever its content type: pages, Ajax responses, resources, redirects, `304 Not Modified`, error pages and responses without a content type. The response to a request that Wicket passes on to the next filter or servlet has it as well. A browser takes the content type of such a response as it is: it does not guess a type from the content, and it refuses a script or a stylesheet that does not have the content type its context asks for.
+
+A script or stylesheet that your application serves with a wrong content type or without one, such as a JavaScript file served as `text/plain` by a resource, no longer runs in the browser, and the console says that it was refused because of its MIME type. A file served without a content type and opened on its own is no longer shown as what its content looks like: Chromium shows it as plain text. Correct the content type of the resource.
+
+A resource that adds `X-Content-Type-Options: nosniff` to the headers of its `ResourceResponse` now sends the header twice, because `AbstractResource` adds those headers with `addHeader`. Remove the header from such resources.
+
+A deployment that sets the header itself, in a filter or a proxy, can turn Wicket's header off in `init()`:
+
+```java
+getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+```
 
 ## The strict Content Security Policy has the embedding protection
 

@@ -33,6 +33,10 @@ import org.apache.wicket.util.string.Strings;
 
 /**
  * WebResponse that wraps a {@link ServletWebResponse}.
+ * <p>
+ * It sets the {@code X-Content-Type-Options: nosniff} header on the response when it is created
+ * and again after {@link #reset()}, whatever the content type of the response, unless the
+ * {@link ContentTypeOptionsConfiguration} of the application turns it off.
  * 
  * @author Matej Knopp
  */
@@ -56,6 +60,7 @@ public class ServletWebResponse extends WebResponse
 
 		this.httpServletResponse = httpServletResponse;
 		this.webRequest = webRequest;
+		setContentTypeOptions();
 	}
 
 	@Override
@@ -82,10 +87,6 @@ public class ServletWebResponse extends WebResponse
 	public void setContentType(String mimeType)
 	{
 		httpServletResponse.setContentType(mimeType);
-		if (mimeType != null)
-		{
-			setContentTypeOptions();
-		}
 	}
 
 	@Override
@@ -162,7 +163,6 @@ public class ServletWebResponse extends WebResponse
 	@Override
 	public void sendError(int sc, String msg)
 	{
-		setContentTypeOptions();
 		try
 		{
 			if (msg == null)
@@ -346,6 +346,7 @@ public class ServletWebResponse extends WebResponse
 		super.reset();
 		httpServletResponse.reset();
 		redirect = false;
+		setContentTypeOptions();
 	}
 
 	@Override
