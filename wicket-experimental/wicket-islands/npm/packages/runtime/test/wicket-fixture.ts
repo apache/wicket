@@ -17,7 +17,7 @@
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { PROTOCOL } from '../src/protocol';
+import { PROTOCOL } from '../src/protocol.mts';
 
 /**
  * Loads Wicket's plain JavaScript Ajax library into the test window, with a fake transport: a

@@ -32,7 +32,9 @@ const DEV_PATH = '/@wicket-islands/';
  * entry in the manifest. Its entry module imports the island's module, turns its default export
  * into an island with the `defineIsland` of the island's adapter when it has one, and registers it
  * with the runtime. Islands of several frameworks can be built together, each type naming its own
- * adapter. In development, the entry for a type is served at `/@wicket-islands/<type>`.
+ * adapter. With a `canMount` module, the entry passes its default export to `defineIsland`, which
+ * shows the island only when it allows it. In development, the entry for a type is served at
+ * `/@wicket-islands/<type>`.
  *
  * @param {import('./index').WicketIslandsOptions} options
  * @returns {import('vite').Plugin}
@@ -40,11 +42,19 @@ const DEV_PATH = '/@wicket-islands/';
 export default function wicketIslands(options) {
 	const islands = Object.fromEntries(Object.entries(options.islands)
 		.map(([type, island]) => [type, typeof island === 'string'
-			? { module: island, adapter: options.adapter }
-			: { module: island.module, adapter: island.adapter ?? options.adapter }]));
-	for (const type of Object.keys(islands)) {
+			? { module: island, adapter: options.adapter, canMount: options.canMount }
+			: {
+				module: island.module,
+				adapter: island.adapter ?? options.adapter,
+				canMount: island.canMount ?? options.canMount
+			}]));
+	for (const [type, island] of Object.entries(islands)) {
 		if (!TYPE_PATTERN.test(type)) {
 			throw new Error(`Invalid island type '${type}': use letters, digits, '-' and '_'.`);
+		}
+		if (island.canMount && !island.adapter) {
+			throw new Error(`Island type '${type}' has a canMount module, but no adapter to pass ` +
+				'it to.');
 		}
 	}
 
@@ -109,7 +119,12 @@ export default function wicketIslands(options) {
 			lines.push(
 				`import island from ${JSON.stringify(toPosixPath(path.resolve(root, island.module)))};`,
 				`import { registerIsland } from '@apache-wicket/islands';`);
-			if (island.adapter) {
+			if (island.adapter && island.canMount) {
+				lines.push(
+					`import canMount from ${JSON.stringify(toPosixPath(path.resolve(root, island.canMount)))};`,
+					`import { defineIsland } from ${JSON.stringify(island.adapter)};`,
+					`registerIsland(${JSON.stringify(type)}, defineIsland(island, { canMount }));`);
+			} else if (island.adapter) {
 				lines.push(
 					`import { defineIsland } from ${JSON.stringify(island.adapter)};`,
 					`registerIsland(${JSON.stringify(type)}, defineIsland(island));`);

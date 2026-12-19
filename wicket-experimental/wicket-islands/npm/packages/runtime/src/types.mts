@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import type { FormBinding } from './form.ts';
-import type { ClientStore } from './store.ts';
+import type { FormBinding } from './form.mts';
+import type { ClientStore } from './store.mts';
 
 /**
  * The client-side half of an island: what a framework adapter provides for an island type.
@@ -58,6 +58,17 @@ export interface IslandContext<P> {
 	readonly key: string;
 
 	/**
+	 * The island type, as the server rendered it.
+	 */
+	readonly type: string;
+
+	/**
+	 * The names of the island's calls, page-bound and page-less, as of the last time the server
+	 * rendered the island: a re-render can add or drop names.
+	 */
+	readonly calls: readonly string[];
+
+	/**
 	 * Aborted when the island is unmounted, before any of its pending calls settles.
 	 */
 	readonly signal: AbortSignal;
@@ -96,15 +107,27 @@ export interface IslandContext<P> {
 	 * the page lock; its answer carries invalidations but no component updates.
 	 *
 	 * A page-bound call the server answers with a redirect, such as to the sign-in page after
-	 * the session expired, never settles: the browser leaves the page instead.
+	 * the session expired, does not settle: the browser leaves the page instead. Should the
+	 * browser restore the page from its back-forward cache, the call is rejected as `navigated`.
 	 */
 	call<R = unknown>(name: string, payload?: unknown): Promise<R>;
 }
 
 /**
- * Why a call failed.
+ * Why a call failed:
+ *
+ * - `invalid`: the server rejected the call or its payload, with messages saying why.
+ * - `forbidden`: the call is not allowed.
+ * - `expired`: the page, or the handle of a page-less call, has expired.
+ * - `error`: anything else.
+ * - `network`: the request did not complete.
+ * - `navigated`: the server answered with a redirect, the browser left the page, and then
+ *   restored it from its back-forward cache. This is not a failure: the redirect was usually the
+ *   answer, so the call has most likely been carried out. Reset a busy state; do not report an
+ *   error or offer a reload.
  */
-export type IslandCallErrorKind = 'invalid' | 'forbidden' | 'expired' | 'error' | 'network';
+export type IslandCallErrorKind =
+	'invalid' | 'forbidden' | 'expired' | 'error' | 'network' | 'navigated';
 
 const BRAND = Symbol.for('wicket-islands.IslandCallError');
 
@@ -136,3 +159,13 @@ export class IslandCallError extends Error {
 		Object.defineProperty(this, BRAND, { value: true });
 	}
 }
+
+/**
+ * Decides whether an island is shown, before its component is created: an application-wide
+ * check such as the user's rights, given the island's context. It may return a promise. An
+ * island it refuses stays empty.
+ *
+ * It decides what is shown, not what is sent: the props of a refused island are in the page all
+ * the same. Whatever the user may not see, the server must not render.
+ */
+export type CanMount = (island: IslandContext<unknown>) => boolean | PromiseLike<boolean>;
