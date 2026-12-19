@@ -21,8 +21,10 @@ import static org.apache.wicket.csp.CSPDirective.CHILD_SRC;
 import static org.apache.wicket.csp.CSPDirective.CONNECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.DEFAULT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FONT_SRC;
+import static org.apache.wicket.csp.CSPDirective.FRAME_ANCESTORS;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
+import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.REQUIRE_TRUSTED_TYPES_FOR;
 import static org.apache.wicket.csp.CSPDirective.SCRIPT_SRC;
@@ -77,7 +79,8 @@ public class CSPHeaderConfiguration
 	private String reportUriMountPath = null;
 
 	/**
-	 * Removes all directives from the CSP, returning an empty configuration.
+	 * Removes all directives from the CSP, including {@code report-uri}, returning an empty
+	 * configuration.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -100,12 +103,14 @@ public class CSPHeaderConfiguration
 	 * bug). Because older application often rely on inline scripting and styling, this CSP can be
 	 * used as a stepping stone for older Wicket applications, before switching to {@link #strict}.
 	 * Using a CSP with unsafe directives is still more secure than using no CSP at all.
+	 * <p>
+	 * A {@code report-uri} that is already configured is kept.
 	 *
 	 * @return {@code this} for chaining.
 	 */
 	public CSPHeaderConfiguration unsafeInline()
 	{
-		return clear().add(DEFAULT_SRC, NONE)
+		return clearAllButReportUri().add(DEFAULT_SRC, NONE)
 			.add(SCRIPT_SRC, SELF, UNSAFE_INLINE, UNSAFE_EVAL)
 			.add(STYLE_SRC, SELF, UNSAFE_INLINE)
 			.add(IMG_SRC, SELF)
@@ -121,17 +126,27 @@ public class CSPHeaderConfiguration
 	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
-	 * {@code frame-src 'self'} {@code base-uri 'self'}. This will allow most resources to be loaded
-	 * from {@code 'self'} (the current host). Scripts and styles are only allowed when rendered with
-	 * the correct nonce.
+	 * {@code frame-src 'self'} {@code base-uri 'self'}, and those of
+	 * {@link #enableStrictEmbeddingProtection()}: {@code frame-ancestors 'self'}
+	 * {@code object-src 'none'}. This will allow most resources to be loaded from {@code 'self'}
+	 * (the current host). Scripts and styles are only allowed when rendered with the correct
+	 * nonce.
 	 * Wicket will automatically add the nonces to the {@code script} and {@code link} (CSS)
 	 * elements and to the headers.
+	 * <p>
+	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
+	 * host. An application that is embedded by another host on purpose adds that host to
+	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
+	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
+	 * before a value is added to it.
+	 * <p>
+	 * A {@code report-uri} that is already configured is kept.
 	 *
 	 * @return {@code this} for chaining.
 	 */
 	public CSPHeaderConfiguration strict()
 	{
-		return clear().add(DEFAULT_SRC, NONE)
+		return clearAllButReportUri().add(DEFAULT_SRC, NONE)
 			.add(SCRIPT_SRC, STRICT_DYNAMIC, NONCE)
 			.add(STYLE_SRC, NONCE)
 			.add(IMG_SRC, SELF)
@@ -139,11 +154,25 @@ public class CSPHeaderConfiguration
 			.add(FONT_SRC, SELF)
 			.add(MANIFEST_SRC, SELF)
 			.add(CHILD_SRC, SELF)
-			.add(BASE_URI, SELF);
+			.add(BASE_URI, SELF)
+			.enableStrictEmbeddingProtection();
 	}
 
 	/**
-	 * Configures the CSP to report violations back at the application.
+	 * Hardens the CSP configuration by adding {@code frame-ancestors 'self'} to prevent embedding
+	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution. {@link #strict()}
+	 * already has both.
+	 *
+	 * @return {@code this} for chaining.
+	 */
+	public CSPHeaderConfiguration enableStrictEmbeddingProtection()
+	{
+		return add(FRAME_ANCESTORS, SELF).add(OBJECT_SRC, NONE);
+	}
+
+	/**
+	 * Configures the CSP to report violations back at the application, replacing any
+	 * {@code report-uri} that is already configured.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
 	 * violations and flood your logs or even DDoS your server. In addition, it is an open endpoint
@@ -161,7 +190,10 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Configures the CSP to report violations at the specified relative URI.
+	 * Configures the CSP to report violations at the specified relative URI inside the application,
+	 * replacing any {@code report-uri} that is already configured. Use
+	 * {@link #add(CSPDirective, String...)} with {@link CSPDirective#REPORT_URI} to report to an
+	 * external collector.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
 	 * violations and flood your logs or even DDoS your server. In addition, it is an open endpoint
@@ -170,8 +202,11 @@ public class CSPHeaderConfiguration
 	 * prevent this.
 	 *
 	 * @param mountPath
-	 *            The path to report the violations at.
+	 *            The path to report the violations at, relative to the context root. A leading
+	 *            {@code /} is accepted and means the same thing.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when {@code mountPath} is not a relative URI or is malformed
 	 * @see <a href=
 	 *      "https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp">https://scotthelme.co.uk/just-how-much-traffic-can-you-generate-using-csp</a>
 	 */
@@ -267,7 +302,11 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Removes the given directive from the configuration.
+	 * Removes the given directive from the configuration. Every {@link ClonedCSPValue} of this
+	 * configuration that copies the directive is removed with it, such as the {@code frame-src}
+	 * value that is added along with {@code child-src}. A directive left without values by that is
+	 * removed as well. A copy of a directive that is removed only because it became empty is not
+	 * followed.
 	 *
 	 * @param directive
 	 *            The directive to remove.
@@ -276,11 +315,16 @@ public class CSPHeaderConfiguration
 	public CSPHeaderConfiguration remove(CSPDirective directive)
 	{
 		directives.remove(directive);
+		directives.values()
+			.removeIf(values -> values.removeIf(value -> value instanceof ClonedCSPValue clone
+				&& clone.isCloneOf(this, directive)) && values.isEmpty());
 		return recalculateState();
 	}
 
 	/**
-	 * Adds the given values to the CSP directive on this configuraiton.
+	 * Adds the given values to the CSP directive on this configuration. A value the directive
+	 * already holds is not added again. A {@code report-uri} holds a single URI, so values for
+	 * {@link CSPDirective#REPORT_URI} replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -290,6 +334,7 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration add(CSPDirective directive, CSPRenderable... values)
 	{
+		removeExistingReportUri(directive);
 		for (CSPRenderable value : values)
 		{
 			doAddDirective(directive, value);
@@ -299,7 +344,9 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds a free-form value to a directive for the CSP header. This is primarily meant to used for
-	 * URIs.
+	 * URIs. A value the directive already holds is not added again. A {@code report-uri} holds a
+	 * single URI, so values for {@link CSPDirective#REPORT_URI}
+	 * replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -309,6 +356,7 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration add(CSPDirective directive, String... values)
 	{
+		removeExistingReportUri(directive);
 		for (String value : values)
 		{
 			doAddDirective(directive, new FixedCSPValue(value));
@@ -335,7 +383,7 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Removes all CSP directives from the configuration.
+	 * Removes all CSP directives from the configuration, including {@code report-uri}.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -343,6 +391,20 @@ public class CSPHeaderConfiguration
 	{
 		directives.clear();
 		return recalculateState();
+	}
+
+	private CSPHeaderConfiguration clearAllButReportUri()
+	{
+		directives.keySet().removeIf(directive -> directive != REPORT_URI);
+		return recalculateState();
+	}
+
+	private void removeExistingReportUri(CSPDirective directive)
+	{
+		if (directive == REPORT_URI)
+		{
+			directives.remove(REPORT_URI);
+		}
 	}
 
 	private CSPHeaderConfiguration recalculateState()
@@ -387,6 +449,10 @@ public class CSPHeaderConfiguration
 				new ClonedCSPValue(this, CSPDirective.CHILD_SRC));
 		}
 		List<CSPRenderable> values = directives.computeIfAbsent(directive, x -> new ArrayList<>());
+		if (values.contains(value))
+		{
+			return;
+		}
 		directive.checkValueForDirective(value, values);
 		values.add(value);
 	}
@@ -401,7 +467,7 @@ public class CSPHeaderConfiguration
 	 *            The current {@link RequestCycle}.
 	 * @return the rendered header.
 	 */
-	public String renderHeaderValue(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String renderHeaderValue(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return directives.entrySet()
 			.stream()

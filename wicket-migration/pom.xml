@@ -128,13 +128,13 @@
             <dependency>
                 <groupId>io.micrometer</groupId>
                 <artifactId>micrometer-core</artifactId>
-                <version>1.17.2</version>
+                <version>1.18.0</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.checkerframework</groupId>
                 <artifactId>checker-qual</artifactId>
-                <version>4.4.0</version>
+                <version>4.5.0</version>
                 <scope>test</scope>
             </dependency>
             <dependency>

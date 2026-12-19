@@ -29,6 +29,7 @@ import org.apache.wicket.ajax.attributes.AjaxCallListener;
 import org.apache.wicket.ajax.attributes.AjaxRequestAttributes;
 import org.apache.wicket.ajax.attributes.AjaxRequestAttributes.Method;
 import org.apache.wicket.core.util.string.CssUtils;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.form.upload.FileUpload;
@@ -104,7 +105,8 @@ public class AjaxFileDropBehavior extends AjaxEventBehavior
 			{
 				String css = getComponent().getString(DRAG_OVER_CLASS_KEY);
 
-				return String.format("document.getElementById(attrs.c).classList.toggle('%s', attrs.event.type === 'dragover'); return (attrs.event.type === 'drop');", css);
+				return String.format("document.getElementById(attrs.c).classList.toggle('%s', attrs.event.type === 'dragover'); return (attrs.event.type === 'drop');",
+					JavaScriptUtils.escapeQuotes(css));
 			}
 		});
 

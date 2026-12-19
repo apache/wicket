@@ -647,7 +647,11 @@ public abstract class Component
 	/**
 	 * Set the markup for the component. Note that the component's markup variable is transient and
 	 * thus must only be used for one render cycle. E.g. auto components are using it. You may also
-	 * it if you subclassed getMarkup().
+	 * use it if you subclassed getMarkup().
+	 * <p>
+	 * The markup is the component's template and is rendered as markup, without escaping. Like a
+	 * markup file it is trusted, so it must not be built from user input or other dynamic content.
+	 * </p>
 	 * 
 	 * @param markup
 	 */
@@ -850,6 +854,10 @@ public abstract class Component
 	 * </pre>
 	 * 
 	 * </p>
+	 * <p>
+	 * On a page that has not been rendered yet, the components a listener depends on are configured
+	 * before the listener is invoked, and once more when the page is rendered afterwards.
+	 * </p>
 	 */
 	public final void configure()
 	{
@@ -879,6 +887,18 @@ public abstract class Component
 
 			setRequestFlag(RFLAG_CONFIGURED, true);
 		}
+	}
+
+	/**
+	 * THIS METHOD IS NOT PART OF THE WICKET PUBLIC API. DO NOT USE IT!
+	 * <p>
+	 * Forgets that this component has been configured during the current request, so that the next
+	 * call to {@link #configure()} runs again. Used to configure a component again for the render
+	 * after it has been configured for a listener.
+	 */
+	public final void internalResetConfigured()
+	{
+		setRequestFlag(RFLAG_CONFIGURED, false);
 	}
 
 	/**
@@ -1208,6 +1228,8 @@ public abstract class Component
 
 	/**
 	 * Gets whether model strings should be escaped.
+	 * 
+	 * @see #setEscapeModelStrings(boolean) for what a component writes when they are not
 	 * 
 	 * @return Returns whether model strings should be escaped
 	 */
@@ -2676,9 +2698,17 @@ public abstract class Component
 
 	/**
 	 * Sets whether model strings should be escaped.
+	 * <p>
+	 * The flag is on by default, and a component then escapes the text it renders from its model
+	 * with {@link Strings#escapeMarkup(CharSequence)}. <b>Clearing it makes the component write
+	 * that text to the markup as is, without escaping.</b> The application then takes
+	 * responsibility for the content: any part of it that comes from user input or other dynamic
+	 * content must be escaped before it reaches the model. Attribute values a component writes
+	 * through its {@link ComponentTag} are escaped either way.
+	 * </p>
 	 * 
 	 * @param escapeMarkup
-	 *            True is model strings should be escaped
+	 *            True if model strings should be escaped
 	 * @return This
 	 */
 	public final Component setEscapeModelStrings(final boolean escapeMarkup)
@@ -3854,6 +3884,11 @@ public abstract class Component
 
 	/**
 	 * Replaces the body with the given one.
+	 * <p>
+	 * <b>The body is written to the markup as is, without escaping.</b> Any part of it that comes
+	 * from user input or other dynamic content must be escaped by the caller, for example with
+	 * {@link Strings#escapeMarkup(CharSequence)}.
+	 * </p>
 	 * 
 	 * @param markupStream
 	 *            The markup stream to replace the tag body in
@@ -4216,7 +4251,11 @@ public abstract class Component
 	 */
 	final void setRenderAllowed(boolean renderAllowed)
 	{
-		setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+		if (renderAllowed != getFlag(FLAG_IS_RENDER_ALLOWED))
+		{
+			setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+			onVisibleStateChanged();
+		}
 	}
 
 	/**

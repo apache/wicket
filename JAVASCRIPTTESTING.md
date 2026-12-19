@@ -105,8 +105,9 @@ engine/jQuery version combination by hand in a real browser.
   `testing/wicket-js-tests/Gruntfile.js`), covering both Ajax engines plus `Wicket.DOM`,
   `Wicket.Event`, `Wicket.Form`, `Wicket.Head`, and the channel manager.
 - `wicket-extensions/src/test/js/*-test.js` - QUnit tests for `wicket-extensions`' own scripts
-  (`Wicket.Palette`, `Wicket.trapFocus`, `Wicket.Veil`), each with its own page next to it
-  (`palette.html`, `trap-focus.html`, `veil.html`), served on `http://localhost:38888` and run
+  (`Wicket.AutoComplete`, `Wicket.Palette`, `Wicket.trapFocus`, `Wicket.Veil`), each with its
+  own page next to it (`autocomplete.html`, `palette.html`, `trap-focus.html`, `veil.html`),
+  served on `http://localhost:38888` and run
   against both engines.
 - `jshint:core` / `jshint:extensions` / `jshint:nativeWebSocket` - lint-only coverage
   (ES6+, no test runtime) for the rest of the framework's JS: `wicket-extensions`
@@ -144,3 +145,46 @@ mvn verify -pl wicket-examples -Dwicket.selenium=true -Dtest=SubmitEventSelenium
 	-Dwicket.selenium.browser=firefox -Dwicket.selenium.remote=http://localhost:4444 \
 	-Dwicket.selenium.host=host.docker.internal
 ```
+
+## Browser tests of WebSockets and resource isolation
+
+`testing/wicket-browser-tests` holds tests only, and is not released. They drive Chrome and
+Firefox against small applications of their own, in a Jetty that runs in the tests' JVM, to
+check what `WicketTester` cannot see: the requests a browser actually sends. They cover WebSocket
+handshakes and resource isolation - a page's own connection, connections and listener calls from
+another origin, sandboxed frames, and a destination resumed after signing in.
+
+Like the Selenium tests of the examples, they only run with `-Dwicket.selenium=true`:
+
+```bash
+mvn install -DskipTests -Pfast
+mvn verify -pl testing/wicket-browser-tests -Dwicket.selenium=true
+```
+
+Every test runs in each browser, over each protocol and, where it matters, with each Ajax
+engine. The Jetty has a connector per protocol: plain HTTP/1.1, HTTP/1.1 over TLS, and HTTP/2
+over TLS with HTTP/1.1 offered through ALPN. TLS is needed because browsers send Fetch Metadata
+only to trustworthy origins, and HTTP/2 only over TLS. The certificate is self-signed and
+generated with `keytool` on each run; the browsers are told to accept it. A test asserts which
+protocol a request arrived over, so a browser that falls back to HTTP/1.1 fails the test rather
+than passing without testing HTTP/2.
+
+The browsers resolve `wicket.test` (the application), `other.wicket.test` (another origin on the
+same site) and `attacker.test` (another site) to the Jetty, so no change to `/etc/hosts` is
+needed. The same system properties as for the examples apply:
+
+- `-Dwicket.selenium.browsers=chrome` (or `firefox`) runs a single browser; both run by default.
+- `-Dwicket.selenium.remote=http://localhost:4444` runs them on a Selenium grid, with
+  `-Dwicket.selenium.host` the address under which the grid reaches the Jetty. Firefox needs an
+  IP address there.
+
+Selenium Manager cannot drive the Firefox snap of Ubuntu (`binary is not a Firefox executable`).
+Point Selenium at the geckodriver that comes with the snap instead:
+
+```bash
+mvn verify -pl testing/wicket-browser-tests -Dwicket.selenium=true \
+	-Dwebdriver.gecko.driver=/snap/bin/geckodriver
+```
+
+The `browser-tests` job of the GitHub workflow runs them with the Chrome and Firefox of the
+runner.

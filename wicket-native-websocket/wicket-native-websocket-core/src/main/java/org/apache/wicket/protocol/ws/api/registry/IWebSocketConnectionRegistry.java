@@ -105,4 +105,31 @@ public interface IWebSocketConnectionRegistry
 	 *      the web socket client key
 	 */
 	void removeConnection(Application application, String sessionId, IKey key);
+
+	/**
+	 * Removes a web socket connection from the registry at the specified coordinates
+	 * (application+session+page), but only when it is the connection registered there. A connection
+	 * that has since been replaced by another one with the same key leaves that other connection in
+	 * place.
+	 * <p>
+	 * The default implementation compares and removes in two steps, so a connection registered
+	 * between them may still be removed. Implementations should override it to do both at once.
+	 *
+	 * @param application
+	 *      the web application to look in
+	 * @param sessionId
+	 *      the http session id
+	 * @param key
+	 *      the web socket client key
+	 * @param connection
+	 *      the web socket connection to remove; {@code null} removes nothing
+	 * @since 10.13.0
+	 */
+	default void removeConnection(Application application, String sessionId, IKey key, IWebSocketConnection connection)
+	{
+		if (connection != null && getConnection(application, sessionId, key) == connection)
+		{
+			removeConnection(application, sessionId, key);
+		}
+	}
 }

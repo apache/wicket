@@ -22,12 +22,14 @@ import static org.apache.wicket.csp.CSPDirective.FRAME_SRC;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.SANDBOX;
+import static org.apache.wicket.csp.CSPDirective.WORKER_SRC;
 import static org.apache.wicket.csp.CSPDirectiveSandboxValue.ALLOW_FORMS;
 import static org.apache.wicket.csp.CSPDirectiveSandboxValue.EMPTY;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.SELF;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.WILDCARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.URI;
@@ -59,7 +61,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 			@Override
 			protected void init()
 			{
-				setCspSettings(new ContentSecurityPolicySettings(this)
+				setPageCspSettings(new ContentSecurityPolicySettings<>(this)
 				{
 					@Override
 					public boolean isEnabled()
@@ -74,7 +76,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testNullSrcInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, (String) null);
 		});
@@ -83,7 +85,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testEmptySrcInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, "");
 		});
@@ -96,7 +98,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testInvalidSrcInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, "abc?^()-_\'xyz");
 		});
@@ -109,7 +111,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSrcInputWithNoneIsRejected1()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, SELF, NONE);
 		});
@@ -122,7 +124,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSrcInputWithNoneIsRejected2()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, NONE, SELF);
 		});
@@ -135,7 +137,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSrcInputWithStarIsRejected1()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(DEFAULT_SRC, SELF);
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, WILDCARD);
@@ -149,7 +151,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSrcInputWithStarIsRejected2()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(DEFAULT_SRC, WILDCARD);
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, SELF);
@@ -159,7 +161,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testWrongSrcInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, ALLOW_FORMS);
 		});
@@ -168,7 +170,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testWrongSandboxInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(SANDBOX, SELF);
 		});
@@ -177,7 +179,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testNullSandboxInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(SANDBOX, (String) null);
 		});
@@ -186,14 +188,14 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testEmptySandboxInputIsAccepted()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(SANDBOX, CSPDirectiveSandboxValue.EMPTY);
 	}
 
 	@Test
 	void testInvalidSandboxInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(SANDBOX, "abcxyz");
 		});
@@ -202,7 +204,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSandboxInputWithEmptyStringIsRejected1()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(SANDBOX, ALLOW_FORMS);
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(SANDBOX, EMPTY);
@@ -212,7 +214,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testMultipleSandboxInputWithEmptyStringIsRejected2()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(SANDBOX, EMPTY);
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(SANDBOX, ALLOW_FORMS);
@@ -222,7 +224,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testNullReportUriInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(REPORT_URI, (String) null);
 		});
@@ -231,7 +233,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testEmptyReportUriInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(REPORT_URI, "");
 		});
@@ -240,7 +242,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testInvalidReportUriInputIsRejected()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(REPORT_URI, "abc?^()-_\'xyz");
 		});
@@ -249,7 +251,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testAllCSPSrcDefaultEnumsAreSetCorrectly() throws NoSuchAlgorithmException
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 
 		final int cspDirectiveCount = CSPDirective.values().length;
 		final int cspDirectiveSrcValueCount = CSPDirectiveSrcValue.values().length;
@@ -278,7 +280,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testCSPReportUriDirectiveSetCorrectly()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(REPORT_URI, "http://report.example.com");
 		settings.reporting().add(REPORT_URI, "/example-report-uri");
 
@@ -293,7 +295,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testCSPSandboxDirectiveSetCorrectly()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		final int cspSandboxDirectiveValueCount = CSPDirectiveSandboxValue.values().length;
 		for (int i = 0; i < cspSandboxDirectiveValueCount; i++)
 		{
@@ -320,7 +322,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testChildSrcDirectiveAlsoSetsFrameSrcDirective()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(CHILD_SRC, SELF);
 		settings.reporting().add(CHILD_SRC, SELF);
 		List<String> headerErrors = checkHeaders();
@@ -334,7 +336,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	@Test
 	void testChildIsClonedIntoFrame()
 	{
-		ContentSecurityPolicySettings settings = tester.getApplication().getCspSettings();
+		var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(CHILD_SRC, SELF);
 
 		tester.startPage(DummyHomePage.class);
@@ -354,12 +356,140 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 		assertEquals(childSrc, frameSrc);
 	}
 
+	@Test
+	void testRemoveChildSrcAlsoRemovesTheFrameSrcCopy()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking().strict().remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertNull(headerDirective(header, "frame-src"));
+		assertEquals("'self'", headerDirective(header, "img-src"));
+	}
+
+	@Test
+	void testRemoveChildSrcKeepsFrameSrcValuesAddedAfterIt()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking().strict().add(FRAME_SRC, "https://wicket.apache.org").remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveChildSrcKeepsFrameSrcSetBeforeIt()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking()
+			.clear()
+			.add(FRAME_SRC, "https://wicket.apache.org")
+			.add(CHILD_SRC, SELF)
+			.remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveChildSrcWithoutFrameSrc()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking().strict().remove(FRAME_SRC).remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertNull(headerDirective(header, "frame-src"));
+		assertEquals("'self'", headerDirective(header, "img-src"));
+	}
+
+	@Test
+	void testRemoveChildSrcKeepsFrameSrcCopyOfAnotherDirective()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		CSPHeaderConfiguration blocking = settings.blocking();
+		blocking.strict().add(IMG_SRC, "https://wicket.apache.org");
+		blocking.add(FRAME_SRC, new ClonedCSPValue(blocking, IMG_SRC)).remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertEquals("'self' https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveChildSrcKeepsFrameSrcCopyOfChildSrcOfAnotherConfiguration()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		CSPHeaderConfiguration other = new CSPHeaderConfiguration().add(CHILD_SRC,
+			"https://wicket.apache.org");
+		settings.blocking()
+			.strict()
+			.add(FRAME_SRC, new ClonedCSPValue(other, CHILD_SRC))
+			.remove(CHILD_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveFrameSrcLeavesChildSrc()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking().strict().remove(FRAME_SRC);
+
+		String header = blockingHeader();
+		assertEquals("'self'", headerDirective(header, "child-src"));
+		assertNull(headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testChildSrcAddedAfterRemoveIsCopiedIntoFrameSrcAgain()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking().strict().remove(CHILD_SRC).add(CHILD_SRC, "https://wicket.apache.org");
+
+		String header = blockingHeader();
+		assertEquals("https://wicket.apache.org", headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testChildSrcAddedAfterRemoveIsNotCopiedIntoExplicitFrameSrc()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		settings.blocking()
+			.strict()
+			.add(FRAME_SRC, "https://wicket.apache.org")
+			.remove(CHILD_SRC)
+			.add(CHILD_SRC, "https://www.apache.org");
+
+		String header = blockingHeader();
+		assertEquals("https://www.apache.org", headerDirective(header, "child-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "frame-src"));
+	}
+
+	@Test
+	void testRemoveDirectiveRemovesItsCopiesFromOtherDirectives()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		CSPHeaderConfiguration blocking = settings.blocking();
+		blocking.strict().add(WORKER_SRC, new ClonedCSPValue(blocking, IMG_SRC)).remove(IMG_SRC);
+
+		String header = blockingHeader();
+		assertNull(headerDirective(header, "img-src"));
+		assertNull(headerDirective(header, "worker-src"));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"blob", "data", "mediastream", "filesystem", "https"})
 	void testConstantValues_whenValidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
-	    final var settings = tester.getApplication().getCspSettings();
+	    final var settings = tester.getApplication().getPageCspSettings();
 		settings.blocking().add(IMG_SRC, source + ":");
 
 	    // Act
@@ -376,14 +506,29 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	void testConstantValues_whenInvalidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
-	    final var settings = tester.getApplication().getCspSettings().blocking();
+	    final var settings = tester.getApplication().getPageCspSettings().blocking();
 		// Act
 		assertThrows(IllegalArgumentException.class, () -> settings.add(IMG_SRC, source + ":"));
 	}
 
 
+	private String blockingHeader()
+	{
+		tester.executeUrl("/");
+		return tester.getLastResponse().getHeader(CSPHeaderMode.BLOCKING.getHeader());
+	}
+
+	private String headerDirective(String header, String name)
+	{
+		return Stream.of(header.split("; "))
+			.filter(directive -> directive.startsWith(name + " "))
+			.map(directive -> directive.substring(name.length() + 1))
+			.findFirst()
+			.orElse(null);
+	}
+
 	private String renderDirective(List<CSPRenderable> values,
-		ContentSecurityPolicySettings settings, RequestCycle cycle)
+		ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return values.stream().map(r -> r.render(settings, cycle)).collect(Collectors.joining(" "));
 	}
