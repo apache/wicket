@@ -42,6 +42,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Page;
 import org.apache.wicket.core.request.mapper.CryptoMapper;
 import org.apache.wicket.mock.MockApplication;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
@@ -324,6 +325,187 @@ class DeviceBoundSessionsTest
 		tester.startPage(StartPage.class);
 
 		assertSessionEnded();
+	}
+
+	@Test
+	void crossSiteNavigationReloadsWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginRecovery("cross-site");
+	}
+
+	@Test
+	void sameSiteNavigationReloadsWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginRecovery("same-site");
+	}
+
+	private void assertCrossOriginRecovery(String site) throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		clock.advance(deviceBoundSessions.getCookieLifetime());
+
+		tester.getApplication().mountPage("recovery-target", SecondPage.class);
+		String path = "recovery-target?name=one%26two&value=3";
+		prepareNavigation(site);
+		tester.executeUrl(path);
+
+		assertRecoveryResponse(identifier);
+		assertEquals(URI.create(cookiePath() + "/" + path), requestUrl(tester.getLastRequest()));
+	}
+
+	@Test
+	void sameOriginNavigationWithoutCredentialEndsSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		prepareNavigation("same-origin");
+		tester.startPage(SecondPage.class);
+
+		assertSessionEnded();
+	}
+
+	@Test
+	void unsuccessfulReloadEndsSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+		assertRecoveryResponse(identifier);
+		String path = relative(requestUrl(tester.getLastRequest()).toString());
+
+		prepareNavigation("same-origin");
+		tester.executeUrl(path);
+		assertSessionEnded();
+	}
+
+	@Test
+	void reloadAfterRefreshKeepsTheSession() throws Exception
+	{
+		TestBrowser browser = TestBrowser.es256();
+		register(browser.registrationProof(start()));
+		String challenge = challenge();
+		String identifier = sessionIdentifier();
+		tester.startPage(StartPage.class);
+		clock.advance(deviceBoundSessions.getCookieLifetime());
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+		assertRecoveryResponse(identifier);
+		String path = relative(requestUrl(tester.getLastRequest()).toString());
+
+		refresh(identifier, browser.refreshProof(challenge));
+		assertEquals(200, tester.getLastResponse().getStatus());
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		assertNotNull(cookie);
+
+		prepareNavigation("same-origin");
+		tester.getRequest().addCookie(cookie);
+		tester.setFollowRedirects(true);
+		tester.executeUrl(path);
+
+		tester.assertRenderedPage(SecondPage.class);
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	@Test
+	void crossOriginListenerIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.getApplication().getRequestCycleListeners()
+			.add(new ResourceIsolationRequestCycleListener());
+
+		prepareNavigation("cross-site");
+		tester.clickLink("invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginSubresourceIsRejectedWithoutEndingSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setHeader("Sec-Fetch-Mode", "no-cors");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "image");
+		tester.executeUrl("resource");
+
+		assertCrossOriginRejected(identifier);
+		assertNotEquals("x", tester.getLastResponseAsString());
+	}
+
+	@Test
+	void crossOriginPostIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setMethod("POST");
+		tester.executeUrl("");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginFrameIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "iframe");
+		tester.executeUrl("");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	private void prepareNavigation(String site)
+	{
+		withoutBoundCookie();
+		tester.getRequest().setMethod("GET");
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, site);
+		tester.getRequest().setHeader("Sec-Fetch-Mode", "navigate");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "document");
+		tester.setFollowRedirects(false);
+	}
+
+	private void assertRecoveryResponse(String identifier)
+	{
+		MockHttpServletResponse response = tester.getLastResponse();
+		assertEquals(200, response.getStatus());
+		assertFalse(response.isRedirect());
+		assertTrue(response.getContentType().startsWith("text/html"));
+		assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+		assertEquals("DENY", response.getHeader("X-Frame-Options"));
+		assertTrue(response.getHeader("Content-Security-Policy")
+			.contains("frame-ancestors 'none'"));
+		String html = tester.getLastResponseAsString();
+		assertTrue(html.contains("<meta http-equiv=\"refresh\" content=\"0\">"));
+		assertFalse(html.contains("<script"));
+		assertNull(tester.getLastRenderedPage());
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	private void assertCrossOriginRejected(String identifier)
+	{
+		MockHttpServletResponse response = tester.getLastResponse();
+		assertEquals(403, response.getStatus());
+		assertFalse(response.isRedirect());
+		assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+		assertFalse(tester.getLastResponseAsString().contains("http-equiv=\"refresh\""));
+		assertEquals(identifier, sessionIdentifier());
 	}
 
 	@Test
