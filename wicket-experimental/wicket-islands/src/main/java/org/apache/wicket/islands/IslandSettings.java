@@ -37,6 +37,7 @@ import org.apache.wicket.islands.modules.ViteManifest;
 import org.apache.wicket.islands.modules.ViteDevServerModuleLoader;
 import org.apache.wicket.islands.modules.ViteManifestModuleLoader;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
+import org.apache.wicket.islands.serializer.IslandSerializationException;
 import org.apache.wicket.islands.serializer.JacksonIslandSerializer;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.resource.IResource;
@@ -210,7 +211,9 @@ public class IslandSettings
 	 * Adds an entry to the properties of every page with islands, which the peers read with
 	 * {@code pageProperties()}, next to the standard ones: {@code contextPath},
 	 * {@code filterPath}, {@code locale} and {@code development}. The value is written by the
-	 * island serializer when a page renders.
+	 * island serializer when a page renders, and has to be one it can write, which is checked
+	 * here: the default serializer writes records, collections, maps, arrays, enums and single
+	 * values such as strings, numbers and dates, and refuses any other class.
 	 * <p>
 	 * <strong>Page properties are public</strong>, like props: they are written into the page,
 	 * where the user can read them. Never put a secret in them, such as a token or a key.
@@ -220,6 +223,8 @@ public class IslandSettings
 	 * @param value
 	 *            the value, or {@code null} to remove the property
 	 * @return this
+	 * @throws IllegalArgumentException
+	 *             if the name is a standard one, or the island serializer cannot write the value
 	 */
 	public IslandSettings setPageProperty(String name, Object value)
 	{
@@ -235,9 +240,23 @@ public class IslandSettings
 		}
 		else
 		{
+			checkPageProperty(serializer, name, value);
 			pageProperties.put(name, value);
 		}
 		return this;
+	}
+
+	private static void checkPageProperty(IIslandSerializer serializer, String name, Object value)
+	{
+		try
+		{
+			serializer.toJson(value);
+		}
+		catch (IslandSerializationException e)
+		{
+			throw new IllegalArgumentException("The page property '" + name +
+				"' cannot be written by the island serializer: " + e.getMessage(), e);
+		}
 	}
 
 	/**
@@ -293,10 +312,14 @@ public class IslandSettings
 	 * @param serializer
 	 *            the serializer for props, call payloads and results
 	 * @return {@code this}
+	 * @throws IllegalArgumentException
+	 *             if the serializer cannot write a page property that has been set
 	 */
 	public IslandSettings setSerializer(IIslandSerializer serializer)
 	{
-		this.serializer = Args.notNull(serializer, "serializer");
+		Args.notNull(serializer, "serializer");
+		pageProperties.forEach((name, value) -> checkPageProperty(serializer, name, value));
+		this.serializer = serializer;
 		return this;
 	}
 

@@ -104,6 +104,20 @@ describe('Svelte islands', () => {
 			.toHaveLength(0);
 	});
 
+	it('leaves an island empty when canMount answers without a boolean', async () => {
+		document.body.innerHTML = host('counter1', 'counter', 'k1', { label: 'one' })
+			.replace('<div data-wicket-island-root></div>',
+				'<div data-wicket-island-root><p class="placeholder">Loading</p></div>');
+
+		runtime.register('counter', defineIsland(Counter, {
+			canMount: () => Promise.resolve(undefined as unknown as boolean)
+		}));
+		await settle();
+
+		expect(document.querySelector('#counter1 [data-wicket-island-root]')!.childNodes)
+			.toHaveLength(0);
+	});
+
 	it('keeps the component state when Wicket re-renders the island with new props', () => {
 		document.body.innerHTML = `<div id="panel">${host('counter1', 'counter', 'k1',
 			{ label: 'one' })}</div>`;

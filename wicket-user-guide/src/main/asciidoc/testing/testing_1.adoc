@@ -301,11 +301,13 @@ void tearDown(){
 
 === Setting request headers
 
-In some cases you might need to set one or more specific request headers to make your test pass. This holds true when your application is protected against CSRF attacks as explained in <<security.adoc#_csrf_protection,paragraph 22.5>>. In this particular case in order to make your tests green you must set header request _sec-fetch-site_ to _same-site_ before clicking on a page link or before invoking a callback URL:
+In some cases you might need to set one or more specific request headers to make your test pass, or to test how your application handles a particular request. _addRequestHeader_ sets a header for the next request.
+
+_WicketTester_ sends the _Sec-Fetch-*_ headers a browser would send, so the CSRF protection explained in <<security.adoc#_csrf_protection,paragraph 22.5>> lets the requests of a test through: a link click, a form submit or an Ajax request comes from the same origin (_same-origin_), and a page or URL the test starts itself is started by the user (_none_). A header the test sets itself is kept. To test that a request from another origin is refused, set _sec-fetch-site_ to _cross-site_ before clicking on a page link or before invoking a callback URL:
 
 [source,java]
 ----
-import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.SAME_SITE;
+import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.CROSS_SITE;
 import static org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER;
 
 class TestHomePage
@@ -319,15 +321,19 @@ class TestHomePage
 	}
 
 	@Test
-	void homepageRendersSuccessfully()
+	void linkCannotBeClickedFromAnotherSite()
 	{
 		//start and render the test page
 		tester.startPage(HomePage.class);
 
-		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, SAME_SITE);
+		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, CROSS_SITE);
 		tester.clickLink("click");
+
+		assertEquals(403, tester.getLastResponse().getStatus());
 	}
 }
 ----
+
+_setFetchMetadataEnabled(false)_ makes _WicketTester_ send no _Sec-Fetch-*_ headers at all, like a client that does not support them.
 
 NOTE: keep in mind that request headers are immediately discarded after the use and thus are not re-used for following requests.

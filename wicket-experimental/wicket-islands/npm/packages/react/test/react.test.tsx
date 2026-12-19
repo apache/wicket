@@ -139,6 +139,37 @@ describe('defineIsland', () => {
 		other.remove();
 	});
 
+	it('leaves an island canMount refuses empty', async () => {
+		const other = document.createElement('div');
+		other.innerHTML = '<p>Loading</p>';
+		document.body.appendChild(other);
+		let island!: IslandInstance<Props>;
+		await act(async () => {
+			island = defineIsland(Counter, { canMount: () => false })
+				.mount(other, contextFor({ title: 'refused' }));
+		});
+
+		expect(other.childNodes).toHaveLength(0);
+		act(() => island.unmount());
+		other.remove();
+	});
+
+	it('leaves an island empty when canMount answers without a boolean', async () => {
+		const other = document.createElement('div');
+		other.innerHTML = '<p>Loading</p>';
+		document.body.appendChild(other);
+		let island!: IslandInstance<Props>;
+		await act(async () => {
+			island = defineIsland(Counter, {
+				canMount: () => Promise.resolve(undefined as unknown as boolean)
+			}).mount(other, contextFor({ title: 'unanswered' }));
+		});
+
+		expect(other.childNodes).toHaveLength(0);
+		act(() => island.unmount());
+		other.remove();
+	});
+
 	it('re-renders with new props, keeping the component state', () => {
 		click('increment');
 		click('increment');

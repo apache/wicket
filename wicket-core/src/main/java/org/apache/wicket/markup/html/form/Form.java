@@ -583,7 +583,7 @@ public class Form<T> extends WebMarkupContainer
 	private boolean isTrustedTypesEnabled()
 	{
 		return getApplication() instanceof WebApplication application
-			&& application.getCspSettings().isTrustedTypesEnabled();
+			&& application.getPageCspSettings().isTrustedTypesEnabled();
 	}
 
 	/**
