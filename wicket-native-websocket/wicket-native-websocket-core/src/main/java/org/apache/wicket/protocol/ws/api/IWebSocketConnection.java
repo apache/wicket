@@ -40,9 +40,10 @@ public interface IWebSocketConnection
 	 * Closes the underlying web socket connection
 	 *
 	 * @param code
-	 *      the status code
+	 *      the status code, one that RFC 6455 lets an endpoint send: 1000 to 1003, 1007 to 1014
+	 *      or 3000 to 4999
 	 * @param reason
-	 *      the reason to close the connection
+	 *      the reason to close the connection, of at most 123 bytes in UTF-8
 	 */
 	void close(int code, String reason);
 
