@@ -19,6 +19,12 @@ package org.apache.wicket.protocol.ws.tester;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.wicket.MarkupContainer;
+import org.apache.wicket.markup.IMarkupResourceStreamProvider;
+import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.protocol.ws.api.BaseWebSocketBehavior;
+import org.apache.wicket.util.resource.IResourceStream;
+import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -32,6 +38,40 @@ class WebSocketSetupScriptTest extends WicketTestCase
 		String response = tester.getLastResponseAsString();
 		assertTrue(response.contains("Object.assign(Wicket.WebSocket"), response);
 		assertFalse(response.contains("jQuery.extend"), response);
+	}
+
+	@Test
+	void resourceBehaviorWithoutTokenRendersAnEmptyToken()
+	{
+		tester.startPage(new BehaviorPage(new BaseWebSocketBehavior("echo")));
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains("resourceName: 'echo', connectionToken: '',"), response);
+		assertFalse(response.contains("${connectionToken}"), response);
+	}
+
+	@Test
+	void resourceBehaviorWithTokenRendersTheToken()
+	{
+		tester.startPage(new BehaviorPage(new BaseWebSocketBehavior("echo", "tab1")));
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains("resourceName: 'echo', connectionToken: 'tab1',"), response);
+	}
+
+	private static class BehaviorPage extends WebPage implements IMarkupResourceStreamProvider
+	{
+		private BehaviorPage(BaseWebSocketBehavior behavior)
+		{
+			add(behavior);
+		}
+
+		@Override
+		public IResourceStream getMarkupResourceStream(MarkupContainer container,
+			Class<?> containerClass)
+		{
+			return new StringResourceStream("<html><head></head><body></body></html>");
+		}
 	}
 }
 
