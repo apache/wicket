@@ -149,3 +149,13 @@ IWebSocketConnection connection = webSocketConnectionRegistry.getConnection(appl
 
 A connection is registered only once it has been accepted - by the connection filter, by the _IAuthorizationStrategy_ for a _WebSocketResource_ and by a _ResourceIsolationRequestCycleListener_ for a page - just before _onConnect()_ is called. A connection that is refused is never registered: a push cannot reach it, and it does not take the place of a connection that is already registered under the same key. When an accepted connection closes, it is removed from the registry only if it is still the one registered under its key, so a newer connection that has taken the key stays registered.
 
+* *Subprotocols*
+
+A client may ask for one of several subprotocols when it opens a connection, as a browser does with _new WebSocket(url, ["chat"])_, and a browser fails the connection when the server selects none of them. The subprotocols that the application speaks are set in its _init()_ method:
+
+[source,java]
+----
+WebSocketSettings.Holder.get(this).setSubprotocols("chat");
+----
+
+The endpoint selects the first subprotocol the client asked for that is set, and names it in its handshake response. The Wicket applications that share the endpoint, such as those of one servlet context, share its subprotocols as well.
