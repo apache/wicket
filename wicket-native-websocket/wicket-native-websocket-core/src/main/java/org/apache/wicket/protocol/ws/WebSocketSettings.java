@@ -524,6 +524,13 @@ public class WebSocketSettings
 		return asynchronousPush;
 	}
 
+	/**
+	 * Sets the timeout of an asynchronous push.
+	 *
+	 * @param asynchronousPushTimeout
+	 *            the timeout in milliseconds: zero for none, a negative value for the timeout the
+	 *            container uses by default
+	 */
 	public void setAsynchronousPushTimeout(long asynchronousPushTimeout)
 	{
 		this.asynchronousPushTimeout = asynchronousPushTimeout;
