@@ -96,13 +96,13 @@ With this option enabled, JavaScript of your application that passes Ajax call l
 
 === The Content Security Policy of resources
 
-The policy described so far is the one of the pages. Resources are served with a policy of their own, managed by a second _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getResourceCspSettings()_. For the stylesheets, scripts and images a page loads it makes no difference. It does for a resource the browser opens as a document of its own, in a tab or in a frame: a file served inline as HTML, SVG or XML, or without a content type, which leaves the browser to guess one. Such a document belongs to the origin of your application, and the policy of the resources is the one it is held to. By default it is:
+The policy described so far is the one of the pages. Resources are served with a policy of their own, managed by a second _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getResourceCspSettings()_. For the stylesheets, scripts and images a page loads it makes no difference. It does for a resource the browser opens as a document of its own, in a tab or in a frame: a file served inline as HTML, SVG or XML, or without a content type. Without a policy, such a document belongs to the origin of your application. The policy of the resources is the one it is held to. By default it is:
 
 ----
-Content-Security-Policy: default-src 'none'; frame-ancestors 'self'
+Content-Security-Policy: default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox
 ----
 
-Under this policy the document runs no script and loads nothing, its own styles and images included, and only a page of the current host can show it in a frame. In developer mode the reporting directive is added, as it is for pages. The settings are of the same type as those of the pages, so the policy is tuned in the same way. The code below lets a document such as a generated HTML report keep its inline styles and its images:
+Under this policy the document runs no script and loads nothing, its own styles and images included, and only a page of the current host can show it in a frame. The _sandbox_ directive gives the document an opaque origin, so a page of the application can't read into it, and keeps it from submitting forms, opening popups and navigating the top-level page. In developer mode the reporting directive is added, as it is for pages. The settings are of the same type as those of the pages, so the policy is tuned in the same way. The code below lets a document such as a generated HTML report keep its inline styles and its images:
 
 [source,java]
 ----
@@ -111,7 +111,16 @@ Under this policy the document runs no script and loads nothing, its own styles 
       .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF);
 ----
 
-A resource that needs more than the others, for example because its scripts have to run, can be left out. It is then served without the headers:
+Scripts need two changes: the sandbox has to allow them, and _script-src_ has to name a source for them. With a looser _script-src_ alone, the browser still blocks them for the missing _allow-scripts_. The code below lets the documents of all resources run their inline scripts, still in an opaque origin:
+
+[source,java]
+----
+  getResourceCspSettings().blocking()
+      .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+      .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE);
+----
+
+A resource that needs more than the others, for example because its scripts have to run with the origin of the application, can be left out. It is then served without the headers:
 
 [source,java]
 ----
@@ -128,9 +137,9 @@ The two policies are independent of each other. _getPageCspSettings().blocking()
 A few things to keep in mind:
 
 * A script that a page starts as a worker runs under the policy of its own response, not under the one of the page. Under the default policy a worker served by a resource can neither call _importScripts()_ nor connect to the server, with _fetch()_ for example. Leave such a resource out with the filter.
-* An audio or video file that the browser opens on its own, in a tab or in a frame, is not played by every browser under the default policy. Add _CSPDirective.MEDIA_SRC_ with _CSPDirectiveSrcValue.SELF_ to allow it.
+* An audio or video file that the browser opens on its own, in a tab or in a frame, is not played by every browser under the default policy. Adding _CSPDirective.MEDIA_SRC_ with _CSPDirectiveSrcValue.SELF_ does not help in a sandbox: Chromium then loads the file from the opaque origin of the document and blocks it. Leave such a resource out with the filter.
 * A script inside a PDF document is run by the PDF viewer of the browser, which the headers do not govern.
-* A resource that adds a _Content-Security-Policy_ header of its own to its _ResourceResponse_ is served with both policies, and the browser enforces both. The resource can make its policy stricter this way, for example by adding _sandbox_ to the files a user uploaded, but not looser: a resource that needs a looser policy is left out with the filter and sends its own.
+* A resource that adds a _Content-Security-Policy_ header of its own to its _ResourceResponse_ is served with both policies, and the browser enforces both. The resource can make its policy stricter this way, for example by keeping the files a user uploaded in a sandbox without _allow-scripts_ when the application allows scripts for the others, but not looser: a resource that needs a looser policy is left out with the filter and sends its own.
 * The headers are written by _AbstractResource_. A resource that implements _IResource_ without extending it has to write them itself, with _getResourceCspSettings().getHeaderWriter().write(...)_.
 
 === Guidelines for strict CSP support
