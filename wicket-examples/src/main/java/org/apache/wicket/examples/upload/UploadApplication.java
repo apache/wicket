@@ -20,7 +20,7 @@ import java.time.Duration;
 
 import org.apache.wicket.Page;
 import org.apache.wicket.examples.WicketExampleApplication;
-import org.apache.wicket.upload.resumable.HmacGrantSigner;
+import org.apache.wicket.tus.HmacGrantSigner;
 import org.apache.wicket.upload.resumable.ResumableUploadResourceReference;
 import org.apache.wicket.markup.html.form.upload.resource.FileUploadResourceReference;
 import org.apache.wicket.markup.html.form.upload.resource.FolderUploadsFileManager;

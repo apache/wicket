@@ -35,6 +35,10 @@ import org.apache.wicket.model.Model;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.JavaScriptResourceReference;
 import org.apache.wicket.resource.CoreLibrariesContributor;
+import org.apache.wicket.tus.IUploadGrantSigner;
+import org.apache.wicket.tus.TrackedUpload;
+import org.apache.wicket.tus.TusHandler;
+import org.apache.wicket.tus.UploadGrant;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.string.Strings;
@@ -145,16 +149,16 @@ public abstract class ResumableUploadToResourceField extends FileUploadToResourc
 	private static final long[] RETRY_STEPS = { 0, 1000, 3000, 5000, 10000, 20000, 30000 };
 
 	/** The resource key of the text of a file larger than the limits allow. */
-	public static final String UPLOAD_TOO_LARGE_RESOURCE_KEY = "resumableUploadTooLarge";
+	public static final String UPLOAD_TOO_LARGE_RESOURCE_KEY = TusHandler.UPLOAD_TOO_LARGE;
 
 	/** The resource key of the text of an owner that has too many uploads running at once. */
-	public static final String TOO_MANY_UPLOADS_RESOURCE_KEY = "resumableUploadTooMany";
+	public static final String TOO_MANY_UPLOADS_RESOURCE_KEY = TusHandler.TOO_MANY_UPLOADS;
 
 	/** The resource key of the text of an owner whose uploads together are too large. */
-	public static final String TOO_MUCH_RESOURCE_KEY = "resumableUploadTooMuch";
+	public static final String TOO_MUCH_RESOURCE_KEY = TusHandler.TOO_MUCH;
 
 	/** The resource key of the text of a server that has no room for a file now. */
-	public static final String NO_ROOM_RESOURCE_KEY = "resumableUploadNoRoom";
+	public static final String NO_ROOM_RESOURCE_KEY = TusHandler.NO_ROOM;
 
 	/** The resource key of the text of an upload the server no longer has. */
 	public static final String UPLOAD_LOST_RESOURCE_KEY = "resumableUploadLost";
@@ -164,7 +168,7 @@ public abstract class ResumableUploadToResourceField extends FileUploadToResourc
 	 * longer has, that of an ended session for example, expired, or made for another owner. The
 	 * page has to be loaded again.
 	 */
-	public static final String GRANT_REFUSED_RESOURCE_KEY = "resumableUploadGrantRefused";
+	public static final String GRANT_REFUSED_RESOURCE_KEY = TusHandler.GRANT_REFUSED;
 
 	private static final Set<String> RESUMABLE_ERROR_KEYS = Set.of(UPLOAD_TOO_LARGE_RESOURCE_KEY,
 		TOO_MANY_UPLOADS_RESOURCE_KEY, TOO_MUCH_RESOURCE_KEY, NO_ROOM_RESOURCE_KEY,
