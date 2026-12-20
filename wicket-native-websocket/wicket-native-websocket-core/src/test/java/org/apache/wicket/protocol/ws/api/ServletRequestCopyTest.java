@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests that {@link ServletRequestCopy} keeps the header contract of {@link HttpServletRequest}.
+ * Tests that {@link ServletRequestCopy} keeps the contract of {@link HttpServletRequest}.
  */
 class ServletRequestCopyTest
 {
@@ -111,6 +112,53 @@ class ServletRequestCopyTest
 		List<Locale> expected = List.of(Locale.GERMANY, Locale.GERMAN);
 		assertEquals(expected, Collections.list(copy.getLocales()));
 		assertEquals(expected, Collections.list(copy.getLocales()));
+	}
+
+	@Test
+	void queryStringIsCopied()
+	{
+		HttpServletRequest request = mock(HttpServletRequest.class);
+		when(request.getSession(true)).thenReturn(new MockHttpSession(null));
+		when(request.getQueryString()).thenReturn("pageId=1&resourceName=chat");
+
+		assertEquals("pageId=1&resourceName=chat",
+			new ServletRequestCopy(request).getQueryString());
+	}
+
+	@Test
+	void protocolIsCopied()
+	{
+		assertEquals("HTTP/1.1", new ServletRequestCopy(original).getProtocol());
+	}
+
+	@Test
+	void cookiesAreCopied()
+	{
+		original.addCookie(new Cookie("theme", "dark"));
+
+		Cookie[] cookies = new ServletRequestCopy(original).getCookies();
+
+		assertEquals(1, cookies.length);
+		assertEquals("theme", cookies[0].getName());
+		assertEquals("dark", cookies[0].getValue());
+	}
+
+	@Test
+	void changingACookieDoesNotChangeTheCopy()
+	{
+		original.addCookie(new Cookie("theme", "dark"));
+		ServletRequestCopy copy = new ServletRequestCopy(original);
+
+		original.getCookies()[0].setValue("light");
+		copy.getCookies()[0].setValue("light");
+
+		assertEquals("dark", copy.getCookies()[0].getValue());
+	}
+
+	@Test
+	void missingCookiesAreCopiedAsNone()
+	{
+		assertEquals(0, new ServletRequestCopy(original).getCookies().length);
 	}
 
 	@Test
