@@ -28,6 +28,8 @@ import org.apache.wicket.protocol.ws.api.registry.IKey;
 import org.apache.wicket.protocol.ws.api.registry.IWebSocketConnectionRegistry;
 import org.apache.wicket.protocol.ws.concurrent.Executor;
 import org.apache.wicket.util.lang.Args;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Allows pushing events for processing to Pages that have active web sockets.
@@ -37,6 +39,8 @@ import org.apache.wicket.util.lang.Args;
  */
 public class WebSocketPushBroadcaster
 {
+	private static final Logger LOG = LoggerFactory.getLogger(WebSocketPushBroadcaster.class);
+
 	private final IWebSocketConnectionRegistry registry;
 
 	public WebSocketPushBroadcaster(IWebSocketConnectionRegistry registry)
@@ -56,7 +60,8 @@ public class WebSocketPushBroadcaster
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
 	 * to move processing to background threads.
 	 *
-	 * If the given connection is no longer open then the broadcast is silently ignored.
+	 * If the given connection is no longer open then the broadcast is silently ignored. A failure
+	 * to push the message is logged.
 	 *
 	 * @param connection
 	 *			The Web Socket connection that identifies the page and session
@@ -89,7 +94,8 @@ public class WebSocketPushBroadcaster
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
 	 * to move processing to background threads.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -119,7 +125,8 @@ public class WebSocketPushBroadcaster
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
 	 * to move processing to background threads.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -153,7 +160,8 @@ public class WebSocketPushBroadcaster
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
 	 * to move processing to background threads.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -184,21 +192,30 @@ public class WebSocketPushBroadcaster
 		Executor executor = webSocketSettings.getWebSocketPushMessageExecutor();
 		for (final IWebSocketConnection wsConnection : wsConnections)
 		{
-			executor.run(new Runnable()
+			try
 			{
-				@Override
-				public void run()
+				executor.run(new Runnable()
 				{
-					if (webSocketSettings.isAsynchronousPush())
+					@Override
+					public void run()
 					{
-						wsConnection.sendMessageAsync(message, webSocketSettings.getAsynchronousPushTimeout());
+						if (webSocketSettings.isAsynchronousPush())
+						{
+							wsConnection.sendMessageAsync(message,
+								webSocketSettings.getAsynchronousPushTimeout());
+						}
+						else
+						{
+							wsConnection.sendMessage(message);
+						}
 					}
-					else
-					{
-						wsConnection.sendMessage(message);
-					}
-				}
-			});
+				});
+			}
+			catch (RuntimeException e)
+			{
+				LOG.error("An error occurred while pushing a message over the WebSocket connection " +
+					"with key '{}'", wsConnection.getKey(), e);
+			}
 		}
 	}
 }
