@@ -149,3 +149,15 @@ IWebSocketConnection connection = webSocketConnectionRegistry.getConnection(appl
 
 A connection is registered only once it has been accepted - by the connection filter, by the _IAuthorizationStrategy_ for a _WebSocketResource_ and by a _ResourceIsolationRequestCycleListener_ for a page - just before _onConnect()_ is called. A connection that is refused is never registered: a push cannot reach it, and it does not take the place of a connection that is already registered under the same key. When an accepted connection closes, it is removed from the registry only if it is still the one registered under its key, so a newer connection that has taken the key stays registered.
 
+* *Port of the connection*
+
+The browser opens the connection to the host and port the page was served from. _WebSocketSettings#setPort()_ and _WebSocketSettings#setSecurePort()_ make it use another port for _ws:_ and _wss:_ connections respectively. That port is another origin, which the _connect-src 'self'_ of the default Content Security Policy does not allow, so the browser refuses to open the connection. Add the origin of the connection to the policy:
+
+[source,java]
+----
+WebSocketSettings.Holder.get(this).setSecurePort(8443);
+getPageCspSettings().blocking().add(CSPDirective.CONNECT_SRC, "wss://www.example.com:8443");
+----
+
+The handshake of a connection to a page then comes from another origin than the one it is sent to, so the _ResourceIsolationRequestCycleListener_ refuses it unless the application accepts the origin of the page, as shown above.
+
