@@ -121,6 +121,9 @@
 						self.ws.close();
 						self.ws = null;
 					}
+					if (Wicket.WebSocket.INSTANCE === self) {
+						delete Wicket.WebSocket.INSTANCE;
+					}
 					Wicket.Event.publish(topics.Closed, evt);
 				};
 
@@ -139,19 +142,19 @@
 		},
 
 		send: function (text) {
-			if (this.ws && text) {
+			if (text === undefined || text === null) {
+				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
+			} else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
 				Wicket.Log.info('[WebSocket.send] Sending: ' + text);
 				this.ws.send(text);
-			} else if (!text) {
-				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
 			} else {
 				Wicket.Log.error('[WebSocket.send] No open WebSocket connection! Cannot send text message: ' + text);
 			}
 		},
 
-		close: function () {
+		close: function (code, reason) {
 			if (this.ws) {
-				this.ws.close();
+				this.ws.close(code, reason);
 				Wicket.Log.info('[WebSocket.close] Connection closed.');
 			} else {
 				Wicket.Log.info('[WebSocket.close] Connection already closed.');
@@ -173,9 +176,9 @@
 		}
 	};
 
-	Wicket.WebSocket.close = function () {
+	Wicket.WebSocket.close = function (code, reason) {
 		if (Wicket.WebSocket.INSTANCE) {
-			Wicket.WebSocket.INSTANCE.close();
+			Wicket.WebSocket.INSTANCE.close(code, reason);
 			delete Wicket.WebSocket.INSTANCE;
 		} else {
 			Wicket.Log.info('[WebSocket.close] No default connection to close.');

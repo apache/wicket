@@ -109,10 +109,13 @@ engine/jQuery version combination by hand in a real browser.
   own page next to it (`autocomplete.html`, `palette.html`, `trap-focus.html`, `veil.html`),
   served on `http://localhost:38888` and run
   against both engines.
+- `wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket-test.js` - QUnit
+  tests for `Wicket.WebSocket` against a stand-in for the browser's WebSocket, with their page
+  `websocket.html`, served and run the same way.
 - `jshint:core` / `jshint:extensions` / `jshint:nativeWebSocket` - lint-only coverage
   (ES6+, no test runtime) for the rest of the framework's JS: `wicket-extensions`
   Ajax components (autocomplete, palette, upload progress bar, ajax download, trap focus),
-  the dev debug bar, and native WebSocket support.
+  and the dev debug bar.
 - `jshint:gymTestsJs` - the `wicket-examples` JS tests.
 
 ## Browser tests with Selenium
