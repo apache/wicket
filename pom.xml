@@ -201,7 +201,7 @@
 		<slf4j.version>2.0.20</slf4j.version>
 		<spring.version>7.1.0</spring.version>
 		<wagon-ssh-external.version>3.5.3</wagon-ssh-external.version>
-		<weld.version>7.0.0.Final</weld.version>
+		<weld.version>7.0.1.Final</weld.version>
 		<velocity-engine-core.version>2.5</velocity-engine-core.version>
 		<jspecific.version>1.0.1</jspecific.version>
 
