@@ -19,8 +19,6 @@ package org.apache.wicket.markup.head;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.apache.wicket.model.Model;
-import org.apache.wicket.util.WicketTestTag;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 
@@ -50,7 +48,6 @@ class MetaDataHeaderItemTest
 	 * HTML, so escaping that way left the value able to close its own attribute.
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
     void testEscapesAttributeValuesAsMarkup() throws Exception
 	{
 		String expectedString = "<link rel=\"single quote &#039; double quotes&quot;\" href=\"\" />\n";
@@ -63,7 +60,6 @@ class MetaDataHeaderItemTest
 	 * A value cannot end its attribute and add another one.
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
     void testAttributeValueCannotInjectAnotherAttribute() throws Exception
 	{
 		MetaDataHeaderItem metaTag = MetaDataHeaderItem.forMetaTag("description",
@@ -77,7 +73,6 @@ class MetaDataHeaderItemTest
 	 * The same for a value taken from a model.
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
     void testAttributeValueFromModelIsEscaped() throws Exception
 	{
 		MetaDataHeaderItem metaTag = MetaDataHeaderItem.forLinkTag("stylesheet", "");
@@ -95,7 +90,6 @@ class MetaDataHeaderItemTest
 	 * are identifiers the application writes, not data.
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void testAttributeNameIsEscaped()
 	{
 		MetaDataHeaderItem metaTag = new MetaDataHeaderItem(MetaDataHeaderItem.META_TAG);

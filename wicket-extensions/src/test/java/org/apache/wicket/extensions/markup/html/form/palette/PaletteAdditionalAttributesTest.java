@@ -39,11 +39,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * With escaping enabled, {@link AbstractOptions} escapes the option id, display value and
- * additional attributes. {@code RadioChoice} and {@code CheckBoxMultipleChoice} escape the
- * additional attributes from the same hook.
+ * {@link AbstractOptions} always escapes the option id and the additional attributes, and escapes
+ * the display value unless {@code escapeModelStrings} is cleared. {@code RadioChoice} and
+ * {@code CheckBoxMultipleChoice} escape the additional attributes from the same hook.
  */
-@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class PaletteAdditionalAttributesTest extends WicketTestCase
 {
 	public static class AttributesPage extends WebPage
@@ -89,6 +88,7 @@ class PaletteAdditionalAttributesTest extends WicketTestCase
 	}
 
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void optionIdAndDisplayValueAreEscaped()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);

@@ -46,7 +46,6 @@ class ButtonTest extends WicketTestCase
 	 * WICKET-4734 Asserting that the value attribute on tag input is escaped once by default
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenInputElement_thenModelObjectIsUsedForValueAttribute()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
@@ -142,7 +141,6 @@ class ButtonTest extends WicketTestCase
 	 * cannot carry markup.
 	 */
 	@Test
-	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void whenEscapeModelStringsDisabled_thenValueAttributeIsStillEscapedOnce()
 	{
 		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
