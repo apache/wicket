@@ -16,7 +16,9 @@
  */
 package org.apache.wicket.markup.html.form.upload;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -24,7 +26,13 @@ import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 import java.util.List;
 
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
@@ -136,6 +144,57 @@ class FileUploadTest extends WicketTestCase
 			{
 				tmp.delete();
 			}
+		}
+	}
+
+	/**
+	 * The temporary file an upload is written to is readable by its owner alone, and the request
+	 * the upload arrived in leaves nothing in its name.
+	 *
+	 * @throws Exception
+	 */
+	@Test
+	void writeToTempFileIsPrivateToItsOwner() throws Exception
+	{
+		final IFileCleaner fileUploadCleaner = new FileCleaner();
+
+		DiskFileItemFactory itemFactory = DiskFileItemFactory.builder()
+			.setFileCleaningTracker(new FileCleanerTrackerAdapter(fileUploadCleaner))
+			.get();
+
+		FileItem fileItem = itemFactory.fileItemBuilder()
+			.setContentType("text/plain")
+			.setFieldName("dummyFieldName")
+			.setFormField(false)
+			.setFileName("FileUploadTest.txt")
+			.get();
+
+		byte[] content = "upload".getBytes(StandardCharsets.UTF_8);
+		try (OutputStream output = fileItem.getOutputStream())
+		{
+			output.write(content);
+		}
+
+		java.io.File temp = new FileUpload(fileItem).writeToTempFile();
+		Path path = temp.toPath();
+		try
+		{
+			assertArrayEquals(content, Files.readAllBytes(path));
+
+			assertFalse(temp.getName().contains("dummyFieldName"),
+				"the field name is part of the name: " + temp.getName());
+
+			if (path.getFileSystem().supportedFileAttributeViews().contains("posix"))
+			{
+				assertEquals(
+					EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+					Files.getPosixFilePermissions(path));
+			}
+		}
+		finally
+		{
+			Files.deleteIfExists(path);
+			fileUploadCleaner.destroy();
 		}
 	}
 

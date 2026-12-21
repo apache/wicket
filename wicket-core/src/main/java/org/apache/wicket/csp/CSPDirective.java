@@ -114,6 +114,7 @@ public enum CSPDirective {
 				throw new IllegalArgumentException(
 					"A report-uri directive can only contain an URI, not " + value);
 			}
+			checkValidDirectiveValue(value.toString());
 			try
 			{
 				new URI(value.toString());
@@ -202,6 +203,19 @@ public enum CSPDirective {
 	{
 		return CSPDirectiveSrcValue.NONE.equals(value)
 			|| CSPDirectiveSrcValue.NONE.getValue().equals(value.toString());
+	}
+
+	static void checkValidDirectiveValue(String value)
+	{
+		for (int i = 0; i < value.length(); i++)
+		{
+			char c = value.charAt(i);
+			if (c < 0x21 || c > 0x7E || c == ';' || c == ',')
+			{
+				throw new IllegalArgumentException(
+					"Illegal character in CSP directive value: " + value);
+			}
+		}
 	}
 
 	private final String value;

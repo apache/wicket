@@ -56,6 +56,8 @@ public class FixedCSPValue implements CSPRenderable
 	@Override
 	public void checkValidityForSrc()
 	{
+		CSPDirective.checkValidDirectiveValue(value);
+
 		String strValue = value;
 		if ("data:".equals(strValue) ||
 			"blob:".equals(strValue) ||
