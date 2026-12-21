@@ -704,6 +704,10 @@ include::security/security_7.adoc[leveloffset=+1]
 
 include::security/security_8.adoc[leveloffset=+1]
 
+=== Software bill of materials
+
+include::security/security_11.adoc[leveloffset=+1]
+
 === Summary
 
 include::security/security_9.adoc[leveloffset=+1]
