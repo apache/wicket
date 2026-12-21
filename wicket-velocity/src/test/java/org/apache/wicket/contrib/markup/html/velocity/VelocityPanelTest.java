@@ -79,6 +79,8 @@ public class VelocityPanelTest
 	{
 		VelocityContext context = new VelocityContext();
 		context.put("value", "hello");
+		// String's class loader is null, so getClassLoader() is checked on a class that has one
+		context.put("test", this);
 
 		StringWriter normal = new StringWriter();
 		Velocity.evaluate(context, normal, "normal", "$value.toUpperCase()");
@@ -92,8 +94,8 @@ public class VelocityPanelTest
 
 		StringWriter blockedClassLoader = new StringWriter();
 		Velocity.evaluate(context, blockedClassLoader, "blockedClassLoader",
-			"$value.class.classLoader");
-		assertEquals("$value.class.classLoader", blockedClassLoader.toString(),
+			"$test.class.classLoader");
+		assertEquals("$test.class.classLoader", blockedClassLoader.toString(),
 			"SecureUberspector must block Class.getClassLoader()");
 	}
 }
