@@ -16,13 +16,53 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cspNonce, IslandCallError, IslandRuntime, PROTOCOL, registerIsland, type IslandContext,
-	type IslandModule } from '../src/index';
+import { cspNonce, IslandCallError, IslandRuntime, mountWhenReady, pageLocale, pageProperties,
+	PROTOCOL, registerIsland, type IslandContext, type IslandInstance,
+	type IslandModule } from '../src/index.mts';
 import { component, data, failRequest, formHost, host, redirect, redirects, requests, respond, setUpWicket,
 	stop, wicket } from './wicket-fixture';
 
 interface Props {
 	label: string;
+}
+
+/**
+ * A promise and the functions settling it.
+ */
+function deferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+	let resolve!: (value: T) => void;
+	let reject!: (error: unknown) => void;
+	const promise = new Promise<T>((onResolve, onReject) => {
+		resolve = onResolve;
+		reject = onReject;
+	});
+	return { promise, resolve, reject };
+}
+
+function settle(): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+/**
+ * Puts content into the root of an island host, as Wicket renders the body of the island's tag.
+ */
+function withPlaceholder(markup: string, content: string): string {
+	return markup.replace('<div data-wicket-island-root></div>',
+		`<div data-wicket-island-root>${content}</div>`);
+}
+
+function rootOf(id: string): HTMLElement {
+	return document.getElementById(id)!.querySelector<HTMLElement>('[data-wicket-island-root]')!;
+}
+
+/**
+ * Dispatches the event the browser fires when it shows the page, from its back-forward cache when
+ * persisted.
+ */
+function pageshow(persisted: boolean): void {
+	const event = new Event('pageshow');
+	Object.defineProperty(event, 'persisted', { value: persisted });
+	window.dispatchEvent(event);
 }
 
 /**
@@ -220,6 +260,78 @@ describe('IslandRuntime', () => {
 
 		expect(redirects).toEqual(['/signin']);
 		expect(settled).not.toHaveBeenCalled();
+	});
+
+	it('rejects a call left by a redirect as navigated when the page comes back from the back-forward cache', async () => {
+		runtime.register('board', recorder.module());
+		const left = recorder.context.call('probe', {});
+		const open = vi.fn();
+		recorder.context.call('probe', {}).then(open, open);
+		redirect(requests[0], '/overview');
+
+		pageshow(false);
+		await settle();
+		expect(open).not.toHaveBeenCalled();
+
+		pageshow(true);
+		const error = await left.catch((e: unknown) => e) as IslandCallError;
+		expect(error).toBeInstanceOf(IslandCallError);
+		expect(error.kind).toBe('navigated');
+		expect(error.messages).toEqual(['The page was left before the call was answered.']);
+		await settle();
+		expect(open).not.toHaveBeenCalled();
+	});
+
+	it('gives an island its type and the names of its calls as of its last render', () => {
+		document.body.innerHTML = `<div id="panel">${host('board1', 'board', 'k1', { label: 'one' },
+			'./call?board1', { scores: { url: './scores' }, members: { url: './members' } })}</div>`;
+		runtime.register('board', recorder.module());
+		const { context } = recorder;
+
+		expect(context.type).toBe('board');
+		expect(context.calls).toEqual(['probe', 'scores', 'members']);
+
+		ignore(context.call('probe', {}));
+		respond(requests[0], component('panel',
+			`<div id="panel">${host('board1', 'board', 'k1', { label: 'two' }, null)}</div>`));
+
+		expect(context.calls).toEqual([]);
+	});
+
+	it('empties the root of an island it refuses for its protocol', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		document.body.innerHTML = withPlaceholder(host('board1', 'board', 'k1', { label: 'one' })
+			.replace(`data-wicket-island-protocol="${PROTOCOL}"`, 'data-wicket-island-protocol="0"'),
+		'<p>Loading</p>');
+
+		runtime.register('board', recorder.module());
+
+		expect(rootOf('board1').childNodes).toHaveLength(0);
+		error.mockRestore();
+	});
+
+	it('empties the root of an island whose module failed to mount', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		document.body.innerHTML = withPlaceholder(host('board1', 'board', 'k1', { label: 'one' }),
+			'<p>Loading</p>');
+
+		runtime.register('board', {
+			mount: () => {
+				throw new Error('cannot mount');
+			}
+		});
+
+		expect(rootOf('board1').childNodes).toHaveLength(0);
+		error.mockRestore();
+	});
+
+	it('keeps the placeholder of an island whose module has not registered', () => {
+		document.body.innerHTML = withPlaceholder(host('board1', 'board', 'k1', { label: 'one' }),
+			'<p>Loading</p>');
+
+		runtime.register('other', recorder.module());
+
+		expect(rootOf('board1').textContent).toBe('Loading');
 	});
 
 	it('keeps an island alive when Wicket re-renders it, and passes the new props', () => {
@@ -661,6 +773,177 @@ describe('IslandRuntime', () => {
 	});
 });
 
+describe('mountWhenReady', () => {
+	let runtime: IslandRuntime;
+	let created: { root: HTMLElement; props: Props }[];
+	let updates: Props[];
+	let unmounts: number;
+
+	function create(root: HTMLElement, props: Props): IslandInstance<Props> {
+		root.append(`created ${props.label}`);
+		created.push({ root, props });
+		return {
+			update: next => updates.push(next),
+			unmount: () => unmounts++
+		};
+	}
+
+	function module(prepare: () => boolean | Promise<boolean>): IslandModule<Props> {
+		return {
+			mount: (root, context) => mountWhenReady(root, context, {
+				prepare,
+				create: (_, props) => create(root, props)
+			})
+		};
+	}
+
+	beforeEach(() => {
+		setUpWicket();
+		runtime = new IslandRuntime();
+		created = [];
+		updates = [];
+		unmounts = 0;
+		document.body.innerHTML = '<div id="panel">' + withPlaceholder(
+			host('board1', 'board', 'k1', { label: 'one' }), '<p>Loading</p>') + '</div>';
+	});
+
+	it('creates the island at once when nothing has to wait, in place of the placeholder', () => {
+		runtime.register('board', module(() => true));
+
+		expect(created).toHaveLength(1);
+		expect(rootOf('board1').textContent).toBe('created one');
+	});
+
+	it('keeps the placeholder while the island waits, then replaces it', async () => {
+		const ready = deferred<boolean>();
+		runtime.register('board', module(() => ready.promise));
+
+		expect(rootOf('board1').textContent).toBe('Loading');
+		ready.resolve(true);
+		await settle();
+
+		expect(rootOf('board1').textContent).toBe('created one');
+	});
+
+	it('creates the island with the latest props it received while waiting', async () => {
+		const ready = deferred<boolean>();
+		const root = document.createElement('div');
+		const context = { props: { label: 'one' }, type: 'board' } as IslandContext<Props>;
+		const instance = mountWhenReady(root, context, {
+			prepare: () => ready.promise,
+			create: (_, props) => create(root, props)
+		});
+
+		instance.update({ label: 'two' });
+		instance.update({ label: 'three' });
+		ready.resolve(true);
+		await settle();
+
+		expect(created.map(island => island.props)).toEqual([{ label: 'three' }]);
+		expect(updates).toEqual([]);
+		instance.update({ label: 'four' });
+		expect(updates).toEqual([{ label: 'four' }]);
+	});
+
+	it('never creates an island unmounted while it waits', async () => {
+		const ready = deferred<boolean>();
+		const root = document.createElement('div');
+		const instance = mountWhenReady(root, { props: { label: 'one' } } as IslandContext<Props>, {
+			prepare: () => ready.promise,
+			create: (_, props) => create(root, props)
+		});
+
+		instance.unmount();
+		ready.resolve(true);
+		await settle();
+
+		expect(created).toEqual([]);
+		expect(unmounts).toBe(0);
+	});
+
+	it('leaves the island empty when it is not to be shown', async () => {
+		runtime.register('board', module(() => Promise.resolve(false)));
+		await settle();
+
+		expect(created).toEqual([]);
+		expect(rootOf('board1').childNodes).toHaveLength(0);
+	});
+
+	it('empties the root and says why when the preparation fails', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		runtime.register('board', module(() => Promise.reject(new Error('no chunk'))));
+		await settle();
+
+		expect(rootOf('board1').childNodes).toHaveLength(0);
+		expect(error.mock.calls[0][0]).toBe("Wicket Islands: cannot mount island board1 of type 'board'");
+		error.mockRestore();
+	});
+
+	it('empties the root and says why when a waiting island fails to be created', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		runtime.register('board', {
+			mount: (root, context) => mountWhenReady(root, context, {
+				prepare: () => Promise.resolve(true),
+				create: () => {
+					root.append('half');
+					throw new Error('cannot create');
+				}
+			})
+		});
+		await settle();
+
+		expect(rootOf('board1').childNodes).toHaveLength(0);
+		expect(error).toHaveBeenCalledTimes(1);
+		error.mockRestore();
+	});
+
+	it('creates an island re-rendered while it waits in the root it holds, not in a new placeholder', async () => {
+		const ready = deferred<boolean>();
+		const contexts: IslandContext<Props>[] = [];
+		runtime.register('board', {
+			mount: (root, context: IslandContext<Props>) => {
+				contexts.push(context);
+				return mountWhenReady(root, context, {
+					prepare: () => ready.promise,
+					create: (_, props) => create(root, props)
+				});
+			}
+		} as IslandModule<unknown>);
+		const root = rootOf('board1');
+
+		ignore(contexts[0].call('probe', {}));
+		respond(requests[0], component('panel', '<div id="panel">' + withPlaceholder(
+			host('board1', 'board', 'k1', { label: 'two' }), '<p>Loading again</p>') + '</div>'));
+		ready.resolve(true);
+		await settle();
+
+		expect(rootOf('board1')).toBe(root);
+		expect(root.textContent).toBe('created two');
+		expect(created).toHaveLength(1);
+	});
+});
+
+describe('pageProperties', () => {
+	afterEach(() => {
+		document.head.innerHTML = '';
+	});
+
+	it('reads the properties Wicket renders for the page', () => {
+		document.head.innerHTML = '<meta name="wicket-islands-page" content="' +
+			'{&quot;contextPath&quot;:&quot;/shop&quot;,&quot;locale&quot;:&quot;nl-NL&quot;,' +
+			'&quot;development&quot;:true,&quot;api&quot;:&quot;/shop/api&quot;}">';
+
+		expect(pageProperties()).toEqual({ contextPath: '/shop', locale: 'nl-NL', development: true,
+			api: '/shop/api' });
+		expect(pageLocale()).toBe('nl-NL');
+	});
+
+	it('is empty when the page has none', () => {
+		expect(pageProperties()).toEqual({});
+		expect(pageLocale()).toBeUndefined();
+	});
+});
+
 describe('the runtime of the page', () => {
 	const runtimes = '__wicketIslandsRuntimes';
 
@@ -704,7 +987,7 @@ describe('cspNonce', () => {
 describe('IslandCallError', () => {
 	it('recognises the errors of another copy of the package', async () => {
 		vi.resetModules();
-		const other = await import('../src/types');
+		const other = await import('../src/types.mts');
 		expect(other.IslandCallError).not.toBe(IslandCallError);
 
 		expect(new other.IslandCallError('network', [])).toBeInstanceOf(IslandCallError);

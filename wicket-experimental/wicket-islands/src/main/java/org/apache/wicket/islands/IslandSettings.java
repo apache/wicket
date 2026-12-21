@@ -19,7 +19,9 @@ package org.apache.wicket.islands;
 import java.io.InputStream;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.regex.Pattern;
 
 import org.apache.wicket.Application;
@@ -33,6 +35,7 @@ import org.apache.wicket.islands.modules.ViteManifest;
 import org.apache.wicket.islands.modules.ViteDevServerModuleLoader;
 import org.apache.wicket.islands.modules.ViteManifestModuleLoader;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
+import org.apache.wicket.islands.serializer.IslandSerializationException;
 import org.apache.wicket.islands.serializer.JacksonIslandSerializer;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.resource.IResource;
@@ -78,6 +81,12 @@ public class IslandSettings
 
 	private static final Pattern LIBRARY_NAME = Pattern.compile("[A-Za-z0-9_-]+");
 
+	/**
+	 * The names of the page properties every page with islands has.
+	 */
+	static final Set<String> STANDARD_PAGE_PROPERTIES = Set.of("contextPath", "filterPath",
+		"locale", "development");
+
 	private static final MetaDataKey<IslandSettings> KEY = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;
@@ -108,6 +117,8 @@ public class IslandSettings
 	private final Map<String, ViteManifestModuleLoader> libraries = new ConcurrentHashMap<>();
 
 	private final Map<String, String> libraryTypes = new ConcurrentHashMap<>();
+
+	private final SortedMap<String, Object> pageProperties = new ConcurrentSkipListMap<>();
 
 	/**
 	 * Installs the settings in an application, mounts the resource serving the built files,
@@ -187,6 +198,66 @@ public class IslandSettings
 	}
 
 	/**
+	 * Adds an entry to the properties of every page with islands, which the peers read with
+	 * {@code pageProperties()}, next to the standard ones: {@code contextPath},
+	 * {@code filterPath}, {@code locale} and {@code development}. The value is written by the
+	 * island serializer when a page renders, and has to be one it can write, which is checked
+	 * here: the default serializer writes records, collections, maps, arrays, enums and single
+	 * values such as strings, numbers and dates, and refuses any other class.
+	 * <p>
+	 * <strong>Page properties are public</strong>, like props: they are written into the page,
+	 * where the user can read them. Never put a secret in them, such as a token or a key.
+	 *
+	 * @param name
+	 *            the name of the property, other than a standard one
+	 * @param value
+	 *            the value, or {@code null} to remove the property
+	 * @return this
+	 * @throws IllegalArgumentException
+	 *             if the name is a standard one, or the island serializer cannot write the value
+	 */
+	public IslandSettings setPageProperty(String name, Object value)
+	{
+		Args.notEmpty(name, "name");
+		if (STANDARD_PAGE_PROPERTIES.contains(name))
+		{
+			throw new IllegalArgumentException(
+				"The page property '" + name + "' is a standard one, which islands set themselves");
+		}
+		if (value == null)
+		{
+			pageProperties.remove(name);
+		}
+		else
+		{
+			checkPageProperty(serializer, name, value);
+			pageProperties.put(name, value);
+		}
+		return this;
+	}
+
+	private static void checkPageProperty(IIslandSerializer serializer, String name, Object value)
+	{
+		try
+		{
+			serializer.toJson(value);
+		}
+		catch (IslandSerializationException e)
+		{
+			throw new IllegalArgumentException("The page property '" + name +
+				"' cannot be written by the island serializer: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * @return the page properties the application added, by name
+	 */
+	Map<String, Object> getPageProperties()
+	{
+		return pageProperties;
+	}
+
+	/**
 	 * @return the page-less endpoints of the application
 	 */
 	public PagelessEndpoints getPagelessEndpoints()
@@ -231,10 +302,14 @@ public class IslandSettings
 	 * @param serializer
 	 *            the serializer for props, call payloads and results
 	 * @return {@code this}
+	 * @throws IllegalArgumentException
+	 *             if the serializer cannot write a page property that has been set
 	 */
 	public IslandSettings setSerializer(IIslandSerializer serializer)
 	{
-		this.serializer = Args.notNull(serializer, "serializer");
+		Args.notNull(serializer, "serializer");
+		pageProperties.forEach((name, value) -> checkPageProperty(serializer, name, value));
+		this.serializer = serializer;
 		return this;
 	}
 

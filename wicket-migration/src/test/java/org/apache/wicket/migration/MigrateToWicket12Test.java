@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.openrewrite.ExecutionContext;
 import org.openrewrite.InMemoryExecutionContext;
 import org.openrewrite.config.Environment;
+import org.openrewrite.java.JavaParser;
 import org.openrewrite.maven.MavenExecutionContextView;
 import org.openrewrite.maven.tree.MavenRepository;
 import org.openrewrite.test.RecipeSpec;
@@ -29,6 +30,7 @@ import org.openrewrite.test.RewriteTest;
 import java.net.URISyntaxException;
 import java.util.List;
 
+import static org.openrewrite.java.Assertions.java;
 import static org.openrewrite.java.Assertions.mavenProject;
 import static org.openrewrite.maven.Assertions.pomXml;
 
@@ -68,6 +70,61 @@ class MigrateToWicket12Test implements RewriteTest {
                         .knownToExist(true)
                         .build()));
         return ctx;
+    }
+
+    @Test
+    void renameCspSettingsOfThePages() {
+        //language=java
+        rewriteRun(
+                spec -> spec.parser(JavaParser.fromJavaVersion().dependsOn(
+                        """
+                                package org.apache.wicket.csp;
+
+                                public class ContentSecurityPolicySettings {
+                                }
+                                """,
+                        """
+                                package org.apache.wicket.protocol.http;
+
+                                import org.apache.wicket.csp.ContentSecurityPolicySettings;
+
+                                public abstract class WebApplication {
+                                    public final ContentSecurityPolicySettings getCspSettings() {
+                                        return null;
+                                    }
+
+                                    public void setCspSettings(ContentSecurityPolicySettings settings) {
+                                    }
+                                }
+                                """)),
+                java("""
+                                package sample.wicket;
+
+                                import org.apache.wicket.csp.ContentSecurityPolicySettings;
+                                import org.apache.wicket.protocol.http.WebApplication;
+
+                                abstract class SampleApplication extends WebApplication {
+                                    void init(ContentSecurityPolicySettings settings) {
+                                        setCspSettings(settings);
+                                        getCspSettings();
+                                    }
+                                }
+                                """,
+                        """
+                                package sample.wicket;
+
+                                import org.apache.wicket.csp.ContentSecurityPolicySettings;
+                                import org.apache.wicket.protocol.http.WebApplication;
+
+                                abstract class SampleApplication extends WebApplication {
+                                    void init(ContentSecurityPolicySettings settings) {
+                                        setPageCspSettings(settings);
+                                        getPageCspSettings();
+                                    }
+                                }
+                                """
+                )
+        );
     }
 
     @Test

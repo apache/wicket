@@ -35,6 +35,7 @@ import org.apache.wicket.page.IPageManager;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.WicketFilter;
+import org.apache.wicket.protocol.ws.WebSocketHandshakePolicy;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.event.WebSocketAbortedPayload;
 import org.apache.wicket.protocol.ws.api.event.WebSocketBinaryPayload;
@@ -660,13 +661,21 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	/**
 	 * The handshake as the HTTP request it is, with the {@code http} or {@code https} scheme that
 	 * an {@code Origin} header is compared with, rather than the {@code ws} or {@code wss} of
-	 * {@link ServletRequestCopy}.
+	 * {@link ServletRequestCopy}, and marked with
+	 * {@link WebSocketHandshakePolicy#CONFIRMED_HANDSHAKE_ATTRIBUTE}.
 	 */
 	private static final class HttpSchemeRequest extends HttpServletRequestWrapper
 	{
 		private HttpSchemeRequest(HttpServletRequest request)
 		{
 			super(request);
+		}
+
+		@Override
+		public Object getAttribute(String name)
+		{
+			return WebSocketHandshakePolicy.CONFIRMED_HANDSHAKE_ATTRIBUTE.equals(name) ? Boolean.TRUE
+				: super.getAttribute(name);
 		}
 
 		@Override

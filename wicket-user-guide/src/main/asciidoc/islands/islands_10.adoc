@@ -72,7 +72,7 @@ compiled components. On a page that requires Trusted Types, the application allo
 
 [source,java]
 ----
-getCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "svelte-trusted-html");
+getPageCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "svelte-trusted-html");
 ----
 
 === A Svelte island
