@@ -50,6 +50,13 @@ import org.apache.wicket.validation.ValidationError;
  * on any other. Besides its own props, the peer gets the form state: whether the value is
  * required, whether the component is enabled, its label, and its feedback messages.
  * <p>
+ * <strong>The label and the feedback messages reach the peer as plain text, never HTML.</strong>
+ * Wicket's {@code FeedbackPanel} escapes the messages it renders, which often quote what the user
+ * typed, but the peer receives them as they are: a peer that renders them as HTML must escape them
+ * first.
+ * <p>
+ * The body of the island's tag is a placeholder, as for an {@link Island}.
+ * <p>
  * <strong>The submitted value comes from the browser and is untrusted.</strong> It is converted
  * into {@code T} by the island serializer, so it can only hold what {@code T} declares, and it is
  * validated like any other input. A value that is markup, such as the HTML of a rich text
@@ -330,7 +337,8 @@ public class FormIsland<T, P> extends FormComponent<T>
 			Strings.escapeMarkup(getInputName()) + "\" value=\"" + Strings.escapeMarkup(getValue()) +
 			"\">";
 		replaceComponentTagBody(markupStream, openTag,
-			value + island.renderState(props != null ? props.getObject() : null, renderFormState()));
+			value + island.renderState(props != null ? props.getObject() : null, renderFormState(),
+				IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	private String renderFormState()
@@ -417,7 +425,7 @@ public class FormIsland<T, P> extends FormComponent<T>
 	{
 		super.renderHead(response);
 
-		island.renderHead(response);
+		island.renderHead(this, response);
 	}
 
 	@Override

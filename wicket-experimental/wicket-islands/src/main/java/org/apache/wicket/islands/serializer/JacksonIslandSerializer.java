@@ -16,7 +16,12 @@
  */
 package org.apache.wicket.islands.serializer;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 import org.apache.wicket.util.lang.Args;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
@@ -26,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.SerializationConfig;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.ser.ValueSerializerModifier;
@@ -45,6 +51,15 @@ import tools.jackson.databind.ser.std.StdSerializer;
  * cannot smuggle values past a request type, and leaves polymorphic type handling off. A custom
  * mapper passed to {@link #JacksonIslandSerializer(ObjectMapper)} must not enable default typing;
  * start from {@link #defaultMapperBuilder()} to keep the rules above.
+ * <p>
+ * Dates are ISO-8601 strings in the shape of their Java type, such as {@code "2026-12-16"} for a
+ * {@link LocalDate}. The default mapper reads a {@code LocalDate} and a {@code LocalDateTime}
+ * strictly: a string with a time or an offset is rejected, instead of being cut to its local part.
+ * That is what a client sends that turned a date into a JavaScript {@code Date}, whose JSON is an
+ * instant in UTC: a date picked at 00:30 in Amsterdam would otherwise arrive as the day before. It
+ * also writes a {@code ZonedDateTime} with its zone id, such as
+ * {@code "2026-12-16T00:30:00+01:00[Europe/Amsterdam]"}, and reads zoned and offset values
+ * without moving them to UTC, so they keep their zone or offset in both directions.
  *
  * @since 12.0.0
  */
@@ -67,6 +82,12 @@ public class JacksonIslandSerializer implements IIslandSerializer
 	{
 		return JsonMapper.builder()
 			.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+			.withConfigOverride(LocalDate.class,
+				override -> override.setFormat(JsonFormat.Value.forLeniency(false)))
+			.withConfigOverride(LocalDateTime.class,
+				override -> override.setFormat(JsonFormat.Value.forLeniency(false)))
+			.enable(DateTimeFeature.WRITE_DATES_WITH_ZONE_ID)
+			.disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE)
 			.addModule(new SimpleModule("wicket-islands-records-only")
 				.setSerializerModifier(new RecordsOnly()));
 	}

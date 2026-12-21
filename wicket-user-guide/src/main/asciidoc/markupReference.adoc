@@ -1,0 +1,53 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+This appendix lists the tags and attributes in the Wicket namespace that you can use in markup files, with a link to the part of this guide that explains each one. The prefix is `wicket` when the namespace is declared as `xmlns:wicket="http://wicket.apache.org"`.
+
+=== Tags
+
+[options="header",cols="1,3"]
+|===
+|Tag |Purpose
+|`<wicket:panel>` |Marks the part of a panel's markup file that the panel renders. See <<_divide_et_impera,Divide et impera!>>.
+|`<wicket:child>` |Marks where a subclass adds its markup in the markup of a page or panel it extends. See <<_markup_inheritance_with_the_wicketextend_tag,Markup inheritance with the wicket:extend tag>>.
+|`<wicket:extend>` |Wraps the markup that a subclass inserts at its parent's `<wicket:child>`. See <<_markup_inheritance_with_the_wicketextend_tag,Markup inheritance with the wicket:extend tag>>.
+|`<wicket:border>` |Marks the part of a `Border` component's markup file that surrounds its body. See <<_surrounding_existing_markup_with_border,Surrounding existing markup with Border>>.
+|`<wicket:body>` |Marks where a `Border` renders the markup it surrounds. See <<_surrounding_existing_markup_with_border,Surrounding existing markup with Border>>.
+|`<wicket:fragment>` |Defines a markup fragment that a `Fragment` component renders elsewhere in the same file. See <<_working_with_markup_fragments,Working with markup fragments>>.
+|`<wicket:head>` |Holds markup that a panel, border or page contributes to the page's `<head>` section. See <<_adding_header_contents_to_the_final_page,Adding header contents to the final page>>.
+|`<wicket:header-items>` |Marks where in the page's `<head>` section Wicket renders header contributions. See <<_header_contributors_positioning,Header contributors positioning>>.
+|`<wicket:enclosure>` |Hides its whole body when a chosen child component is not visible. See <<_hiding_decorating_elements_with_the_wicketenclosure_tag,Hiding decorating elements with the wicket:enclosure tag>>.
+|`<wicket:container>` |Binds a component without adding an HTML element of its own, for example to repeat several table rows. See <<_repeating_multiple_table_rows_with_wicketcontainer,Repeating multiple table rows with wicket:container>>.
+|`<wicket:link>` |Turns the links and resource references it contains into links to Wicket pages and package resources. See <<_automatically_creating_bookmarkable_links_with_tag_wicketlink,Automatically creating bookmarkable links with tag wicket:link>> and <<_using_package_resources_with_tag_wicketlink,Using package resources with tag wicket:link>>.
+|`<wicket:message>` |Renders a localized string from the resource bundles. See <<_reading_bundles_with_tag_wicketmessage,Reading bundles with tag wicket:message>>.
+|`<wicket:label>` |Inside a `<label wicket:for>` element, renders the label of the form component that the label refers to. See <<_labeling_form_fields_with_wicketfor,Labeling form fields with wicket:for>>.
+|`<wicket:remove>` |Holds preview markup that Wicket removes before rendering. See <<_using_stub_markup_in_our_pagespanels,Using stub markup in our pages/panels>>.
+|===
+
+=== Attributes
+
+[options="header",cols="1,3"]
+|===
+|Attribute |Purpose
+|`wicket:id` |Binds an element to the component with that id. See <<_the_homepage_class,The HomePage class>>.
+|`wicket:message` |Sets attributes of an element from localized strings, as in `wicket:message="title:key"`. See <<_reading_bundles_with_tag_wicketmessage,Reading bundles with tag wicket:message>>.
+|`wicket:for` |On a `<label>` element, links the label to a form component. See <<_labeling_form_fields_with_wicketfor,Labeling form fields with wicket:for>>.
+|`wicket:enclosure` |Turns an element into an inline enclosure that is hidden together with a child component. See <<_inline_enclosures_with_the_wicketenclosure_attribute,Inline enclosures with the wicket:enclosure attribute>>.
+|`wicket:scope` |On `<wicket:head>`, gives a header contribution a scope, so contributions with the same id in different scopes are all rendered. See <<_adding_header_contents_to_the_final_page,Adding header contents to the final page>>.
+|===
+
+The `key` and `escape` attributes of `<wicket:message>` and the `child` attribute of `<wicket:enclosure>` are described in the same sections as their tags.

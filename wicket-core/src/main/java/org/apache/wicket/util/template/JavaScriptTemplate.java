@@ -17,14 +17,25 @@
 package org.apache.wicket.util.template;
 
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.resource.ITextResourceCompressor;
 import org.apache.wicket.core.util.string.JavaScriptUtils;
+import org.apache.wicket.util.string.Strings;
 
 
 /**
  * Decorates a <code>TextTemplate</code> with JavaScript tags.
+ * <p>
+ * <b>The result is a &lt;script&gt; element that is meant to be written to the markup as is,
+ * without escaping.</b> The values interpolated into the decorated template must be escaped for
+ * JavaScript by the code that supplies them.
+ * </p>
+ * <p>
+ * Every {@code </} in the filled-in template is written as {@code <\/}, so that the content
+ * cannot close the &lt;script&gt; element.
+ * </p>
  * 
  * @author Eelco Hillenius
  * @since 1.2.6
@@ -77,9 +88,16 @@ public final class JavaScriptTemplate extends TextTemplateDecorator
 	}
 
 	@Override
+	public String asString(Map<String, ?> variables)
+	{
+		return getBeforeTemplateContents() + neutraliseEndTags(decorated.asString(variables)) +
+			getAfterTemplateContents();
+	}
+
+	@Override
 	public String getString()
 	{
-		String nonCompressed = super.getString();
+		String nonCompressed = neutraliseEndTags(super.getString());
 
 		ITextResourceCompressor compressor = null;
 		if (Application.exists())
@@ -96,5 +114,10 @@ public final class JavaScriptTemplate extends TextTemplateDecorator
 			// don't strip the comments
 			return nonCompressed;
 		}
+	}
+
+	private static String neutraliseEndTags(String content)
+	{
+		return Objects.toString(Strings.replaceAll(content, "</", "<\\/"), null);
 	}
 }

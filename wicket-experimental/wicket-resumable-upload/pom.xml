@@ -49,6 +49,10 @@
 			<artifactId>wicket-core</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-tus</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.apache.wicket</groupId>
 			<artifactId>wicket-tester</artifactId>
 		</dependency>

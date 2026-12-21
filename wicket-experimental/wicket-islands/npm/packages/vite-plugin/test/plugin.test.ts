@@ -91,6 +91,34 @@ describe('wicketIslands', () => {
 		].join('\n'));
 	});
 
+	it('passes the canMount module to defineIsland, the island\'s own before the plugin\'s', () => {
+		const instance = wicketIslands({
+			islands: {
+				board: 'src/Board.tsx',
+				hint: { module: 'src/Hint.tsx', canMount: 'src/hint-rights.ts' }
+			},
+			adapter: '@apache-wicket/islands-react',
+			canMount: 'src/rights.ts'
+		});
+		hook(instance, 'config')({}, { command: 'build' });
+		hook(instance, 'configResolved')({ root: '/app' });
+
+		expect(hook(instance, 'load')('\0wicket-island:board')).toBe([
+			'import island from "/app/src/Board.tsx";',
+			'import { registerIsland } from \'@apache-wicket/islands\';',
+			'import canMount from "/app/src/rights.ts";',
+			'import { defineIsland } from "@apache-wicket/islands-react";',
+			'registerIsland("board", defineIsland(island, { canMount }));'
+		].join('\n'));
+		expect(hook(instance, 'load')('\0wicket-island:hint')).toContain(
+			'import canMount from "/app/src/hint-rights.ts";');
+	});
+
+	it('rejects a canMount module for an island without an adapter', () => {
+		expect(() => wicketIslands({ islands: { demo: 'src/demo.js' }, canMount: 'src/rights.ts' }))
+			.toThrow(/no adapter/);
+	});
+
 	it('generates an entry that registers the island module', () => {
 		const { instance } = plugin('build', 'preamble();');
 		const id = hook(instance, 'resolveId')('virtual:wicket-island:treasure-board');

@@ -20,12 +20,23 @@ import { QueryClientProvider, useMutation, useQuery, type QueryClient, type UseM
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore,
 	type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { FormBinding, FormState, IslandCallError, IslandContext,
-	IslandModule } from '@apache-wicket/islands';
+import { mountWhenReady, type CanMount, type FormBinding, type FormState, type IslandCallError,
+	type IslandContext, type IslandModule } from '@apache-wicket/islands';
 import { queryClientOf } from './query.ts';
 
 export { IslandCallError, cspNonce } from '@apache-wicket/islands';
-export type { FormState, IslandCallErrorKind } from '@apache-wicket/islands';
+export type { CanMount, FormState, IslandCallErrorKind } from '@apache-wicket/islands';
+
+/**
+ * How an island is mounted.
+ */
+export interface IslandOptions {
+	/**
+	 * Decides whether the island is shown. The island stays empty until it answers, keeping a
+	 * placeholder the server rendered, and stays empty for good if it refuses.
+	 */
+	canMount?: CanMount;
+}
 
 interface PropsStore<P> {
 	get(): { readonly props: P };
@@ -68,7 +79,8 @@ const BindingContext = createContext<Binding | null>(null);
  * export default defineIsland(TreasureBoard);
  * ```
  */
-export function defineIsland<P extends object>(Component: ComponentType<P>): IslandModule<P> {
+export function defineIsland<P extends object>(Component: ComponentType<P>,
+	options?: IslandOptions): IslandModule<P> {
 	function IslandView({ binding }: { binding: Binding }) {
 		const props = useSyncExternalStore(binding.props.subscribe, binding.props.get).props as P;
 		return (
@@ -82,17 +94,25 @@ export function defineIsland<P extends object>(Component: ComponentType<P>): Isl
 
 	return {
 		mount(root, context) {
-			const binding: Binding = {
-				context: context as IslandContext<unknown>,
-				props: createPropsStore<unknown>(context.props),
-				queryClient: queryClientOf(context as IslandContext<unknown>)
-			};
-			const reactRoot = createRoot(root);
-			reactRoot.render(<IslandView binding={binding} />);
-			return {
-				update: props => binding.props.set(props),
-				unmount: () => reactRoot.unmount()
-			};
+			const canMount = options?.canMount;
+			return mountWhenReady(root, context, {
+				prepare: () => canMount
+					? allows(canMount(context as IslandContext<unknown>))
+					: true,
+				create: (_, props) => {
+					const binding: Binding = {
+						context: context as IslandContext<unknown>,
+						props: createPropsStore<unknown>(props),
+						queryClient: queryClientOf(context as IslandContext<unknown>)
+					};
+					const reactRoot = createRoot(root);
+					reactRoot.render(<IslandView binding={binding} />);
+					return {
+						update: next => binding.props.set(next),
+						unmount: () => reactRoot.unmount()
+					};
+				}
+			});
 		}
 	};
 }
@@ -278,4 +298,10 @@ export function useIsland<P>(): UseIsland<P> {
 		signal: context.signal,
 		call: context.call
 	};
+}
+
+function allows(answer: boolean | PromiseLike<boolean>): boolean | PromiseLike<boolean> {
+	return typeof (answer as PromiseLike<boolean> | null)?.then === 'function'
+		? Promise.resolve(answer).then(Boolean)
+		: Boolean(answer);
 }

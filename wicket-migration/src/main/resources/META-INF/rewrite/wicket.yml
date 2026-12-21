@@ -103,6 +103,14 @@ name: org.apache.wicket.MigrateToWicket12
 displayName: Migrate to Wicket 12.x
 description: Migrates Wicket 11.x to Wicket 12.x.
 recipeList:
+  - org.openrewrite.java.ChangeMethodName:
+      methodPattern: org.apache.wicket.protocol.http.WebApplication getCspSettings()
+      newMethodName: getPageCspSettings
+      matchOverrides: true
+  - org.openrewrite.java.ChangeMethodName:
+      methodPattern: org.apache.wicket.protocol.http.WebApplication setCspSettings(org.apache.wicket.csp.ContentSecurityPolicySettings)
+      newMethodName: setPageCspSettings
+      matchOverrides: true
   - org.openrewrite.maven.ChangeDependencyGroupIdAndArtifactId:
       oldGroupId: org.apache.wicket.experimental.wicket11
       oldArtifactId: wicket-metrics
