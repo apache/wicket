@@ -110,6 +110,29 @@ Person person = new Person();
 IModel<String> personNameModel = LambdaModel.of(person::getName, person::setName);
 ----
 
+=== TypedProperty
+
+_LambdaModel_ is checked by the compiler, but unlike _PropertyModel_ it doesn't know which property it accesses. A text field can't tell the type to convert its input to, and bean validation can't find the constraints of the property. Class _org.apache.wicket.model.TypedProperty_ offers both: it is built with references to the getter and the setter of a property, and reads the name and the type of the property from the getter:
+
+[source,java]
+----
+static final TypedProperty<Person, String> NAME =
+	TypedProperty.of(Person::getName, Person::setName);
+static final TypedProperty<Person, Person> SPOUSE =
+	TypedProperty.of(Person::getSpouse, Person::setSpouse);
+
+IModel<Person> personModel = new Model<>(person);
+
+add(new TextField<>("name", NAME.model(personModel)));
+add(new TextField<>("spouseName", SPOUSE.then(NAME).model(personModel)));
+----
+
+Method _model_ binds the property to the model of a bean, while _then_ goes on to a property of its value, like the dot of a property expression. A property built without a setter is read-only. Properties are immutable, so they can be kept in constants and shared.
+
+NOTE: The getter must be a method reference. A lambda expression such as `person -> person.getName()` is rejected with an _IllegalArgumentException_, because the name of the property can't be read from it.
+
+Reading a property returns null if any object on its path is null. Writing it in that case throws a _WicketRuntimeException_: the missing object is not created and the value is not silently ignored.
+
 
 === CompoundPropertyModel and model inheritance
 
