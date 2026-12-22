@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -32,8 +33,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
+import java.security.MessageDigest;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItem;
@@ -44,6 +47,9 @@ import org.apache.wicket.util.file.IFileCleaner;
 import org.apache.wicket.util.tester.FormTester;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.Mockito;
 
 /**
  * Test of FileUpload
@@ -196,6 +202,54 @@ class FileUploadTest extends WicketTestCase
 			Files.deleteIfExists(path);
 			fileUploadCleaner.destroy();
 		}
+	}
+
+	@Test
+	@Timeout(value = 5, unit = TimeUnit.SECONDS)
+	void getDigestHandlesZeroNegativeAndLargeDiskBackedSizes(@TempDir Path tempDir) throws Exception
+	{
+		byte[] payload = "digest-payload".getBytes(StandardCharsets.UTF_8);
+		byte[] expectedPayloadDigest = MessageDigest.getInstance("SHA-256").digest(payload);
+		byte[] expectedEmptyDigest = MessageDigest.getInstance("SHA-256").digest(new byte[0]);
+
+		Path emptyFile = Files.createFile(tempDir.resolve("empty.bin"));
+		Path payloadFile = Files.write(tempDir.resolve("payload.bin"), payload);
+
+		FileItem emptyDiskItem = Mockito.mock(FileItem.class);
+		Mockito.when(emptyDiskItem.isInMemory()).thenReturn(false);
+		Mockito.when(emptyDiskItem.getSize()).thenReturn(0L);
+		Mockito.when(emptyDiskItem.getInputStream())
+			.thenAnswer(inv -> guardZeroLengthReadLoop(Files.newInputStream(emptyFile)));
+		assertArrayEquals(expectedEmptyDigest, new FileUpload(emptyDiskItem).getDigest("SHA-256"));
+
+		for (long reportedSize : new long[] { -1L, (1L << 31) + 123L, 1L << 32 })
+		{
+			FileItem item = Mockito.mock(FileItem.class);
+			Mockito.when(item.isInMemory()).thenReturn(false);
+			Mockito.when(item.getSize()).thenReturn(reportedSize);
+			Mockito.when(item.getInputStream())
+				.thenAnswer(inv -> guardZeroLengthReadLoop(Files.newInputStream(payloadFile)));
+			assertArrayEquals(expectedPayloadDigest, new FileUpload(item).getDigest("SHA-256"));
+		}
+	}
+
+	private static InputStream guardZeroLengthReadLoop(InputStream delegate)
+	{
+		return new FilterInputStream(delegate)
+		{
+			private int zeroReads;
+
+			@Override
+			public int read(byte[] b, int off, int len) throws IOException
+			{
+				int read = super.read(b, off, len);
+				if (read == 0 && ++zeroReads > 1000)
+				{
+					throw new IllegalStateException("Infinite zero-length read loop detected");
+				}
+				return read;
+			}
+		};
 	}
 
 	/** */

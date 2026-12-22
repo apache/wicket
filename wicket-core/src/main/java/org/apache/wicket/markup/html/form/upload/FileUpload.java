@@ -44,6 +44,8 @@ public class FileUpload
 {
 	private static final long serialVersionUID = 1L;
 
+	private static final int DIGEST_BUFFER_SIZE = 4096 * 10;
+
 	private final FileItem item;
 
 	private transient List<InputStream> inputStreamsToClose;
@@ -126,12 +128,12 @@ public class FileUpload
 				return digest.digest();
 			}
 
-			InputStream in = null;
-
-			try
+			try (InputStream in = item.getInputStream())
 			{
-				in = item.getInputStream();
-				byte[] buf = new byte[Math.min((int)item.getSize(), 4096 * 10)];
+				long size = item.getSize();
+				int bufSize = size > 0 ? (int)Math.min(size, DIGEST_BUFFER_SIZE)
+					: DIGEST_BUFFER_SIZE;
+				byte[] buf = new byte[bufSize];
 				int len;
 				while (-1 != (len = in.read(buf)))
 				{
@@ -143,10 +145,6 @@ public class FileUpload
 			{
 				throw new WicketRuntimeException("Error while reading input data for " + algorithm +
 					" checksum", ex);
-			}
-			finally
-			{
-				IOUtils.closeQuietly(in);
 			}
 		}
 		catch (NoSuchAlgorithmException ex)
