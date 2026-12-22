@@ -30,8 +30,12 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,6 +43,7 @@ import java.util.stream.Collectors;
 import org.apache.wicket.page.IManageablePage;
 import org.apache.wicket.pageStore.disk.NestedFolders;
 import org.apache.wicket.util.lang.Bytes;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -306,6 +311,103 @@ class DiskPageStoreIndexTest
 		}, true);
 
 		assertLoaded();
+	}
+
+	@Test
+	void storeDirectoriesDataAndIndexArePrivateToOwner() throws IOException
+	{
+		Assumptions.assumeTrue(folder.toPath().getFileSystem().supportedFileAttributeViews()
+			.contains("posix"));
+
+		DiskPageStore store = new DiskPageStore(APP, folder, Bytes.megabytes(1));
+		try
+		{
+			store.addPersistedPage("privateSession", page(1, 32));
+		}
+		finally
+		{
+			store.destroy();
+		}
+
+		Set<PosixFilePermission> dirPerms = EnumSet.of(PosixFilePermission.OWNER_READ,
+			PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
+		Set<PosixFilePermission> filePerms = EnumSet.of(PosixFilePermission.OWNER_READ,
+			PosixFilePermission.OWNER_WRITE);
+
+		assertEquals(dirPerms, Files.getPosixFilePermissions(storeFolder().toPath()));
+		assertEquals(filePerms, Files.getPosixFilePermissions(indexFile().toPath()));
+
+		File sessionFolder = new NestedFolders(storeFolder()).get("privateSession", false);
+		assertEquals(dirPerms, Files.getPosixFilePermissions(sessionFolder.toPath()));
+		assertEquals(filePerms,
+			Files.getPosixFilePermissions(new File(sessionFolder, "data").toPath()));
+	}
+
+	@Test
+	void symlinkedIndexIsNotLoadedOrOverwritten() throws IOException
+	{
+		Path outside = folder.toPath().resolve("outside-index.bin");
+		byte[] sentinel = "external-content".getBytes(StandardCharsets.UTF_8);
+		Files.write(outside, sentinel);
+
+		Files.createDirectories(storeFolder().toPath());
+		try
+		{
+			Files.createSymbolicLink(indexFile().toPath(), outside);
+		}
+		catch (UnsupportedOperationException | IOException e)
+		{
+			Assumptions.abort("Symbolic links not supported: " + e.getMessage());
+		}
+
+		DiskPageStore store = new DiskPageStore(APP, folder, Bytes.megabytes(1));
+		try
+		{
+			assertTrue(store.getSessionIdentifiers().isEmpty());
+			assertTrue(Files.isSymbolicLink(indexFile().toPath()));
+		}
+		finally
+		{
+			store.destroy();
+		}
+
+		assertArrayEquals(sentinel, Files.readAllBytes(outside));
+	}
+
+	@Test
+	void symlinkedSessionDataIsIgnoredOnLoadAndSave() throws IOException
+	{
+		Path outside = folder.toPath().resolve("outside-data.bin");
+		byte[] sentinel = "do-not-touch".getBytes(StandardCharsets.UTF_8);
+		Files.write(outside, sentinel);
+
+		File linkedSession = new NestedFolders(storeFolder()).get("linkedSession", true);
+		try
+		{
+			Files.createSymbolicLink(new File(linkedSession, "data").toPath(), outside);
+		}
+		catch (UnsupportedOperationException | IOException e)
+		{
+			Assumptions.abort("Symbolic links not supported: " + e.getMessage());
+		}
+
+		writeIndex(out -> {
+			writeValidEntry(out);
+			writeEntry(out, "linkedSession", 0, new int[] { 1 }, new int[] { sentinel.length });
+		}, true);
+
+		DiskPageStore store = new DiskPageStore(APP, folder, Bytes.megabytes(1));
+		try
+		{
+			assertEquals(Set.of("valid"), store.getSessionIdentifiers());
+			store.addPersistedPage("linkedSession", page(1, 20));
+			assertNull(store.getPersistedPage("linkedSession", 1));
+			assertArrayEquals(sentinel, Files.readAllBytes(outside));
+		}
+		finally
+		{
+			store.destroy();
+		}
 	}
 
 	private void assertLoaded(String... sessionIdentifiers)

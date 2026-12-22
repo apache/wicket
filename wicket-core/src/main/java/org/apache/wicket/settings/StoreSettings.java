@@ -18,6 +18,7 @@ package org.apache.wicket.settings;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
@@ -87,10 +88,17 @@ public class StoreSettings
 	}
 
 	/**
+	 * Returns the location of the folder where {@link org.apache.wicket.pageStore.DiskPageStore}
+	 * will store the files with page instances per session.
+	 * <p>
+	 * When no folder is configured and the servlet context provides no
+	 * {@code jakarta.servlet.context.tempdir}, a private temporary directory is created instead of
+	 * placing files directly in the shared system temporary directory.
+	 *
 	 * @return the location of the folder where {@link org.apache.wicket.pageStore.DiskPageStore} will store the files with page
 	 *         instances per session
 	 */
-	public File getFileStoreFolder()
+	public synchronized File getFileStoreFolder()
 	{
 		if (fileStoreFolder == null)
 		{
@@ -107,7 +115,7 @@ public class StoreSettings
 
 			try
 			{
-				fileStoreFolder = File.createTempFile("file-prefix", null).getParentFile();
+				fileStoreFolder = Files.createTempDirectory("wicket-filestore-").toFile();
 			}
 			catch (IOException e)
 			{
@@ -125,7 +133,7 @@ public class StoreSettings
 	 *            the new location
 	 * @return {@code this} object for chaining
 	 */
-	public StoreSettings setFileStoreFolder(final File fileStoreFolder)
+	public synchronized StoreSettings setFileStoreFolder(final File fileStoreFolder)
 	{
 		this.fileStoreFolder = Args.notNull(fileStoreFolder, "fileStoreFolder");
 		return this;
