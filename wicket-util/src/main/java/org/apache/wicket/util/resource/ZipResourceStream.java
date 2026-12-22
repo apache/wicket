@@ -16,12 +16,15 @@
  */
 package org.apache.wicket.util.resource;
 
-import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -59,7 +62,7 @@ public class ZipResourceStream extends AbstractResourceStream
 	private final transient ByteArrayOutputStream bytearray;
 
 	/**
-	 * Construct.
+	 * Construct. Symbolic links inside {@code dir} are not followed and are skipped.
 	 * 
 	 * @param dir
 	 *            The directory where to look for files. The directory itself will not be included
@@ -73,17 +76,10 @@ public class ZipResourceStream extends AbstractResourceStream
 		Args.isTrue(dir.isDirectory(), "Not a directory: '{}'", dir);
 
 		bytearray = new ByteArrayOutputStream();
-		try
+		try (ZipOutputStream out = new ZipOutputStream(bytearray))
 		{
-			ZipOutputStream out = new ZipOutputStream(bytearray);
-			try
-			{
-				zipDir(dir, out, "", recursive);
-			}
-			finally
-			{
-				out.close();
-			}
+			Path dirPath = dir.toPath();
+			zipDir(dirPath.toRealPath(), dirPath, out, "", recursive);
 		}
 		catch (RuntimeException e)
 		{
@@ -110,69 +106,58 @@ public class ZipResourceStream extends AbstractResourceStream
 
 	/**
 	 * Recursive method for zipping the contents of a directory including nested directories.
+	 * Symbolic links are skipped and regular files are verified to resolve within {@code baseReal}.
 	 * 
+	 * @param baseReal
+	 *            canonical root directory being zipped
 	 * @param dir
 	 *            dir to be zipped
 	 * @param out
 	 *            ZipOutputStream to write to
 	 * @param path
-	 *            Path to nested dirs (used in resursive calls)
+	 *            Path to nested dirs (used in recursive calls)
 	 * @param recursive
 	 *            If true, all subdirs will be zipped as well
 	 * @throws IOException
 	 */
-	private static void zipDir(final File dir, final ZipOutputStream out, final String path,
-		final boolean recursive) throws IOException
+	private static void zipDir(final Path baseReal, final Path dir, final ZipOutputStream out,
+		final String path, final boolean recursive) throws IOException
 	{
-		Args.notNull(dir, "dir");
-		Args.isTrue(dir.isDirectory(), "Not a directory: '{}'", dir);
-
-		String[] files = dir.list();
-
-		int BUFFER = 2048;
-		BufferedInputStream origin;
-		byte data[] = new byte[BUFFER];
-
-		if (files != null)
+		try (DirectoryStream<Path> entries = Files.newDirectoryStream(dir))
 		{
-			for (String file : files)
+			for (Path entry : entries)
 			{
-				log.debug("Adding: '{}'", file);
-
-				File f = new File(dir, file);
-				if (f.isDirectory())
+				BasicFileAttributes attrs = Files.readAttributes(entry, BasicFileAttributes.class,
+					LinkOption.NOFOLLOW_LINKS);
+				if (attrs.isSymbolicLink())
+				{
+					log.debug("Skipping symbolic link: '{}'", entry);
+					continue;
+				}
+				String name = entry.getFileName().toString();
+				if (attrs.isDirectory())
 				{
 					if (recursive)
 					{
-						zipDir(f, out, path + f.getName() + "/", recursive);
+						zipDir(baseReal, entry, out, path + name + "/", true);
 					}
 				}
-				else
+				else if (attrs.isRegularFile())
 				{
-					out.putNextEntry(new ZipEntry(path + f.getName()));
-
-					FileInputStream fi = new FileInputStream(f);
-					origin = new BufferedInputStream(fi, BUFFER);
-
-					try
+					if (!entry.toRealPath().startsWith(baseReal))
 					{
-						int count;
-						while ((count = origin.read(data, 0, BUFFER)) != -1)
-						{
-							out.write(data, 0, count);
-						}
+						log.debug("Skipping entry outside base directory: '{}'", entry);
+						continue;
 					}
-					finally
+					log.debug("Adding: '{}'", name);
+					out.putNextEntry(new ZipEntry(path + name));
+					try (InputStream in = Files.newInputStream(entry))
 					{
-						origin.close();
+						in.transferTo(out);
 					}
+					out.closeEntry();
 				}
 			}
-		}
-
-		if (path.isEmpty())
-		{
-			out.close();
 		}
 	}
 

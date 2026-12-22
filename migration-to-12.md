@@ -250,6 +250,20 @@ For the stylesheets, scripts and images that a page loads nothing changes. This 
 
 In development mode the violations are reported back to the application and logged, as they are for pages.
 
+## `X-Content-Type-Options: nosniff` is set on every response
+
+`ServletWebResponse` now sets the response header `X-Content-Type-Options: nosniff` when it is created and again after `reset()`, so every response of Wicket has it, whatever its content type: pages, Ajax responses, resources, redirects, `304 Not Modified`, error pages and responses without a content type. The response to a request that Wicket passes on to the next filter or servlet has it as well. A browser takes the content type of such a response as it is: it does not guess a type from the content, and it refuses a script or a stylesheet that does not have the content type its context asks for.
+
+A script or stylesheet that your application serves with a wrong content type or without one, such as a JavaScript file served as `text/plain` by a resource, no longer runs in the browser, and the console says that it was refused because of its MIME type. A file served without a content type and opened on its own is no longer shown as what its content looks like: Chromium shows it as plain text. Correct the content type of the resource.
+
+A resource that adds `X-Content-Type-Options: nosniff` to the headers of its `ResourceResponse` now sends the header twice, because `AbstractResource` adds those headers with `addHeader`. Remove the header from such resources.
+
+A deployment that sets the header itself, in a filter or a proxy, can turn Wicket's header off in `init()`:
+
+```java
+getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+```
+
 ## The strict Content Security Policy has the embedding protection
 
 `CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.

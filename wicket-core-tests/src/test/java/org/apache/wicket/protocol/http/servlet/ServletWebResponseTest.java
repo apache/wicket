@@ -18,7 +18,9 @@ package org.apache.wicket.protocol.http.servlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,14 +32,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.wicket.Application;
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.settings.SecuritySettings;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 import org.w3c.dom.Element;
 import org.xml.sax.InputSource;
 
@@ -263,5 +269,68 @@ class ServletWebResponseTest
 
 		ServletWebResponse webResponse = new ServletWebResponse(webRequest, httpServletResponse);
 		assertEquals(url + ";foo", webResponse.encodeRedirectURL(url));
+	}
+
+	@AfterEach
+	void detachApplication()
+	{
+		ThreadContext.setApplication(null);
+	}
+
+	@Test
+	void isCreatedWithNosniff()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse);
+
+		verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+	}
+
+	@Test
+	void resetSetsNosniffAgain()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		bindApplication(new SecuritySettings());
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse).reset();
+
+		InOrder inOrder = inOrder(httpServletResponse);
+		inOrder.verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+		inOrder.verify(httpServletResponse).reset();
+		inOrder.verify(httpServletResponse).setHeader("X-Content-Type-Options", "nosniff");
+	}
+
+	@Test
+	void setsNoHeaderWithoutApplication()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse).reset();
+
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	@Test
+	void setsNoHeaderWhenTurnedOff()
+	{
+		HttpServletResponse httpServletResponse = mock(HttpServletResponse.class);
+		SecuritySettings settings = new SecuritySettings();
+		settings.getContentTypeOptionsConfiguration().setEnabled(false);
+		bindApplication(settings);
+
+		new ServletWebResponse(mock(ServletWebRequest.class), httpServletResponse).reset();
+
+		verify(httpServletResponse, never())
+			.setHeader(ArgumentMatchers.eq("X-Content-Type-Options"), ArgumentMatchers.any());
+	}
+
+	private void bindApplication(SecuritySettings settings)
+	{
+		Application application = mock(Application.class);
+		when(application.getSecuritySettings()).thenReturn(settings);
+		ThreadContext.setApplication(application);
 	}
 }

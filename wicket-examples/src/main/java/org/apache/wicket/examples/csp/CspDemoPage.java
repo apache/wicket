@@ -44,9 +44,9 @@ import org.apache.wicket.util.string.Strings;
  * and the one of the resources. For the latter it lists the {@link SampleFile}s in a table with a
  * link for every content type each one is served with, and shows the file of the link that is
  * clicked in a frame next to the table. A file can have a note, shown above its links, under the
- * key {@code note.} followed by its name. Two check boxes above the table make the links ask for
- * the files without the {@code Content-Security-Policy} header of the resources and with
- * {@code X-Content-Type-Options: nosniff}, so a file can be opened with and without each.
+ * key {@code note.} followed by its name. A check box above the table makes the links ask for the
+ * files without the {@code Content-Security-Policy} header of the resources, so a file can be
+ * opened with and without it.
  */
 public class CspDemoPage extends WicketExamplePage
 {
@@ -124,11 +124,9 @@ public class CspDemoPage extends WicketExamplePage
 	private void addSampleFiles()
 	{
 		IModel<Boolean> csp = Model.of(true);
-		IModel<Boolean> nosniff = Model.of(false);
 		WebMarkupContainer table = new WebMarkupContainer("table");
 		table.setOutputMarkupId(true);
-		add(new Form<Void>("options").add(new OptionCheckBox("csp", csp, table),
-			new OptionCheckBox("nosniff", nosniff, table)));
+		add(new Form<Void>("options").add(new OptionCheckBox("csp", csp, table)));
 		add(table);
 		table.add(new ListView<>("files", SampleFile.ALL)
 		{
@@ -163,10 +161,6 @@ public class CspDemoPage extends WicketExamplePage
 						if (csp.getObject() == false)
 						{
 							parameters.set(SampleFileResource.NO_CSP, true);
-						}
-						if (nosniff.getObject())
-						{
-							parameters.set(SampleFileResource.NOSNIFF, true);
 						}
 						link.add(new ResourceLink<Void>("link",
 							new SampleFileReference(file, contentType), parameters)
