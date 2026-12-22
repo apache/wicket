@@ -44,9 +44,25 @@ class WebApplicationPathTest
 		WebApplicationPath path = new WebApplicationPath(context, "");
 		IResourceStream resourceStream = path.find(String.class, "WEB-INF/web.xml");
 		assertNull(resourceStream);
+		assertNull(path.find(String.class, "web-inf/web.xml"));
+		assertNull(path.find(String.class, "Web-Inf/classes/app.properties"));
+		assertNull(path.find(String.class, "/WEB-INF/web.xml"));
+		assertNull(path.find(String.class, "//WEB-INF/web.xml"));
+		assertNull(path.find(String.class, "./WEB-INF/web.xml"));
+		assertNull(path.find(String.class, "foo/../WEB-INF/web.xml"));
+		assertNull(path.find(String.class, "WEB-INF\\web.xml"));
+		assertNull(path.find(String.class, "WEB-INF"));
+		assertNull(path.find(String.class, "../WEB-INF/web.xml"));
+		assertNull(path.find(String.class, "any/other\0/resource"));
+		assertNull(path.find(String.class, ""));
+		assertNull(path.find(String.class, null));
 
 		IResourceStream otherResourceStream = path.find(String.class, "any/other/resource");
 		assertNotNull(otherResourceStream);
 
+		WebApplicationPath subPath = new WebApplicationPath(context, "markupFolder");
+		assertNull(subPath.find(String.class, "../WEB-INF/web.xml"));
+		assertNull(subPath.find(String.class, "../outside.html"));
+		assertNotNull(subPath.find(String.class, "sub/../page.html"));
 	}
 }

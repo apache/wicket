@@ -18,6 +18,7 @@ package org.apache.wicket.core.util.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -25,13 +26,17 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Arrays;
 
 import org.apache.wicket.util.file.Path;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PathTest extends WicketTestCase
 {
@@ -113,5 +118,51 @@ class PathTest extends WicketTestCase
 		IResourceStream rs = path.find(PathTest.class, file.getName());
 		assertNotNull(rs);
 		assertContents(contents, rs);
+	}
+
+	@Test
+	void rejectTraversalAbsoluteDirectoryAndNullByte(@TempDir java.nio.file.Path tempDir)
+		throws Exception
+	{
+		java.nio.file.Path baseDir = Files.createDirectory(tempDir.resolve("base"));
+		java.nio.file.Path subDir = Files.createDirectory(baseDir.resolve("sub"));
+		java.nio.file.Path inside = Files.writeString(subDir.resolve("inside.txt"), "ok",
+			StandardCharsets.UTF_8);
+		java.nio.file.Path outside = Files.writeString(tempDir.resolve("outside.txt"), "secret",
+			StandardCharsets.UTF_8);
+
+		Path finder = new Path(baseDir.toFile().getCanonicalPath());
+
+		assertNotNull(finder.find(PathTest.class, "sub/inside.txt"));
+		assertNotNull(finder.find(PathTest.class, "/sub/inside.txt"));
+		assertNull(finder.find(PathTest.class, "../outside.txt"));
+		assertNull(finder.find(PathTest.class, "sub/../../outside.txt"));
+		assertNull(finder.find(PathTest.class, outside.toAbsolutePath().toString()));
+		assertNull(finder.find(PathTest.class, "sub"));
+		assertNull(finder.find(PathTest.class, "."));
+		assertNull(finder.find(PathTest.class, "sub/inside.txt\0"));
+		assertNull(finder.find(PathTest.class, ""));
+		assertNull(finder.find(PathTest.class, null));
+		assertNotNull(inside);
+	}
+
+	@Test
+	void rejectSymlinkEscapingBaseFolder(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path baseDir = Files.createDirectory(tempDir.resolve("base"));
+		java.nio.file.Path outside = Files.writeString(tempDir.resolve("outside.txt"), "secret",
+			StandardCharsets.UTF_8);
+		java.nio.file.Path link = baseDir.resolve("escape.txt");
+		try
+		{
+			Files.createSymbolicLink(link, outside);
+		}
+		catch (IOException | UnsupportedOperationException e)
+		{
+			Assumptions.assumeTrue(false, "Symbolic links not supported in this environment");
+		}
+
+		Path finder = new Path(baseDir.toFile().getCanonicalPath());
+		assertNull(finder.find(PathTest.class, "escape.txt"));
 	}
 }

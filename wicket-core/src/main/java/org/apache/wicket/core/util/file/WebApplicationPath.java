@@ -17,6 +17,9 @@
 package org.apache.wicket.core.util.file;
 
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import jakarta.servlet.ServletContext;
 
@@ -38,12 +41,14 @@ public final class WebApplicationPath implements IResourceFinder
 {
 	private final static Logger log = LoggerFactory.getLogger(WebApplicationPath.class);
 
-	private static final String WEB_INF = "WEB-INF/";
+	private static final String WEB_INF = "WEB-INF";
 
 	/** The web apps servlet context */
 	private final ServletContext servletContext;
 
 	private final String path;
+
+	private final List<String> baseSegments;
 
 	/**
 	 * Constructor
@@ -65,6 +70,7 @@ public final class WebApplicationPath implements IResourceFinder
 			path += "/";
 		}
 		this.path = path;
+		this.baseSegments = Collections.unmodifiableList(parseBaseSegments(path));
 	}
 
 
@@ -75,24 +81,109 @@ public final class WebApplicationPath implements IResourceFinder
 	@Override
 	public IResourceStream find(final Class<?> clazz, final String pathname)
 	{
-		IResourceStream resourceStream = null;
-		if (pathname.startsWith(WEB_INF) == false)
+		String normalizedPath = normalizePath(pathname);
+		if (normalizedPath == null)
 		{
-			try
+			return null;
+		}
+
+		IResourceStream resourceStream = null;
+		try
+		{
+			final URL url = servletContext.getResource(normalizedPath);
+			if (url != null)
 			{
-				final URL url = servletContext.getResource(path + pathname);
-				if (url != null)
-				{
-					resourceStream = new UrlResourceStream(url);
-				}
+				resourceStream = new UrlResourceStream(url);
 			}
-			catch (Exception ex)
-			{
-				// ignore, file couldn't be found
-			}
+		}
+		catch (Exception ex)
+		{
+			// ignore, file couldn't be found
 		}
 
 		return resourceStream;
+	}
+
+	private String normalizePath(final String pathname)
+	{
+		if (pathname == null || pathname.isEmpty() || pathname.indexOf('\0') >= 0)
+		{
+			return null;
+		}
+
+		List<String> segments = new ArrayList<>(baseSegments);
+		int baseDepth = baseSegments.size();
+		String unified = pathname.replace('\\', '/');
+		int start = 0;
+		int len = unified.length();
+		while (start < len)
+		{
+			int end = unified.indexOf('/', start);
+			if (end < 0)
+			{
+				end = len;
+			}
+			String segment = unified.substring(start, end);
+			start = end + 1;
+
+			if (segment.isEmpty() || ".".equals(segment))
+			{
+				continue;
+			}
+			if ("..".equals(segment))
+			{
+				if (segments.size() <= baseDepth)
+				{
+					return null;
+				}
+				segments.remove(segments.size() - 1);
+			}
+			else
+			{
+				segments.add(segment);
+			}
+		}
+
+		if (segments.size() <= baseDepth || WEB_INF.equalsIgnoreCase(segments.get(0)))
+		{
+			return null;
+		}
+
+		return "/" + String.join("/", segments);
+	}
+
+	private static List<String> parseBaseSegments(final String basePath)
+	{
+		List<String> segments = new ArrayList<>();
+		String unified = basePath.replace('\\', '/');
+		int start = 0;
+		int len = unified.length();
+		while (start < len)
+		{
+			int end = unified.indexOf('/', start);
+			if (end < 0)
+			{
+				end = len;
+			}
+			String segment = unified.substring(start, end);
+			start = end + 1;
+
+			if (!segment.isEmpty() && !".".equals(segment))
+			{
+				if ("..".equals(segment))
+				{
+					if (!segments.isEmpty())
+					{
+						segments.remove(segments.size() - 1);
+					}
+				}
+				else
+				{
+					segments.add(segment);
+				}
+			}
+		}
+		return segments;
 	}
 
 
