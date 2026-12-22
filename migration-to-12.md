@@ -243,7 +243,7 @@ For the stylesheets, scripts and images that a page loads nothing changes. This 
 
 - a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`;
 - an audio or video file that is served by a resource and opened on its own, in a tab or in a frame. Chromium does not play it under `default-src 'none'`. Allow it with `getResourceCspSettings().blocking().add(CSPDirective.MEDIA_SRC, CSPDirectiveSrcValue.SELF)`. An image opened on its own is still shown, and so is anything a page loads with `<audio>`, `<video>` or `<img>`;
-- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. Images, scripts and stylesheets that another origin loads are not affected;
+- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. This policy does not affect images, scripts and stylesheets that another origin loads; the `Cross-Origin-Resource-Policy` header, described below, does;
 - a script that is served by a resource and started as a worker, with `new Worker(url)`, as a shared worker or as a service worker. The worker runs under the policy of its own response, so its `importScripts()`, `fetch()` and WebSocket connections are blocked. Exclude the resource with the filter;
 - an application that disabled the Content Security Policy with `getPageCspSettings().blocking().disabled()`. That call still disables the policy of the pages only. To serve the resources without the header as well, add `getResourceCspSettings().blocking().disabled()`;
 - an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
@@ -263,6 +263,44 @@ A deployment that sets the header itself, in a filter or a proxy, can turn Wicke
 ```java
 getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
 ```
+
+## `Cross-Origin-Resource-Policy: same-site` is set on every response
+
+`ServletWebResponse` now sets the response header `Cross-Origin-Resource-Policy: same-site`, on the same responses as `X-Content-Type-Options`. A browser no longer hands such a response to a page of another site that loads it without CORS, with an `<img>`, a `<script>` or a `<link>` for example. Pages of the same site, which includes other subdomains and ports, still load it. Links, frames, web fonts and requests that use CORS are not affected.
+
+This affects:
+
+- an image, a script, a stylesheet, an audio or a video file that a page of another site uses, such as a widget, a logo or a tracking pixel, or an HTML mail that is shown in a browser;
+- applications that load the resources of each other and whose host names do not end in the same registered domain, such as `http://portal` and `http://wiki` in an intranet, or two customers of a hosting service. Browsers count them as two sites;
+- a page that loads the resources of the application through a CDN with a host name of another site, when the CDN passes the header on;
+- a page sent over HTTP that loads a resource of the same site over HTTPS, for example while a part of the site still uses HTTP;
+- a document without an origin of its own, such as a frame with the `sandbox` attribute and without `allow-same-origin`, or an HTML file opened from disk. It is on no site, even when the application itself serves the frame;
+- a page that uses the plain IP address of the server and another port. Chromium does not count the two as the same site;
+- a file below the path of the Wicket filter that the servlet container, another servlet or another Wicket filter serves. If other sites load it, list its path in the `ignorePaths` parameter of the filter.
+
+Let every site load the responses of the application again in `init()`:
+
+```java
+getSecuritySettings().getCrossOriginResourcePolicyConfiguration().setMode(CorpMode.CROSS_ORIGIN);
+```
+
+or let a single resource replace the header, by setting it on the headers of its `ResourceResponse`:
+
+```java
+@Override
+protected ResourceResponse newResourceResponse(Attributes attributes)
+{
+	ResourceResponse response = super.newResourceResponse(attributes);
+	response.getHeaders().setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+	return response;
+}
+```
+
+An `IResource` that does not extend `AbstractResource` replaces it with `WebResponse#setHeader`. A cache keeps the header with its copy of a resource, so clear the cache of a CDN after you changed the header.
+
+A browser ignores the header when it is sent twice. Code that adds it with `addHeader`, in a page or a request cycle listener for example, must use `setHeader` now. If a proxy adds the header, turn Wicket's header off with `CorpMode.DISABLED`.
+
+Wicket keeps a value that the response already has when the request reaches it, for example from a filter in front of Wicket. Spring Security is different: by default it adds its headers at the end of the request, and only those that the response does not have yet. If you set `Cross-Origin-Resource-Policy` there, turn Wicket's header off with `CorpMode.DISABLED` or set the same mode in Wicket. Otherwise the response has `same-site` instead of your value, even if your value is stricter.
 
 ## The strict Content Security Policy has the embedding protection
 

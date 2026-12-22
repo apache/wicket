@@ -16,6 +16,7 @@
  */
 package org.apache.wicket.browser.app;
 
+import java.util.Base64;
 import java.util.Set;
 
 import org.apache.wicket.Page;
@@ -28,6 +29,9 @@ import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.component.IRequestableComponent;
+import org.apache.wicket.request.resource.ByteArrayResource;
+import org.apache.wicket.request.resource.IResource;
+import org.apache.wicket.request.resource.SharedResourceReference;
 
 /**
  * The application the tests run against, with the resource isolation Wicket configures by default.
@@ -40,6 +44,9 @@ public class BrowserTestApplication extends WebApplication
 {
 	private static final Set<Class<?>> PROTECTED = Set.of(SecurePage.class,
 		SecureSocketPage.class);
+
+	private static final byte[] GIF = Base64.getDecoder()
+		.decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
 
 	private final boolean vanilla;
 
@@ -107,5 +114,22 @@ public class BrowserTestApplication extends WebApplication
 		mountPage("secure", SecurePage.class);
 		mountPage("secure-socket", SecureSocketPage.class);
 		mountPage("login", LoginPage.class);
+		mountImage("image", new ByteArrayResource("image/gif", GIF));
+		mountImage("shared-image", new ByteArrayResource("image/gif", GIF)
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse response = super.newResourceResponse(attributes);
+				response.getHeaders().setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+				return response;
+			}
+		});
+	}
+
+	private void mountImage(String name, IResource image)
+	{
+		getSharedResources().add(name, image);
+		mountResource(name, new SharedResourceReference(name));
 	}
 }
