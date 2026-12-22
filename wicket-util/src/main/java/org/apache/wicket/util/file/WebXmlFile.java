@@ -24,6 +24,7 @@ import java.util.Set;
 
 import jakarta.servlet.FilterConfig;
 import jakarta.servlet.ServletContext;
+import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
@@ -198,7 +199,7 @@ public class WebXmlFile
 	public final Set<String> getFilterPath(final boolean isServlet, final String filterName,
 		final InputStream is) throws ParserConfigurationException, SAXException, IOException
 	{
-		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		DocumentBuilderFactory factory = newDocumentBuilderFactory();
 		DocumentBuilder builder = factory.newDocumentBuilder();
 
 		// try to pull DTD from local set of entities
@@ -317,5 +318,49 @@ public class WebXmlFile
 			}
 		}
 		return paths;
+	}
+
+	private static DocumentBuilderFactory newDocumentBuilderFactory()
+		throws ParserConfigurationException
+	{
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+		setFeatureIfSupported(factory, "http://xml.org/sax/features/external-general-entities",
+			false);
+		setFeatureIfSupported(factory, "http://xml.org/sax/features/external-parameter-entities",
+			false);
+		setFeatureIfSupported(factory,
+			"http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+		factory.setXIncludeAware(false);
+		factory.setExpandEntityReferences(false);
+		setAttributeIfSupported(factory, XMLConstants.ACCESS_EXTERNAL_DTD, "");
+		setAttributeIfSupported(factory, XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+		return factory;
+	}
+
+	private static void setFeatureIfSupported(final DocumentBuilderFactory factory,
+		final String feature, final boolean value)
+	{
+		try
+		{
+			factory.setFeature(feature, value);
+		}
+		catch (ParserConfigurationException ex)
+		{
+			log.debug("XML parser does not support feature '{}'", feature, ex);
+		}
+	}
+
+	private static void setAttributeIfSupported(final DocumentBuilderFactory factory,
+		final String attribute, final String value)
+	{
+		try
+		{
+			factory.setAttribute(attribute, value);
+		}
+		catch (IllegalArgumentException ex)
+		{
+			log.debug("XML parser does not support attribute '{}'", attribute, ex);
+		}
 	}
 }

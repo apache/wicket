@@ -17,13 +17,19 @@
 package org.apache.wicket.util.file;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.xml.sax.SAXException;
 
 import javax.xml.parsers.ParserConfigurationException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
@@ -53,6 +59,52 @@ public class WebXmlFileTest
 	public void test_servlet() throws ParserConfigurationException, SAXException, IOException
 	{
 		filterOrServlet(true);
+	}
+
+	@Test
+	public void servlet23DoctypeIsParsedWithoutExternalFetch()
+		throws ParserConfigurationException, SAXException, IOException
+	{
+		String webxml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+			"<!DOCTYPE web-app PUBLIC \"-//Sun Microsystems, Inc.//DTD Web Application 2.3//EN\" " +
+			"\"http://java.sun.com/dtd/web-app_2_3.dtd\">\n" + getWebXml("filter", "/app/*");
+
+		String path = new WebXmlFile().getUniqueFilterPath(false, "HelloWorldApplication",
+			new ByteArrayInputStream(webxml.getBytes(StandardCharsets.UTF_8)));
+		assertEquals("app/", path);
+	}
+
+	@Test
+	public void externalEntityIsNotResolved(@TempDir Path tempDir) throws Exception
+	{
+		String canary = "WICKET-WEBXML-XXE-CANARY";
+		Path secret = Files.writeString(tempDir.resolve("secret.txt"), canary,
+			StandardCharsets.UTF_8);
+
+		String webxml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+			"<!DOCTYPE web-app [ <!ENTITY xxe SYSTEM \"" + secret.toUri() + "\"> ]>\n" +
+			"<web-app>" +
+			"<filter-mapping>" +
+			"<filter-name>HelloWorldApplication</filter-name>" +
+			"<url-pattern>/&xxe;/*</url-pattern>" +
+			"</filter-mapping>" +
+			"</web-app>";
+
+		Set<String> paths;
+		try
+		{
+			paths = new WebXmlFile().getFilterPath(false, "HelloWorldApplication",
+				new ByteArrayInputStream(webxml.getBytes(StandardCharsets.UTF_8)));
+		}
+		catch (SAXException ex)
+		{
+			paths = Set.of();
+		}
+
+		for (String p : paths)
+		{
+			assertFalse(p.contains(canary), "WebXmlFile resolved an external entity: " + p);
+		}
 	}
 
 	/**
