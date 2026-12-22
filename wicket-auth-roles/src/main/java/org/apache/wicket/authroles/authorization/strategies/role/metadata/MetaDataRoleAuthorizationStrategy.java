@@ -174,12 +174,14 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	public static <T extends Component> void unauthorize(final Class<T> componentClass,
 		final String roles)
 	{
-		final InstantiationPermissions permissions = Application.get().getMetaData(
-			INSTANTIATION_PERMISSIONS);
-		if (permissions != null)
+		final Application application = Application.get();
+		InstantiationPermissions permissions = application.getMetaData(INSTANTIATION_PERMISSIONS);
+		if (permissions == null)
 		{
-			permissions.unauthorize(componentClass, new Roles(roles));
+			permissions = new InstantiationPermissions();
+			application.setMetaData(INSTANTIATION_PERMISSIONS, permissions);
 		}
+		permissions.unauthorize(componentClass, new Roles(roles));
 	}
 
 	/**
@@ -200,11 +202,13 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	public static void unauthorize(final Component component, final Action action,
 		final String roles)
 	{
-		final ActionPermissions permissions = component.getMetaData(ACTION_PERMISSIONS);
-		if (permissions != null)
+		ActionPermissions permissions = component.getMetaData(ACTION_PERMISSIONS);
+		if (permissions == null)
 		{
-			permissions.unauthorize(action, new Roles(roles));
+			permissions = new ActionPermissions();
+			component.setMetaData(ACTION_PERMISSIONS, permissions);
 		}
+		permissions.unauthorize(action, new Roles(roles));
 	}
 
 	/**

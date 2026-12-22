@@ -19,6 +19,7 @@ package org.apache.wicket.authroles.authorization.strategies.role.metadata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.Page;
 import org.apache.wicket.authroles.authorization.strategies.role.IRoleCheckingStrategy;
@@ -127,6 +128,19 @@ class InstantiationPermissionsTest
 			MetaDataRoleAuthorizationStrategy.INSTANTIATION_PERMISSIONS,
 			new InstantiationPermissions());
 		MetaDataRoleAuthorizationStrategy.authorize(Page.class, "martijn");
+		MetaDataRoleAuthorizationStrategy.unauthorize(Page.class, "martijn");
+		assertFalse(strategy.isInstantiationAuthorized(Page.class));
+	}
+
+	/**
+	 * Unauthorizing a role denies access also when nothing was authorized in the application before.
+	 */
+	@Test
+	void unauthorizeWithoutEarlierPermissions()
+	{
+		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
+			new Roles("martijn")::hasAnyRole);
+		assertTrue(strategy.isInstantiationAuthorized(Page.class));
 		MetaDataRoleAuthorizationStrategy.unauthorize(Page.class, "martijn");
 		assertFalse(strategy.isInstantiationAuthorized(Page.class));
 	}
