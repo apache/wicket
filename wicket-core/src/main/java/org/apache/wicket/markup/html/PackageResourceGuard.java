@@ -68,12 +68,24 @@ public class PackageResourceGuard implements IPackageResourceGuard
 	@Override
 	public boolean accept(String path)
 	{
+		if (Strings.isEmpty(path) || path.indexOf('\0') >= 0)
+		{
+			log.warn("Access denied to shared (static) resource because the path is empty or contains a NUL character");
+			return false;
+		}
+
+		if (path.endsWith("/") || path.endsWith("\\"))
+		{
+			log.warn("Access denied to shared (static) resource because the path ends with a separator: " +
+				path);
+			return false;
+		}
+
+		int lastSeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
 		int ixExtension = path.lastIndexOf('.');
 		int len = path.length();
 		final String ext;
-		if (ixExtension <= 0 || ixExtension == len ||
-			(path.lastIndexOf('/') + 1) == ixExtension ||
-			(path.lastIndexOf('\\') + 1) == ixExtension)
+		if (ixExtension <= 0 || ixExtension == len - 1 || ixExtension <= lastSeparator + 1)
 		{
 			ext = null;
 		}
@@ -84,7 +96,7 @@ public class PackageResourceGuard implements IPackageResourceGuard
 
 		if ("html".equals(ext))
 		{
-			String prefix = path.substring(0, ixExtension);
+			String prefix = normalizeClassPath(path.substring(0, ixExtension));
 
 			while (true)
 			{
@@ -112,7 +124,7 @@ public class PackageResourceGuard implements IPackageResourceGuard
 			return false;
 		}
 
-		String filename = Strings.lastPathComponent(path, File.separatorChar);
+		String filename = lastSeparator >= 0 ? path.substring(lastSeparator + 1) : path;
 		if (acceptFile(filename) == false)
 		{
 			log.warn("Access denied to shared (static) resource because of the file name: " + path);
@@ -154,11 +166,22 @@ public class PackageResourceGuard implements IPackageResourceGuard
 				}
 			}
 
-			if (absolute.startsWith(File.separator) || absolute.startsWith("/"))
+			while (true)
 			{
-				absolute = absolute.substring(1);
+				if (absolute.startsWith("/") || absolute.startsWith("\\"))
+				{
+					absolute = absolute.substring(1);
+				}
+				else if (absolute.startsWith("./") || absolute.startsWith(".\\"))
+				{
+					absolute = absolute.substring(2);
+				}
+				else
+				{
+					break;
+				}
 			}
-			if (!absolute.contains(File.separator) && !absolute.contains("/"))
+			if (!absolute.contains("/") && !absolute.contains("\\"))
 			{
 				log.warn("Access to root directory is by default disabled for shared resources: " +
 					path);
@@ -191,11 +214,19 @@ public class PackageResourceGuard implements IPackageResourceGuard
 	 */
 	protected boolean acceptFile(String file)
 	{
-		if (file != null)
+		if (file == null)
 		{
-			file = file.trim();
+			return !blockedFiles.contains(null);
 		}
-		return (!blockedFiles.contains(file));
+		file = file.trim();
+		for (String blocked : blockedFiles)
+		{
+			if (file.equalsIgnoreCase(blocked))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
@@ -223,7 +254,7 @@ public class PackageResourceGuard implements IPackageResourceGuard
 	 */
 	protected boolean classExists(String path)
 	{
-		String name = path + ".class";
+		String name = normalizeClassPath(path) + ".class";
 
 		// the class loader that holds Wicket itself, the one this check has always asked
 		ClassLoader ownClassLoader = getClass().getClassLoader();
@@ -239,6 +270,52 @@ public class PackageResourceGuard implements IPackageResourceGuard
 			.getClassResolver()
 			.getResources(name)
 			.hasNext();
+	}
+
+	private static String normalizeClassPath(String path)
+	{
+		StringBuilder normalized = new StringBuilder(path.length());
+		boolean lastWasSlash = false;
+		for (int i = 0; i < path.length(); i++)
+		{
+			char ch = path.charAt(i);
+			if (ch == '\\')
+			{
+				ch = '/';
+			}
+			if (ch == '/')
+			{
+				if (!lastWasSlash)
+				{
+					normalized.append('/');
+					lastWasSlash = true;
+				}
+			}
+			else
+			{
+				normalized.append(ch);
+				lastWasSlash = false;
+			}
+		}
+
+		int start = 0;
+		while (start < normalized.length())
+		{
+			if (normalized.charAt(start) == '/')
+			{
+				start++;
+			}
+			else if (start + 1 < normalized.length() && normalized.charAt(start) == '.' &&
+				normalized.charAt(start + 1) == '/')
+			{
+				start += 2;
+			}
+			else
+			{
+				break;
+			}
+		}
+		return start == 0 ? normalized.toString() : normalized.substring(start);
 	}
 
 	/**

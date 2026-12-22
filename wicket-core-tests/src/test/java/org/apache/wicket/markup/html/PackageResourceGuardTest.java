@@ -107,6 +107,48 @@ class PackageResourceGuardTest extends WicketTestCase
 			.accept("org/apache/wicket/markup/html/PackageResourceGuardTest$MyOtherClass_WithCrazyName_en.html"));
 		assertTrue(guard
 			.accept("org/apache/wicket/markup/html/PackageResourceGuardTest$MyOtherClass.html"));
+		assertFalse(guard
+			.accept("/org/apache/wicket/markup/html/PackageResourceGuardTest$MyClass.html"));
+		assertFalse(guard
+			.accept("//org//apache/wicket/markup/html/PackageResourceGuardTest$MyClass.html"));
+		assertFalse(guard
+			.accept("./org/apache/wicket/markup/html/PackageResourceGuardTest$MyClass.html"));
+		assertFalse(guard
+			.accept("org\\apache\\wicket\\markup\\html\\PackageResourceGuardTest$MyClass.html"));
+	}
+
+	@Test
+	void blockedFilesAcrossSeparatorsAndCase()
+	{
+		PackageResourceGuard guard = new PackageResourceGuard();
+
+		assertFalse(guard.accept("org/example/applicationContext.xml"));
+		assertFalse(guard.accept("org/example/log4j.xml"));
+		assertFalse(guard.accept("org\\example\\applicationContext.xml"));
+		assertFalse(guard.accept("org/example/ApplicationContext.XML"));
+		assertFalse(guard.accept("org/example/LOG4J.XML"));
+		assertTrue(guard.accept("org/example/other.xml"));
+	}
+
+	@Test
+	void rootResourceAndMalformedPathsRejected()
+	{
+		PackageResourceGuard guard = new PackageResourceGuard();
+		guard.setAllowAccessToRootResources(false);
+
+		assertFalse(guard.accept(null));
+		assertFalse(guard.accept(""));
+		assertFalse(guard.accept("org/example/test.js\0.gif"));
+		assertFalse(guard.accept("org/example/test.properties/"));
+		assertFalse(guard.accept("org/example/test.properties\\"));
+		assertFalse(guard.accept("//test.gif"));
+		assertFalse(guard.accept("///test.gif"));
+		assertFalse(guard.accept("./test.gif"));
+		assertFalse(guard.accept(".\\test.gif"));
+		assertFalse(guard.accept("/./test.gif"));
+		assertFalse(guard.accept("test.gif/"));
+		assertTrue(guard.accept("org/foo.properties/test.js"));
+		assertTrue(guard.accept("org/foo.bar/test"));
 	}
 
 	private class MyClass extends WebComponent
