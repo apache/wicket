@@ -83,11 +83,12 @@ import org.slf4j.LoggerFactory;
  * container model object and if still not found with the parent container itself.
  * <p>
  * <b>The message is written to the markup as is, without escaping</b>, so markup in the
- * properties file is rendered as markup. A child component escapes its own output as usual, but
- * <b>a value found in the model or on the parent container is inserted without escaping</b>.
- * Prefer a child component for anything that is not fully trusted. {@code escape="true"} on the
- * tag escapes the whole message once it has been put together, including the markup of the
- * properties file and of the child components.
+ * properties file is rendered as markup. A child component escapes its own output as usual, and a
+ * value found in the model or on the parent container is escaped with
+ * {@link Strings#escapeMarkup(CharSequence)}. {@code escape="false"} on the tag inserts such a
+ * value as is, <b>without escaping</b>: use it only when the value is markup that can be trusted.
+ * {@code escape="true"} escapes the whole message once it has been put together, including the
+ * markup of the properties file and of the child components.
  * </p>
  * 
  * It is possible to switch between logging a warning and throwing an exception if either the
@@ -119,8 +120,9 @@ public class WicketMessageResolver implements IComponentResolver
 	public static final String KEY_ATTRIBUTE = "key";
 
 	/**
-	 * The name of the attribute that defines whether the resource value should be HTML escaped.
-	 * It defaults to {@code false}: the message is written as markup.
+	 * The name of the attribute that defines what is HTML escaped. Without it, or when it is empty,
+	 * the message is written as markup and only the values it takes from the model or from the
+	 * parent container are escaped. {@code true} escapes the whole message, {@code false} nothing.
 	 */
 	public static final String ESCAPE_ATTRIBUTE = "escape";
 
@@ -141,10 +143,12 @@ public class WicketMessageResolver implements IComponentResolver
 						"Wrong format of <wicket:message key='xxx'>: attribute 'key' is missing");
 				}
 
-				boolean escape = attributes.getBoolean(ESCAPE_ATTRIBUTE);
+				boolean escapeMessage = attributes.getBoolean(ESCAPE_ATTRIBUTE);
+				boolean escapeValues = Strings.isEmpty(attributes.getString(ESCAPE_ATTRIBUTE));
 
 				final String id = wtag.getId();
-				MessageContainer label = new MessageContainer(id, messageKey, escape);
+				MessageContainer label = new MessageContainer(id, messageKey, escapeMessage,
+					escapeValues);
 				label.setRenderBodyOnly(container.getApplication()
 					.getMarkupSettings()
 					.getStripWicketTags());
@@ -180,20 +184,27 @@ public class WicketMessageResolver implements IComponentResolver
 
 		private static final String NOT_FOUND = "[Warning: Property for '%s' not found]";
 
-		private final boolean escapeValue;
+		private final boolean escapeMessage;
+
+		private final boolean escapeValues;
 
 		/**
 		 * Construct.
 		 * 
 		 * @param id
 		 * @param messageKey
-		 * @param escapeValue
+		 * @param escapeMessage
+		 *            whether to escape the whole message once it has been put together
+		 * @param escapeValues
+		 *            whether to escape the values taken from the model or from the parent container
 		 */
-		private MessageContainer(final String id, final String messageKey, boolean escapeValue)
+		private MessageContainer(final String id, final String messageKey, boolean escapeMessage,
+			boolean escapeValues)
 		{
 			// The message key becomes the model
 			super(id, new Model<>(messageKey));
-			this.escapeValue = escapeValue;
+			this.escapeMessage = escapeMessage;
+			this.escapeValues = escapeValues;
 
 			setEscapeModelStrings(false);
 		}
@@ -286,13 +297,18 @@ public class WicketMessageResolver implements IComponentResolver
 					{
 						value = Strings.toString(PropertyResolver.getValue(variableName,
 							getParent().getDefaultModelObject()));
-					}
 
-					// If still not found, try the component itself
-					if (value == null)
-					{
-						value = Strings.toString(PropertyResolver.getValue(variableName,
-							getParent()));
+						// If still not found, try the component itself
+						if (value == null)
+						{
+							value = Strings.toString(PropertyResolver.getValue(variableName,
+								getParent()));
+						}
+
+						if (value != null && escapeValues)
+						{
+							value = Strings.escapeMarkup(value).toString();
+						}
 					}
 
 					// If still not found, don't know what to do
@@ -318,7 +334,7 @@ public class WicketMessageResolver implements IComponentResolver
 				}
 			}.toString();
 
-			if (escapeValue) 
+			if (escapeMessage)
 			{
 				text = Strings.escapeMarkup(text);
 			}
