@@ -163,10 +163,11 @@ git add wicket-$version-released.md
 # always current development version)
 GIT_BRANCH=master
 
-# the npm packages of Wicket Islands have the version of Wicket, as has the lock file of the
-# examples, which link them
+# the npm packages of Wicket Islands have the version of Wicket, as have the lock files of the
+# examples, which install them from the workspace
 npm_workspace=wicket-experimental/wicket-islands/npm
-npm_linking_lock=wicket-examples/src/main/frontend/package-lock.json
+npm_example_locks="wicket-examples/src/main/frontend/package-lock.json
+    wicket-examples/src/main/angular/package-lock.json"
 
 # Asks for the version to release and determines the version, branch and tag names.
 function configure_release {
@@ -375,9 +376,9 @@ if ! git diff --quiet NOTICE ; then
 fi
 
 echo "Setting the version of the npm packages to $version"
-node $npm_workspace/scripts/set-version.mjs $version $npm_linking_lock \
+node $npm_workspace/scripts/set-version.mjs $version $npm_example_locks \
     || fail "Unable to set the version of the npm packages"
-git commit -m "Set the version of the npm packages to $version" -- $npm_workspace $npm_linking_lock \
+git commit -m "Set the version of the npm packages to $version" -- $npm_workspace $npm_example_locks \
     || fail "Unable to commit the version of the npm packages"
 
 # clean all projects
@@ -462,8 +463,8 @@ echo "Create and sign the binaries"
 mkdir -p target/dist/binaries
 mkdir target/apache-wicket-$version-bin
 pushd target/apache-wicket-$version-bin
-find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-common-tests*" ! -name "wicket-browser-tests*"  -type f -exec cp {} . \;
-find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar\.asc" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-common-tests*" ! -name "wicket-browser-tests*"  -type f -exec cp {} . \;
+find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-*-tests*" ! -name "wicket-user-guide*"  -type f -exec cp {} . \;
+find ../checkout ! \( -type d -name "WEB-INF" -prune \) -regex ".*wicket-[^/]*.[j]ar\.asc" ! -name "*-sources*" ! -name "*-javadoc*" ! -name "*wicket-archetype-quickstart*" ! -name "wicket-*-tests*" ! -name "wicket-user-guide*"  -type f -exec cp {} . \;
 cp ../../LICENSE-binary LICENSE && cp ../../README.md ../../NOTICE ../../CHANGELOG* . \
     || fail "Unable to copy LICENSE, README.md, NOTICE and the changelogs into the binary distribution"
 popd

@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.devutils.DevUtilsPage;
+import org.apache.wicket.devutils.GoBackLink;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.image.NonCachingImage;
@@ -54,6 +55,7 @@ public class RequestsPage extends DevUtilsPage
 	public RequestsPage(final SessionData sessionData)
 	{
 		add(new NonCachingImage("bug"));
+		add(new GoBackLink("goBack"));
 		if (sessionData == null)
 		{
 			add(new Label("id").setVisible(false));

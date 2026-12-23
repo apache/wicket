@@ -419,6 +419,14 @@ serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
 
+For defence in depth on the deserialization path itself, applications using
+`JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
+`JavaSerializer#setObjectInputFilter(ObjectInputFilter)` (or the two-argument
+constructor) to restrict permitted classes and stream limits (`maxdepth`,
+`maxarray`, `maxrefs`, `maxbytes`). When a JVM-wide serialization filter is
+also active, `JavaSerializer` composes both via `ObjectInputFilter.merge` so
+that neither filter weakens the other.
+
 ### Model data and bundle values are escaped; markup is trusted
 
 Wicket escapes the text a component renders from its model. `Component`'s
@@ -476,6 +484,24 @@ in an unquoted attribute, or in a URL where the scheme itself is the payload.
 Wicket does not automatically escape a value the application places into a
 JavaScript context — through `TextTemplate` variable substitution, for example —
 so the application has to encode it.
+
+### A CSV export contains values, not formulas
+
+`CSVDataExporter` writes the data of a table as CSV, quoted as RFC 4180 describes.
+That is the escaping the format needs: whatever a value contains, it stays within
+its own field. CSV has no formulas. A value that starts with `=`, `+`, `-` or `@` is
+a value like any other, and it is exported unchanged.
+
+Some spreadsheet applications interpret such a value as a formula when they open
+the file. That interpretation is a feature of the spreadsheet, and the spreadsheet
+is the place to ask the user who imports a CSV file how to deal with it. Wicket does
+not prefix or otherwise alter the value to prevent it, because that would corrupt
+the data for every consumer that reads the file as CSV.
+
+We therefore do not treat it as a vulnerability that an exported value can be
+interpreted as a formula, also known as CSV injection or formula injection
+(CWE-1236). A value that breaks out of its field, and so adds or changes other
+fields or rows, is a bug in the exporter, and we do want to hear about that.
 
 ### Another origin may not invoke a listener
 
