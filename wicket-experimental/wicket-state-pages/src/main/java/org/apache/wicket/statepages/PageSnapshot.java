@@ -35,7 +35,7 @@ import org.apache.wicket.request.mapper.parameter.PageParameters;
  */
 record PageSnapshot(byte[] data) implements Serializable
 {
-	static <S extends Serializable> PageSnapshot of(StatePage<S> page, Map<String, ComponentMemory> memories)
+	static <S> PageSnapshot of(StatePage<S> page, Map<String, ComponentMemory> memories)
 	{
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		try (DataOutputStream out = new DataOutputStream(bytes))
@@ -75,6 +75,7 @@ record PageSnapshot(byte[] data) implements Serializable
 	/**
 	 * @param complete
 	 *            whether the page is needed as it would be rendered, whatever the request is for
+	 * @return the page, or <code>null</code> if its state is gone
 	 */
 	StatePage<?> restore(boolean complete)
 	{
@@ -93,7 +94,7 @@ record PageSnapshot(byte[] data) implements Serializable
 		}
 	}
 
-	private static <S extends Serializable> StatePage<S> restore(
+	private static <S> StatePage<S> restore(
 		@SuppressWarnings("rawtypes") Class<? extends StatePage> pageClass, DataInputStream in,
 		boolean complete) throws IOException
 	{
@@ -114,10 +115,17 @@ record PageSnapshot(byte[] data) implements Serializable
 			.newPage(pageClass, parameters == null
 				? null
 				: (PageParameters)JavaStateCodec.fromBytes(parameters));
+		S decoded = null;
+		if (state != null)
+		{
+			decoded = StatePages.getStateCodec().decode(state, page.getStateType());
+			if (decoded == null)
+			{
+				return null;
+			}
+		}
 		page.setWasCreatedBookmarkable(bookmarkable);
-		page.restore(pageId, renderCount, state == null
-			? null
-			: StatePages.getStateCodec().decode(state, page.getStateType()), memories, complete);
+		page.restore(pageId, renderCount, decoded, memories, complete);
 		return page;
 	}
 

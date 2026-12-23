@@ -16,7 +16,6 @@
  */
 package org.apache.wicket.statepages;
 
-import java.io.Serializable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
@@ -98,10 +97,11 @@ import org.slf4j.LoggerFactory;
  * {@link PageParameters}.
  *
  * @param <S>
- *            the type of the state
+ *            the type of the state, which has to be serializable unless another
+ *            {@link IStateCodec} than the default one is used
  * @since 12.0.0
  */
-public abstract class StatePage<S extends Serializable> extends WebPage
+public abstract class StatePage<S> extends WebPage
 {
 	private static final long serialVersionUID = 1L;
 
@@ -307,6 +307,11 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 		try
 		{
 			StatePage<?> restored = PageSnapshot.of(this, memories).restore(true);
+			if (restored == null)
+			{
+				LOG.warn("The state of {} is gone right after it was encoded", getClass().getName());
+				return;
+			}
 			List<String> differences = RestoreCheck.differences(this, restored, fullyRendered);
 			restored.detachedIn = RequestCycle.get();
 			restored.detach();

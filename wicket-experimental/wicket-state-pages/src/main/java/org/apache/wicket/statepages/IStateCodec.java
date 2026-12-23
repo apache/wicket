@@ -18,6 +18,15 @@ package org.apache.wicket.statepages;
 
 /**
  * Turns the state of a {@link StatePage} into bytes and back.
+ * <p>
+ * The bytes may also be a key under which the codec keeps the state in some other place. Then:
+ * <ul>
+ * <li>each state needs a key of its own and must not be overwritten, as the user can go back to an
+ * earlier version of the page, which has to find the state it had;</li>
+ * <li>the codec isn't told when a page is dropped, so the entries have to expire by themselves;</li>
+ * <li>a state is encoded in each request to its page, even if it didn't change, and once more in
+ * development mode.</li>
+ * </ul>
  *
  * @see StatePages#setStateCodec(org.apache.wicket.Application, IStateCodec)
  * @since 12.0.0
@@ -42,7 +51,7 @@ public interface IStateCodec
 	 *            the type the page declares for its state
 	 * @param <S>
 	 *            the type of the state
-	 * @return the state
+	 * @return the state, or <code>null</code> if it is gone, which makes the page expired
 	 */
 	<S> S decode(byte[] data, Class<S> type);
 }

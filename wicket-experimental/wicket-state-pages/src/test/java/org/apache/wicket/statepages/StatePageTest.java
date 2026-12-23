@@ -66,7 +66,7 @@ import org.junit.jupiter.api.Test;
  */
 class StatePageTest
 {
-	private WicketTester tester;
+	WicketTester tester;
 
 	private RuntimeConfigurationType configuration = RuntimeConfigurationType.DEVELOPMENT;
 

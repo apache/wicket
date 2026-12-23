@@ -66,3 +66,5 @@ By default the state is written with Java serialization. `RecordStateCodec` writ
 ----
 StatePages.setStateCodec(this, new RecordStateCodec());
 ----
+
+The state only has to be serializable for the default codec. A custom `IStateCodec` can keep it in another place, a cache or a database for example, and return just a key as the bytes to store with the page. It has to use a new key for each state, because the user can go back to an earlier version of the page, and to let its entries expire, because it is not told when a page is dropped. When `decode` returns `null`, as the entry is gone, the page is treated as expired. If the data has an id anyway, it is simpler to have just that id in the state and to load the data with a `LoadableDetachableModel`.

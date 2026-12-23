@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.statepages;
 
+import java.io.Serializable;
+
 import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.serialize.java.JavaSerializer;
@@ -31,6 +33,11 @@ public class JavaStateCodec implements IStateCodec
 	@Override
 	public <S> byte[] encode(S state, Class<S> type)
 	{
+		if (!(state instanceof Serializable))
+		{
+			throw new WicketRuntimeException(type.getName() +
+				" is not serializable, use another IStateCodec for such a state");
+		}
 		return toBytes(state);
 	}
 
