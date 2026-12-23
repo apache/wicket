@@ -275,6 +275,16 @@ This affects:
 - an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
 - an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
 
+## A page gets a new Content Security Policy nonce each time it is rendered
+
+A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the most recent complete render, and a WebSocket message gets the nonce that the page had when the connection was opened. An Ajax request that creates the page again, such as one of a stateless page, gets a nonce that its document does not have, as before.
+
+Header items and automatically linked resources need no change. This affects:
+
+- a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
+- an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
+- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. An update of that tab has the nonce of the other tab in two cases: its WebSocket connection was opened after the other tab was rendered, or the update comes from a custom Ajax behavior whose `rendersPage()` returns `false`. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
+
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 
 The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.

@@ -29,6 +29,7 @@ import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.authorization.IAuthorizationStrategy;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.page.IPageManager;
@@ -159,6 +160,13 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * connection has taken its key in the registry since.
 	 */
 	private volatile boolean accepted;
+
+	/**
+	 * The Content Security Policy nonce that the page had when the connection was accepted, or
+	 * {@code null}. The page has another one once it is rendered again, in a second tab for
+	 * example, but the document that opened this connection only accepts its own.
+	 */
+	private volatile String documentNonce;
 
 	/**
 	 * Constructor.
@@ -491,9 +499,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
 						if (connection == this.connection)
 						{
+							documentNonce = page
+								.getMetaData(ContentSecurityPolicySettings.NONCE_KEY);
 							accepted = true;
 						}
 					}
+
+					requestCycle.setMetaData(ContentSecurityPolicySettings.DOCUMENT_NONCE_KEY,
+						documentNonce);
 
 					WebSocketRequestHandler requestHandler = webSocketSettings.newWebSocketRequestHandler(page, connection);
 
