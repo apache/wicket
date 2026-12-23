@@ -59,13 +59,14 @@ public class AngularRoomsApplication extends WicketExampleApplication
 			.register("rooms", Void.class, new RoomsEndpoint(), IPagelessAuthorization.PERMIT_ALL);
 		IslandBuild angular = islands.addBuild("angular",
 			"META-INF/wicket-islands-angular/browser");
-		getCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "angular", "angular#bundler");
+		getPageCspSettings().blocking()
+			.add(CSPDirective.TRUSTED_TYPES, "angular", "angular#bundler");
 
 		String devServer = System.getProperty(DEV_SERVER_PROPERTY);
 		if (devServer != null && usesDevelopmentConfig())
 		{
 			angular.setDevServerUrl(devServer);
-			getCspSettings().blocking()
+			getPageCspSettings().blocking()
 				.add(CSPDirective.CONNECT_SRC, devServer, devServer.replaceFirst("^http", "ws"));
 		}
 	}

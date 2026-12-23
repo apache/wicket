@@ -61,7 +61,7 @@ function logUnexpected(): IslandCallErrorHandler {
 				</mat-form-field>
 			</p>
 			@for (message of calls.error()?.messages ?? []; track $index) {
-				<p class="room-error">{{ message }}</p>
+				<p class="room-error" role="alert">{{ message }}</p>
 			}
 			<p>
 				<button mat-flat-button type="submit" [disabled]="calls.pending() > 0">Save</button>

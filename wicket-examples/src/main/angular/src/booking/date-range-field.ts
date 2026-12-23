@@ -17,7 +17,6 @@
 
 import { Component, ViewEncapsulation } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { MatFormFieldModule } from '@angular/material/form-field';
 import { injectFormState } from '@apache-wicket/islands-angular';
 import { islandFormControl } from '@apache-wicket/islands-angular/forms';
 import { Temporal } from 'temporal-polyfill';
@@ -53,7 +52,7 @@ const toDay = (date: Date | null): string | null => date && Temporal.PlainDate.f
  */
 @Component({
 	selector: 'app-date-range-field',
-	imports: [DateRangeInput, MatFormFieldModule, ReactiveFormsModule],
+	imports: [DateRangeInput, ReactiveFormsModule],
 	encapsulation: ViewEncapsulation.None,
 	styles: `
 		@use '@angular/material' as mat;
@@ -63,10 +62,8 @@ const toDay = (date: Date | null): string | null => date && Temporal.PlainDate.f
 		}
 	`,
 	template: `
-		<app-date-range-input [formControl]="range" [label]="state().label ?? 'Dates'" />
-		@for (message of range.errors?.['wicket'] ?? []; track $index) {
-			<mat-error class="date-range-error">{{ message }}</mat-error>
-		}
+		<app-date-range-input [formControl]="range" [label]="state().label ?? 'Dates'"
+			[errors]="range.errors?.['wicket'] ?? []" />
 	`
 })
 export class DateRangeField {

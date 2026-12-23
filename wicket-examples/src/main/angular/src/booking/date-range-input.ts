@@ -19,6 +19,7 @@ import { Component, DestroyRef, forwardRef, inject, input } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { type ControlValueAccessor, FormControl, FormGroup, NG_VALUE_ACCESSOR,
 	ReactiveFormsModule } from '@angular/forms';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 
@@ -32,7 +33,8 @@ export interface DateRangeValue {
 
 /**
  * Material's date range picker as one form control. The picker binds a group of two controls,
- * one per date, so it takes this wrapper to hold a range in a single control.
+ * one per date, so it takes this wrapper to hold a range in a single control. The errors of that
+ * control are given to it, since Material shows and announces an error only inside the form field.
  */
 @Component({
 	selector: 'app-date-range-input',
@@ -46,21 +48,35 @@ export interface DateRangeValue {
 		<mat-form-field>
 			<mat-label>{{ label() }}</mat-label>
 			<mat-date-range-input [formGroup]="range" [rangePicker]="picker">
-				<input matStartDate formControlName="start" placeholder="Start" (blur)="touched()">
-				<input matEndDate formControlName="end" placeholder="End" (blur)="touched()">
+				<input matStartDate formControlName="start" placeholder="Start" (blur)="touched()"
+					[errorStateMatcher]="errorState" [attr.aria-invalid]="errors().length > 0">
+				<input matEndDate formControlName="end" placeholder="End" (blur)="touched()"
+					[errorStateMatcher]="errorState" [attr.aria-invalid]="errors().length > 0">
 			</mat-date-range-input>
 			<mat-datepicker-toggle matIconSuffix [for]="picker" />
 			<mat-date-range-picker #picker />
+			@for (message of errors(); track $index) {
+				<mat-error class="date-range-error">{{ message }}</mat-error>
+			}
 		</mat-form-field>
 	`
 })
 export class DateRangeInput implements ControlValueAccessor {
 	readonly label = input('');
 
+	readonly errors = input<readonly string[]>([]);
+
 	readonly range = new FormGroup({
 		start: new FormControl<Date | null>(null),
 		end: new FormControl<Date | null>(null)
 	});
+
+	private readonly defaultErrorState = inject(ErrorStateMatcher);
+
+	readonly errorState: ErrorStateMatcher = {
+		isErrorState: (control, form) => this.errors().length > 0
+			|| this.defaultErrorState.isErrorState(control, form)
+	};
 
 	private readonly destroyRef = inject(DestroyRef);
 

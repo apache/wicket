@@ -10,11 +10,19 @@
 
 	<div wicket:id="bookings">
 		<p wicket:id="none">No room is booked yet.</p>
-		<table class="bookings">
-			<tr wicket:id="booking">
-				<td wicket:id="room"></td>
-				<td wicket:id="dates"></td>
-			</tr>
+		<table wicket:id="table" class="bookings">
+			<thead>
+				<tr>
+					<th scope="col">Room</th>
+					<th scope="col">Dates</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr wicket:id="booking">
+					<td wicket:id="room"></td>
+					<td wicket:id="dates"></td>
+				</tr>
+			</tbody>
 		</table>
 	</div>
 

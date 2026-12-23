@@ -31,9 +31,9 @@ import { RoomDirectory } from './room-directory';
 		<div class="screen">
 			<h2>Rooms</h2>
 			@if (rooms.isLoading()) {
-				<mat-progress-bar mode="indeterminate" />
+				<mat-progress-bar mode="indeterminate" aria-label="Loading the rooms" />
 			} @else if (rooms.error()) {
-				<p class="rooms-error">The rooms could not be loaded.</p>
+				<p class="rooms-error" role="alert">The rooms could not be loaded.</p>
 			} @else if (rooms.hasValue()) {
 				<table mat-table [dataSource]="rooms.value()">
 					<ng-container matColumnDef="name">

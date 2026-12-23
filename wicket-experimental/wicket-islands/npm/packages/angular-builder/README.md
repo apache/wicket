@@ -17,7 +17,7 @@
 
 # @apache-wicket/angular-builder-islands
 
-The Angular CLI builders of Wicket Islands. `application` runs the application's own build, `@angular/build:application` or another delegate, and then writes what Wicket loads it with: a loader module of the build's polyfills and main bundle, and a `.vite/manifest.json` that lists every file of the build and marks the CSS of the `styles` option as global. `manifest` does the second step alone, after a build run with `statsJson`.
+The Angular CLI builders of Wicket Islands. `application` runs the application's own build, `@angular/build:application` or another delegate, and then writes what Wicket loads it with: a loader module of the build's polyfills and main bundle, and a `.vite/manifest.json` that lists every file of the build, with the CSS of the `styles` option marked as global and the files without a content hash in their name as not versioned. `manifest` does the second step alone, after a build run with `statsJson`.
 
 Wicket Islands embeds components of JavaScript frameworks in pages of
 [Apache Wicket](https://wicket.apache.org), as client-side peers of Wicket components. It is

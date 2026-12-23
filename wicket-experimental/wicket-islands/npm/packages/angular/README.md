@@ -17,7 +17,7 @@
 
 # @apache-wicket/islands-angular
 
-The Angular adapter of Wicket Islands: `registerIslands` makes Angular components the peers of Wicket islands, created in one Angular application per build, and functions such as `injectIsland`, `injectIslandStore`, `islandResource` and `injectFormValue` connect them to the server and to the other islands of the page. Its entries are `.`, which components import and which loads nothing of the runtime, `./register` for the build's entry, `./forms` for reactive forms, and `./testing` for unit tests.
+The Angular adapter of Wicket Islands: `registerIslands` makes Angular components the peers of Wicket islands, created in one Angular application per build, and functions such as `injectIsland`, `injectIslandStore`, `islandResource` and `injectFormValue` connect them to the server and to the other islands of the page. Its entries are `.`, which components import and which loads nothing of the runtime, `./register` for the build's entry, `./forms` for reactive forms, `./cdk` for the overlays of the Angular CDK, and `./testing` for unit tests.
 
 Wicket Islands embeds components of JavaScript frameworks in pages of
 [Apache Wicket](https://wicket.apache.org), as client-side peers of Wicket components. It is

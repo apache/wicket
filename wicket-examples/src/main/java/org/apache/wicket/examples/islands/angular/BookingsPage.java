@@ -46,7 +46,19 @@ public class BookingsPage extends WicketExamplePage
 		WebMarkupContainer bookings = new WebMarkupContainer("bookings");
 		bookings.setOutputMarkupId(true);
 		add(bookings);
-		bookings.add(new ListView<>("booking", () -> Rooms.get().bookings())
+		WebMarkupContainer table = new WebMarkupContainer("table")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void onConfigure()
+			{
+				super.onConfigure();
+				setVisible(!Rooms.get().bookings().isEmpty());
+			}
+		};
+		bookings.add(table);
+		table.add(new ListView<>("booking", () -> Rooms.get().bookings())
 		{
 			private static final long serialVersionUID = 1L;
 

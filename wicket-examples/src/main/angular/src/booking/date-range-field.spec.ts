@@ -65,5 +65,15 @@ describe('the date range field', () => {
 
 		expect(mounted.element.querySelector('.date-range-error')?.textContent)
 			.toBe('A booking cannot start in the past.');
+		const error = mounted.element.querySelector('mat-form-field .date-range-error')!;
+		expect(mounted.element.querySelector('mat-date-range-input')!
+			.getAttribute('aria-describedby')).toContain(error.id);
+		expect(mounted.element.querySelectorAll('input[aria-invalid=true]')).toHaveLength(2);
+
+		mounted.setFormState({ errors: [] });
+		await mounted.whenStable();
+
+		expect(mounted.element.querySelector('.date-range-error')).toBeNull();
+		expect(mounted.element.querySelector('input[aria-invalid=true]')).toBeNull();
 	});
 });

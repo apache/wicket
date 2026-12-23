@@ -18,7 +18,7 @@
 Angular islands come from an Angular CLI project, built with the CLI and a builder of Wicket
 Islands. One Angular application serves all the islands of the build: it starts with the first
 island on the page, and every island is a component created in it, with an injector of its own.
-The adapter is `@apache-wicket/islands-angular`, for Angular 22 and later. The Angular Rooms
+The adapter is `@apache-wicket/islands-angular`, for Angular 22. The Angular Rooms
 example shows two screens of an Angular application as Wicket pages, and an Angular Material
 date range picker as a form island in a Wicket dialog.
 
@@ -54,10 +54,15 @@ IslandSettings.install(this)
 ----
 
 The manifest of the build has a single entry, `*`, which serves every island type that no
-library and no other build names: the island types of an Angular application are defined in its
-code, not in its build. In Maven, the build runs as the Vite build does (see
-<<_running_the_vite_build_from_maven,Running the Vite build from Maven>>), with `npm run build`
-running `ng build` and its output directory added as a resource directory.
+library and no other build names, the application's own Vite build included: the island types of
+an Angular application are defined in its code, not in its build. In Maven, the build runs as the
+Vite build does (see <<_running_the_vite_build_from_maven,Running the Vite build from Maven>>), with
+`npm run build` running `ng build` and its output directory added as a resource directory.
+
+With `"outputHashing": "all"`, the CLI puts a content hash in the names of the files it builds,
+and browsers keep those files for a year without asking for them again. A production build needs
+it. Files without a hash in their name, such as those copied from `public` or all bundles of a
+development build, are asked for again each time, and only sent when they changed.
 
 The CSS of the `styles` option is the build's global CSS. Wicket renders it for the islands that
 want it, which they do unless _setGlobalStyles(false)_ says otherwise:
@@ -125,8 +130,9 @@ import { injectIslandCalls } from '@apache-wicket/islands-angular';
 	selector: 'app-star-rating',
 	template: `
 		@for (value of [1, 2, 3, 4, 5]; track value) {
-			<button type="button" [attr.aria-pressed]="value <= stars()"
-				[disabled]="calls.pending() > 0" (click)="rate.emit({ stars: value })">★</button>
+			<button type="button" [attr.aria-label]="value + ' stars'"
+				[attr.aria-pressed]="value <= stars()" [disabled]="calls.pending() > 0"
+				(click)="rate.emit({ stars: value })">★</button>
 		}
 		<span>{{ votes() }} votes</span>
 		@if (calls.error(); as error) {
@@ -303,7 +309,7 @@ chunks. `angular#unsafe-bypass` is needed only by an application that calls one 
 
 [source,java]
 ----
-getCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "angular", "angular#bundler");
+getPageCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "angular", "angular#bundler");
 ----
 
 === Development with ng serve

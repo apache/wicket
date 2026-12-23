@@ -58,8 +58,9 @@ it('creates the fake island from options', () => {
 	selector: 'app-star-rating',
 	template: `
 		@for (value of [1, 2, 3, 4, 5]; track value) {
-			<button type="button" [attr.aria-pressed]="value <= stars()"
-				[disabled]="calls.pending() > 0" (click)="rate.emit({ stars: value })">★</button>
+			<button type="button" [attr.aria-label]="value + ' stars'"
+				[attr.aria-pressed]="value <= stars()" [disabled]="calls.pending() > 0"
+				(click)="rate.emit({ stars: value })">★</button>
 		}
 		<span>{{ votes() }} votes</span>
 		@if (calls.error(); as error) {
