@@ -19,6 +19,8 @@ package org.apache.wicket.core.util.crypt;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
+import org.apache.wicket.util.lang.Args;
+
 /**
  * The unified encryption/decryption abstraction used throughout Wicket (page store, URL
  * encryption and authentication cookies).
@@ -31,7 +33,13 @@ import java.util.Base64;
  * absent/expired.
  * <p>
  * The default {@link #encryptUrlSafe(String)} / {@link #decryptUrlSafe(String)} methods add a
- * URL-safe Base64 {@code String} layer on top of the {@code byte[]} core.
+ * URL-safe Base64 {@code String} layer on top of the {@code byte[]} core. Their variants that take
+ * a purpose bind the text to what it was encrypted for, so that it only decrypts for that purpose.
+ * That holds as long as the implementation authenticates its associated data, which
+ * {@link SchemeCrypt} does and {@link NoCrypt} does not. An application that encrypts with the
+ * crypt Wicket uses should give its texts a purpose of their own: without one, they decrypt as a
+ * URL that {@link org.apache.wicket.core.request.mapper.CryptoMapper} encrypted as a whole, and
+ * such a URL decrypts as one of them.
  * <p>
  * Encryption comes in two flavours: {@link #encrypt(byte[], byte[])} is randomized (a fresh nonce
  * per call, so the same input yields different ciphertext every time) while
@@ -142,8 +150,8 @@ public interface ICrypt
 	/**
 	 * Deterministically encrypt the given text into a URL-safe (Base64, no padding)
 	 * {@code String}: the same {@code plainText} always yields the same result for as long as the
-	 * key lives. This is what {@link org.apache.wicket.core.request.mapper.CryptoMapper} uses, so
-	 * that encrypted URLs are stable.
+	 * key lives. {@link org.apache.wicket.core.request.mapper.CryptoMapper} uses this for the URLs
+	 * it encrypts as a whole, so that they are stable.
 	 *
 	 * @param plainText
 	 *            the text to encrypt
@@ -170,6 +178,91 @@ public interface ICrypt
 		{
 			byte[] decoded = Base64.getUrlDecoder().decode(encryptedText);
 			byte[] decrypted = decrypt(decoded);
+			if (decrypted == null)
+			{
+				return null;
+			}
+			return new String(decrypted, StandardCharsets.UTF_8);
+		}
+		catch (RuntimeException ex)
+		{
+			// e.g. invalid Base64 input
+			return null;
+		}
+	}
+
+	/**
+	 * Encrypt the given text into a URL-safe (Base64, no padding) {@code String} that only
+	 * decrypts for the same purpose, if the implementation authenticates its associated data.
+	 *
+	 * @param plainText
+	 *            the text to encrypt
+	 * @param purpose
+	 *            a fixed name for what the text is encrypted for, which is passed on as the
+	 *            associated data of {@link #encrypt(byte[], byte[])}. The names Wicket uses start
+	 *            with {@code wicket-}.
+	 * @return the encrypted, URL-safe text
+	 * @throws IllegalArgumentException
+	 *             if the purpose is {@code null} or, once trimmed, empty
+	 * @since 12.0.0
+	 */
+	default String encryptUrlSafe(String plainText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		byte[] encrypted = encrypt(plainText.getBytes(StandardCharsets.UTF_8),
+			purpose.getBytes(StandardCharsets.UTF_8));
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(encrypted);
+	}
+
+	/**
+	 * Deterministically encrypt the given text as {@link #encryptUrlSafe(String, String)} does: the
+	 * same {@code plainText} and {@code purpose} always yield the same result for as long as the
+	 * key lives. That makes equal texts recognisable, so use it only where the result has to be
+	 * stable, as {@link org.apache.wicket.core.request.mapper.CryptoMapper} does for the page
+	 * component info of a URL.
+	 *
+	 * @param plainText
+	 *            the text to encrypt
+	 * @param purpose
+	 *            a fixed name for what the text is encrypted for
+	 * @return the encrypted, URL-safe text
+	 * @throws IllegalArgumentException
+	 *             if the purpose is {@code null} or, once trimmed, empty
+	 * @see #encryptDeterministic(byte[], byte[])
+	 * @since 12.0.0
+	 */
+	default String encryptUrlSafeDeterministic(String plainText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		byte[] encrypted = encryptDeterministic(plainText.getBytes(StandardCharsets.UTF_8),
+			purpose.getBytes(StandardCharsets.UTF_8));
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(encrypted);
+	}
+
+	/**
+	 * Decrypt a URL-safe (Base64) {@code String} produced by
+	 * {@link #encryptUrlSafe(String, String)} or
+	 * {@link #encryptUrlSafeDeterministic(String, String)} for the same purpose.
+	 *
+	 * @param encryptedText
+	 *            the encrypted, URL-safe text
+	 * @param purpose
+	 *            the purpose the text was encrypted for
+	 * @return the decrypted text, or {@code null} if it could not be decrypted
+	 * @throws IllegalArgumentException
+	 *             if the purpose is {@code null} or, once trimmed, empty
+	 * @since 12.0.0
+	 */
+	default String decryptUrlSafe(String encryptedText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		try
+		{
+			byte[] decoded = Base64.getUrlDecoder().decode(encryptedText);
+			byte[] decrypted = decrypt(decoded, purpose.getBytes(StandardCharsets.UTF_8));
 			if (decrypted == null)
 			{
 				return null;

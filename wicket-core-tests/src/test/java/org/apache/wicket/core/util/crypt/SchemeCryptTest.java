@@ -19,7 +19,9 @@ package org.apache.wicket.core.util.crypt;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -35,6 +37,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for {@link SchemeCrypt} and the {@link ICryptScheme} implementations, covering
@@ -170,6 +174,25 @@ public class SchemeCryptTest
 
 	@ParameterizedTest
 	@MethodSource("schemes")
+	void deterministicNonceDiffersPerAssociatedData(ICryptScheme scheme)
+	{
+		// comparing whole texts would not show a shared nonce, the tag differs in any case
+		final int nonceEnd = 1 + 12;
+
+		SchemeCrypt crypt = crypt(newKey(), scheme);
+		byte[] plain = "same input".getBytes(StandardCharsets.UTF_8);
+		byte[] none = Arrays.copyOfRange(crypt.encryptDeterministic(plain), 1, nonceEnd);
+		byte[] first = Arrays.copyOfRange(crypt.encryptDeterministic(plain, new byte[] { 1 }), 1,
+			nonceEnd);
+		byte[] second = Arrays.copyOfRange(crypt.encryptDeterministic(plain, new byte[] { 2 }), 1,
+			nonceEnd);
+
+		assertFalse(Arrays.equals(none, first));
+		assertFalse(Arrays.equals(first, second));
+	}
+
+	@ParameterizedTest
+	@MethodSource("schemes")
 	void tamperingAnywhereIsDetected(ICryptScheme scheme)
 	{
 		SchemeCrypt crypt = crypt(newKey(), scheme);
@@ -297,5 +320,113 @@ public class SchemeCryptTest
 		String encrypted = crypt.encryptUrlSafeDeterministic(value);
 		assertEquals(encrypted, crypt.encryptUrlSafeDeterministic(value));
 		assertEquals(value, crypt.decryptUrlSafe(encrypted));
+
+		String encryptedForPurpose = crypt.encryptUrlSafeDeterministic(value, "purpose");
+		assertEquals(encryptedForPurpose, crypt.encryptUrlSafeDeterministic(value, "purpose"));
+		assertNotEquals(encryptedForPurpose, encrypted);
+	}
+
+	@ParameterizedTest
+	@MethodSource("schemes")
+	void urlSafePurposeMustMatch(ICryptScheme scheme)
+	{
+		SchemeCrypt crypt = crypt(newKey(), scheme);
+
+		for (String encrypted : List.of(crypt.encryptUrlSafe("a value", "purpose"),
+			crypt.encryptUrlSafeDeterministic("a value", "purpose")))
+		{
+			assertEquals("a value", crypt.decryptUrlSafe(encrypted, "purpose"));
+			assertNull(crypt.decryptUrlSafe(encrypted, "another purpose"));
+			assertNull(crypt.decryptUrlSafe(encrypted));
+		}
+		for (String unusable : List.of(crypt.encryptUrlSafe("a value"),
+			crypt.encryptUrlSafeDeterministic("a value"), "not-valid-ciphertext", "not base64!",
+			""))
+		{
+			assertNull(crypt.decryptUrlSafe(unusable, "purpose"));
+		}
+	}
+
+	@ParameterizedTest
+	@NullAndEmptySource
+	@ValueSource(strings = " ")
+	void urlSafePurposeIsRequired(String purpose)
+	{
+		for (ICrypt crypt : List.of(crypt(newKey(), new AesGcmCryptScheme()), new NoCrypt()))
+		{
+			assertThrows(IllegalArgumentException.class,
+				() -> crypt.encryptUrlSafe("a value", purpose));
+			assertThrows(IllegalArgumentException.class,
+				() -> crypt.encryptUrlSafeDeterministic("a value", purpose));
+			assertThrows(IllegalArgumentException.class,
+				() -> crypt.decryptUrlSafe("not-valid-ciphertext", purpose));
+		}
+	}
+
+	/**
+	 * A subclass of {@link NoCrypt} may encrypt in the {@code String} methods only. The methods
+	 * with a purpose must not hand out plain text then.
+	 */
+	@Test
+	void noCryptWithPurposeCallsMethodsWithoutPurpose()
+	{
+		ICrypt crypt = new NoCrypt()
+		{
+			@Override
+			public String encryptUrlSafe(String plainText)
+			{
+				return "encrypted " + plainText;
+			}
+
+			@Override
+			public String encryptUrlSafeDeterministic(String plainText)
+			{
+				return "stable " + plainText;
+			}
+
+			@Override
+			public String decryptUrlSafe(String encryptedText)
+			{
+				return "decrypted " + encryptedText;
+			}
+		};
+
+		assertEquals("encrypted a value", crypt.encryptUrlSafe("a value", "purpose"));
+		assertEquals("stable a value", crypt.encryptUrlSafeDeterministic("a value", "purpose"));
+		assertEquals("decrypted a value", crypt.decryptUrlSafe("a value", "purpose"));
+	}
+
+	/**
+	 * An implementation may override the {@code byte[]} methods without associated data. The
+	 * {@code String} methods without a purpose have to keep calling them.
+	 */
+	@Test
+	void urlSafeWithoutPurposeCallsMethodsWithoutAssociatedData()
+	{
+		AesGcmCryptScheme scheme = new AesGcmCryptScheme();
+		ICrypt crypt = new SchemeCrypt(newKey(), RANDOM, scheme, List.of(scheme))
+		{
+			@Override
+			public byte[] encrypt(byte[] plainBytes)
+			{
+				return "encrypt".getBytes(StandardCharsets.UTF_8);
+			}
+
+			@Override
+			public byte[] encryptDeterministic(byte[] plainBytes)
+			{
+				return "encryptDeterministic".getBytes(StandardCharsets.UTF_8);
+			}
+
+			@Override
+			public byte[] decrypt(byte[] encryptedBytes)
+			{
+				return encryptedBytes;
+			}
+		};
+
+		assertEquals("encrypt", crypt.decryptUrlSafe(crypt.encryptUrlSafe("a value")));
+		assertEquals("encryptDeterministic",
+			crypt.decryptUrlSafe(crypt.encryptUrlSafeDeterministic("a value")));
 	}
 }
