@@ -33,6 +33,7 @@
 		<module>wicket-islands</module>
 		<module>wicket-metrics</module>
 		<module>wicket-resumable-upload</module>
+		<module>wicket-tus</module>
 	</modules>
 
 	<properties>

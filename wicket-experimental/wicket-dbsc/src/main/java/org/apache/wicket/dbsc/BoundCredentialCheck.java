@@ -17,6 +17,7 @@
 package org.apache.wicket.dbsc;
 
 import org.apache.wicket.MetaDataKey;
+import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.IRequestHandlerDelegate;
 import org.apache.wicket.request.cycle.IRequestCycleListener;
@@ -30,7 +31,8 @@ import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandle
  */
 final class BoundCredentialCheck implements IRequestCycleListener
 {
-	private static final MetaDataKey<Boolean> CHECKED = new MetaDataKey<>()
+	// Null before the first handler is checked; otherwise whether it renders a page.
+	private static final MetaDataKey<Boolean> PAGE_RENDER = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;
 	};
@@ -45,17 +47,23 @@ final class BoundCredentialCheck implements IRequestCycleListener
 	@Override
 	public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
 	{
-		if (cycle.getMetaData(CHECKED) != null)
+		if (cycle.getMetaData(PAGE_RENDER) != null)
 		{
 			return;
 		}
-		cycle.setMetaData(CHECKED, Boolean.TRUE);
-		if (unwrap(handler) instanceof ResourceReferenceRequestHandler resource &&
+		handler = unwrap(handler);
+		cycle.setMetaData(PAGE_RENDER, handler instanceof RenderPageRequestHandler);
+		if (handler instanceof ResourceReferenceRequestHandler resource &&
 			resource.getResourceReference() instanceof EndpointReference)
 		{
 			return;
 		}
 		deviceBoundSessions.checkCredential(cycle);
+	}
+
+	static boolean isPageRender(RequestCycle cycle)
+	{
+		return Boolean.TRUE.equals(cycle.getMetaData(PAGE_RENDER));
 	}
 
 	private static IRequestHandler unwrap(IRequestHandler handler)

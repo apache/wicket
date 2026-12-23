@@ -222,7 +222,7 @@ converts nothing. A JavaScript _Date_ is always an instant, so the bridge cannot
 Java side means a calendar day or a moment in time. The _Temporal_ API maps one to one onto
 `java.time`, and its values write the strings Jackson reads:
 
-[options="header"]
+[options="header",role="wide"]
 |===
 |Java |On the wire |Temporal
 |_LocalDate_ |`"2026-12-16"` |_Temporal.PlainDate_

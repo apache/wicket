@@ -33,9 +33,11 @@ import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.IChoiceRenderer;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.util.ListModel;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.FormTester;
 import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -100,6 +102,7 @@ class PaletteOptionIdEscapingTest extends WicketTestCase
 	}
 
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void optionIdIsEscapedWhenModelStringsAreNotEscaped()
 	{
 		tester.startPage(new OptionIdPage());
@@ -116,6 +119,7 @@ class PaletteOptionIdEscapingTest extends WicketTestCase
 	}
 
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void displayValueFollowsEscapeModelStrings()
 	{
 		tester.startPage(new OptionIdPage());

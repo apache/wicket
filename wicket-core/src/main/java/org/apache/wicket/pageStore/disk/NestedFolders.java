@@ -17,6 +17,7 @@
 package org.apache.wicket.pageStore.disk;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -51,39 +52,48 @@ public class NestedFolders
 	/**
 	 * Get a nested folder for the given name.
 	 * 
-	 * @param name name 
+	 * @param name
+	 *            name of folder, must not be empty or resolve outside its bucket
 	 * @param create
-	 * @return
+	 *            whether to create the folder if it does not exist
+	 * @return the nested folder
+	 * @throws IllegalArgumentException
+	 *             if {@code name} is empty or resolves outside its bucket
 	 */
 	public File get(String name, final boolean create)
 	{
+		Args.notEmpty(name, "name");
+
 		name = name.replace('*', '_');
 		name = name.replace('/', '_');
+		name = name.replace('\\', '_');
 		name = name.replace(':', '_');
+		name = name.replace('\0', '_');
 
-		String path = createPathFrom(name);
+		long hash = Math.abs((long)name.hashCode());
+		String low = String.valueOf(hash % 9973);
+		String high = String.valueOf((hash / 9973) % 9973);
 
-		File folder = new File(base, path);
+		Path bucketPath = base.toPath().toAbsolutePath().normalize().resolve(low).resolve(high);
+		Path folderPath = bucketPath.resolve(name).normalize();
+		if (!bucketPath.equals(folderPath.getParent()))
+		{
+			throw new IllegalArgumentException("Invalid folder name: " + name);
+		}
+
+		StringBuilder path = new StringBuilder(name.length() + 12);
+		path.append(low);
+		path.append(File.separator);
+		path.append(high);
+		path.append(File.separator);
+		path.append(name);
+
+		File folder = new File(base, path.toString());
 		if (create && folder.exists() == false)
 		{
 			Files.mkdirs(folder);
 		}
 		return folder;
-	}
-
-	private String createPathFrom(final String name)
-	{
-		int hash = Math.abs(name.hashCode());
-		String low = String.valueOf(hash % 9973);
-		String high = String.valueOf((hash / 9973) % 9973);
-		StringBuilder bs = new StringBuilder(name.length() + 10);
-		bs.append(low);
-		bs.append(File.separator);
-		bs.append(high);
-		bs.append(File.separator);
-		bs.append(name);
-
-		return bs.toString();
 	}
 
 	/**

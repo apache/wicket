@@ -214,7 +214,9 @@ class DiskPageStoreIndexTest
 	@Test
 	void parentFolderAsSessionIsIgnored() throws IOException
 	{
-		createDataFile("..", 100);
+		File parentBucket = new File(storeFolder(), "1472");
+		parentBucket.mkdirs();
+		Files.write(new File(parentBucket, "data").toPath(), data(1, 100));
 		writeIndex(out -> {
 			writeValidEntry(out);
 			writeEntry(out, "..", 0, new int[] { 1 }, new int[] { 10 });
@@ -373,10 +375,7 @@ class DiskPageStoreIndexTest
 
 	private void createDataFile(String sessionIdentifier, int length) throws IOException
 	{
-		File sessionFolder = new NestedFolders(storeFolder()).get(sessionIdentifier, false);
-		// create the parent explicitly, mkdirs() resolves '..' before creating anything
-		sessionFolder.getParentFile().mkdirs();
-		sessionFolder.mkdirs();
+		File sessionFolder = new NestedFolders(storeFolder()).get(sessionIdentifier, true);
 		Files.write(new File(sessionFolder, "data").toPath(), data(1, length));
 	}
 
