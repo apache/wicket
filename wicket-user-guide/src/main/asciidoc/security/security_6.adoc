@@ -111,6 +111,8 @@ Under this policy the document runs no script and loads nothing, its own styles 
       .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF);
 ----
 
+The policy alone is not enough for an image, a stylesheet or a script that Wicket serves as a file of its own. The document has an opaque origin, so it is on no site, and the browser blocks such a file as long as it has the default header _Cross-Origin-Resource-Policy: same-site_. Let its resource set the header to _cross-origin_, see <<_cross_origin_resource_policy,Cross-origin resource policy>>. An image can also be embedded in the document as a _data:_ URL, with _"data:"_ added to _CSPDirective.IMG_SRC_.
+
 Scripts need two changes: the sandbox has to allow them, and _script-src_ has to name a source for them. With a looser _script-src_ alone, the browser still blocks them for the missing _allow-scripts_. The code below lets the documents of all resources run their inline scripts, still in an opaque origin:
 
 [source,java]
