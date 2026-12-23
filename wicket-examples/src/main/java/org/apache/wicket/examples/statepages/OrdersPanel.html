@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!--
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+-->
+<html xmlns:wicket="http://wicket.apache.org">
+<body>
+<wicket:panel>
+	<div aria-live="polite"><div wicket:id="feedback"></div></div>
+	<p>
+		<label><wicket:message key="customer"/> <input type="text" wicket:id="customerFilter"/></label>
+		<label><wicket:message key="status"/> <select wicket:id="statusFilter"></select></label>
+		<button type="button" wicket:id="ship"><wicket:message key="ship"/> (<span wicket:id="count"></span>)</button>
+	</p>
+	<table wicket:id="table" class="dataview"></table>
+	<div wicket:id="details">
+		<h2><wicket:message key="order"/> <span wicket:id="id"></span>: <span wicket:id="status"></span></h2>
+		<p><span wicket:id="note"></span> <button type="button" wicket:id="edit"><wicket:message key="edit"/></button></p>
+		<div wicket:id="tabs" class="tabpanel"></div>
+	</div>
+	<div wicket:id="dialog"></div>
+
+	<wicket:fragment wicket:id="check"><input type="checkbox" wicket:id="checked"/></wicket:fragment>
+	<wicket:fragment wicket:id="open"><a wicket:id="link"><wicket:message key="open"/></a></wicket:fragment>
+	<wicket:fragment wicket:id="linesTab">
+		<table>
+			<tr wicket:id="lines">
+				<td wicket:id="article"></td>
+				<td wicket:id="quantity"></td>
+				<td wicket:id="price"></td>
+			</tr>
+		</table>
+	</wicket:fragment>
+	<wicket:fragment wicket:id="customerTab">
+		<p><span wicket:id="customer"></span>, <span wicket:id="city"></span></p>
+	</wicket:fragment>
+	<wicket:fragment wicket:id="editor">
+		<form wicket:id="form">
+			<div wicket:id="errors"></div>
+			<p><label><wicket:message key="status"/> <select wicket:id="status"></select></label></p>
+			<p><label><wicket:message key="note"/> <textarea wicket:id="note" rows="2" cols="40"></textarea></label></p>
+			<button wicket:id="save"><wicket:message key="save"/></button>
+		</form>
+		<button type="button" wicket:id="cancel"><wicket:message key="cancel"/></button>
+	</wicket:fragment>
+</wicket:panel>
+</body>
+</html>

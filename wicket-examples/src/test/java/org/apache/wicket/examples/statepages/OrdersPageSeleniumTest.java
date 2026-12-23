@@ -17,9 +17,9 @@
 package org.apache.wicket.examples.statepages;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.time.Duration;
-import java.util.List;
 
 import org.apache.wicket.examples.AjaxEngineSelector.Engine;
 import org.apache.wicket.examples.JettyTestCaseDecorator;
@@ -30,6 +30,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.openqa.selenium.By;
 import org.openqa.selenium.JavascriptExecutor;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.StaleElementReferenceException;
 import org.openqa.selenium.WebDriver;
 import org.openqa.selenium.WebElement;
@@ -41,7 +42,7 @@ import org.openqa.selenium.support.ui.ExpectedConditions;
 import org.openqa.selenium.support.ui.WebDriverWait;
 
 /**
- * Drives the state pages example, whose page is restored from its state in every request, in a real
+ * Uses the pages with orders, which are restored from the page store in every request, in a real
  * browser and with either Ajax engine.
  * <p>
  * Needs a browser, so it only runs with {@code -Dwicket.selenium=true}. It drives a headless
@@ -49,7 +50,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
  * {@code -Dwicket.selenium.firefox=<path>} the Firefox binary.
  */
 @EnabledIfSystemProperty(named = "wicket.selenium", matches = "true")
-class MountainsPageSeleniumTest extends JettyTestCaseDecorator
+class OrdersPageSeleniumTest extends JettyTestCaseDecorator
 {
 	private WebDriver driver;
 
@@ -94,43 +95,112 @@ class MountainsPageSeleniumTest extends JettyTestCaseDecorator
 
 	@ParameterizedTest
 	@EnumSource(Engine.class)
-	void everythingSurvivesTheRestoredPage(Engine engine)
+	void statePage(Engine engine)
 	{
-		open(engine);
-
-		driver.findElement(By.linkText("2")).click();
-		waitForRows("Cho Oyu", "Dhaulagiri", "Manaslu", "Nanga Parbat", "Annapurna");
-
-		driver.findElement(By.linkText("Manaslu")).click();
-		wait.until(ExpectedConditions.textToBe(By.tagName("h2"), "Manaslu"));
-
-		submitClimbers("many");
-		wait.until(ExpectedConditions.presenceOfElementLocated(By.className("feedbackPanelERROR")));
-		assertEquals("many", climbers().getDomProperty("value"));
-
-		submitClimbers("4");
-		wait.until(ExpectedConditions.textToBe(By.className("feedbackPanelINFO"),
-			"Booked for 4 climbers"));
-
-		driver.navigate().refresh();
-		waitForRows("Cho Oyu", "Dhaulagiri", "Manaslu", "Nanga Parbat", "Annapurna");
-		assertEquals("Manaslu", driver.findElement(By.tagName("h2")).getText());
-		assertEquals("4", climbers().getDomProperty("value"));
-
-		driver.findElement(By.linkText("Source code")).click();
-		wait.until(ExpectedConditions.not(ExpectedConditions.titleIs("State pages")));
-		driver.navigate().back();
-		waitForRows("Cho Oyu", "Dhaulagiri", "Manaslu", "Nanga Parbat", "Annapurna");
-
-		driver.findElement(By.cssSelector("input[name=filter]")).sendKeys("gash");
-		waitForRows("Gasherbrum I", "Gasherbrum II");
-		driver.findElement(By.linkText("Gasherbrum II")).click();
-		wait.until(ExpectedConditions.textToBe(By.tagName("h2"), "Gasherbrum II"));
+		open(engine, "statepages");
+		useOrders();
 	}
 
-	private void open(Engine engine)
+	@ParameterizedTest
+	@EnumSource(Engine.class)
+	void ordinaryPage(Engine engine)
 	{
-		driver.get(String.format("http://localhost:%d/wicket-examples/statepages", localPort));
+		open(engine, "statepages/plain");
+		useOrders();
+	}
+
+	private void useOrders()
+	{
+		waitForText("Showing 1 to 10 of 200");
+
+		click(By.linkText("Total"));
+		wait.until(d -> total(1) <= total(2) && total(2) <= total(3));
+		click(By.linkText("2"));
+		waitForText("Showing 11 to 20 of 200");
+
+		String first = cell(1, 2).getText();
+		String second = cell(2, 2).getText();
+		cell(1, 1).findElement(By.tagName("input")).click();
+		waitForText("Ship selected (1)");
+		cell(2, 1).findElement(By.tagName("input")).click();
+		waitForText("Ship selected (2)");
+		click(button("Ship selected"));
+		waitForText("Orders shipped: 2");
+		waitForText("Ship selected (0)");
+		assertEquals("SHIPPED", cell(1, 5).getText());
+		assertEquals("SHIPPED", cell(2, 5).getText());
+
+		cell(1, 7).findElement(By.tagName("a")).click();
+		waitForText("Order " + first + ": SHIPPED");
+		cell(2, 7).findElement(By.tagName("a")).click();
+		waitForText("Order " + second + ": SHIPPED");
+		click(By.cssSelector(".tab1 a"));
+		waitForText(cell(2, 3).getText() + ", ");
+
+		click(button("Edit"));
+		note().sendKeys("ASAP");
+		click(button("Save"));
+		wait.until(ExpectedConditions.presenceOfElementLocated(By.className("feedbackPanelERROR")));
+		assertEquals("ASAP", note().getDomProperty("value"));
+
+		driver.navigate().refresh();
+		assertEquals("ASAP", note().getDomProperty("value"), "the dialog is still open");
+		note().clear();
+		note().sendKeys("Call first");
+		click(button("Save"));
+		waitForText("Saved order " + second);
+		waitForText("Call first");
+		assertEquals(0, driver.findElements(By.className("modal-dialog")).size());
+
+		click(button("Edit"));
+		note().sendKeys(Keys.ESCAPE);
+		wait.until(d -> d.findElements(By.className("modal-dialog")).isEmpty());
+
+		driver.navigate().refresh();
+		waitForText("Showing 11 to 20 of 200");
+		assertEquals(second, cell(2, 2).getText());
+		waitForText(cell(2, 3).getText() + ", ");
+
+		driver.findElement(By.cssSelector("input[name$=customerFilter]")).sendKeys("acme");
+		wait.until(d -> cell(1, 3).getText().equals("Acme"));
+		assertFalse(driver.findElement(By.tagName("main")).getText().contains(" of 200"));
+	}
+
+	private WebElement note()
+	{
+		return wait.until(ExpectedConditions.elementToBeClickable(By.tagName("textarea")));
+	}
+
+	private WebElement cell(int row, int column)
+	{
+		return driver.findElement(By.cssSelector("table.dataview tbody tr:nth-child(" + row +
+			") td:nth-child(" + column + ")"));
+	}
+
+	private double total(int row)
+	{
+		return Double.parseDouble(cell(row, 6).getText().replace(",", ""));
+	}
+
+	private static By button(String text)
+	{
+		return By.xpath("//button[contains(., '" + text + "')]");
+	}
+
+	private void click(By by)
+	{
+		wait.until(ExpectedConditions.elementToBeClickable(by)).click();
+	}
+
+	private void waitForText(String text)
+	{
+		wait.until(d -> d.findElement(By.tagName("main")).getText().contains(text));
+	}
+
+	private void open(Engine engine, String path)
+	{
+		driver.get(String.format("http://localhost:%d/wicket-examples/%s", localPort,
+			path));
 		if (isJQueryLoaded() != (engine == Engine.JQUERY))
 		{
 			WebElement toggle = driver.findElement(By.partialLinkText("switch to"));
@@ -144,26 +214,5 @@ class MountainsPageSeleniumTest extends JettyTestCaseDecorator
 	{
 		return (Boolean)((JavascriptExecutor)driver)
 			.executeScript("return typeof window.jQuery === 'function';");
-	}
-
-	private void waitForRows(String... names)
-	{
-		wait.until(d -> d.findElements(By.cssSelector("main table a"))
-			.stream()
-			.map(WebElement::getText)
-			.toList()
-			.equals(List.of(names)));
-	}
-
-	private WebElement climbers()
-	{
-		return driver.findElement(By.cssSelector("input[name=climbers]"));
-	}
-
-	private void submitClimbers(String value)
-	{
-		climbers().clear();
-		climbers().sendKeys(value);
-		driver.findElement(By.cssSelector("button[name=book]")).click();
 	}
 }

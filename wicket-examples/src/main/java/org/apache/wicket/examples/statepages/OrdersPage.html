@@ -28,32 +28,12 @@
 			<div class="text-right"><a wicket:id="sources" class="button">Source code</a></div>
 			<h1><wicket:message key="title"/></h1>
 			<div class="explanation"><wicket:message key="explanation" escape="false"/></div>
-			<p><a wicket:id="index"><wicket:message key="index"/></a></p>
-
-			<p><label><wicket:message key="filter"/> <input type="text" wicket:id="filter"/></label></p>
-			<div wicket:id="table">
-				<table>
-					<tr>
-						<th scope="col"><wicket:message key="name"/></th>
-						<th scope="col"><wicket:message key="height"/></th>
-					</tr>
-					<tr wicket:id="rows">
-						<td><a wicket:id="select"></a></td>
-						<td><span wicket:id="height"></span> m</td>
-					</tr>
-				</table>
-				<div wicket:id="navigator"></div>
-			</div>
-			<div aria-live="polite">
-				<div wicket:id="details">
-					<h2 wicket:id="name"></h2>
-					<form wicket:id="form">
-						<div wicket:id="feedback"></div>
-						<label><wicket:message key="climbers"/> <input type="text" wicket:id="climbers"/></label>
-						<button wicket:id="book"><wicket:message key="book"/></button>
-					</form>
-				</div>
-			</div>
+			<p>
+				<a wicket:id="index"><wicket:message key="index"/></a> |
+				<a wicket:id="plain"><wicket:message key="plain"/></a> |
+				<a wicket:id="measurements"><wicket:message key="measurements"/></a>
+			</p>
+			<div wicket:id="orders"></div>
 		</div>
 	</main>
 </body>
