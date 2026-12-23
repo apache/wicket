@@ -289,7 +289,8 @@ public class Folder extends File
 
 	/**
 	 * Removes this folder and everything in it, recursively. A best effort is made to remove nested
-	 * folders and files in depth-first order.
+	 * folders and files in depth-first order. Symbolic links are removed themselves without
+	 * following them.
 	 * 
 	 * @return True if the folder was successfully removed
 	 */
@@ -316,7 +317,8 @@ public class Folder extends File
 	}
 
 	/**
-	 * Removes everything in the given folder and then the folder itself.
+	 * Removes everything in the given folder and then the folder itself without following symbolic
+	 * links.
 	 * 
 	 * @param folder
 	 *            The folder
@@ -324,13 +326,27 @@ public class Folder extends File
 	 */
 	private boolean remove(final Folder folder)
 	{
-		final Folder[] folders = getFolders();
-		boolean success = true;
-		for (Folder subfolder : folders)
+		if (Files.isSymbolicLink(folder))
 		{
-			success = subfolder.remove() && success;
+			return Files.remove(folder);
 		}
-		success = removeFiles() && success;
+
+		boolean success = true;
+		final java.io.File[] children = folder.listFiles();
+		if (children != null)
+		{
+			for (java.io.File child : children)
+			{
+				if (!Files.isSymbolicLink(child) && child.isDirectory())
+				{
+					success = new Folder(child).remove() && success;
+				}
+				else
+				{
+					success = Files.remove(child) && success;
+				}
+			}
+		}
 		return folder.delete() && success;
 	}
 }
