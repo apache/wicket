@@ -485,6 +485,24 @@ Wicket does not automatically escape a value the application places into a
 JavaScript context — through `TextTemplate` variable substitution, for example —
 so the application has to encode it.
 
+### A CSV export contains values, not formulas
+
+`CSVDataExporter` writes the data of a table as CSV, quoted as RFC 4180 describes.
+That is the escaping the format needs: whatever a value contains, it stays within
+its own field. CSV has no formulas. A value that starts with `=`, `+`, `-` or `@` is
+a value like any other, and it is exported unchanged.
+
+Some spreadsheet applications interpret such a value as a formula when they open
+the file. That interpretation is a feature of the spreadsheet, and the spreadsheet
+is the place to ask the user who imports a CSV file how to deal with it. Wicket does
+not prefix or otherwise alter the value to prevent it, because that would corrupt
+the data for every consumer that reads the file as CSV.
+
+We therefore do not treat it as a vulnerability that an exported value can be
+interpreted as a formula, also known as CSV injection or formula injection
+(CWE-1236). A value that breaks out of its field, and so adds or changes other
+fields or rows, is a bug in the exporter, and we do want to hear about that.
+
 ### Another origin may not invoke a listener
 
 Where `ResourceIsolationRequestCycleListener` is registered, a request originating
