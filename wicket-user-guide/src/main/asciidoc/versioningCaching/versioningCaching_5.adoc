@@ -1,0 +1,68 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+WARNING: State pages are experimental. They live in the `wicket-state-pages` module and their API may change.
+
+A stateful page is stored with all of its components and their models, so that it can be restored for a later request or when the user goes back in the browser. A page that extends `org.apache.wicket.statepages.StatePage` is stored as its class, its parameters and one small object that holds the state, usually a record. When it is needed again, its components are built again and get that state back.
+
+[source,java]
+----
+public class CustomersPage extends StatePage<CustomersPage.State>
+{
+	record State(String filter, boolean details) implements Serializable
+	{
+		State withFilter(String filter)
+		{
+			return new State(filter, details);
+		}
+	}
+
+	@Override
+	protected State newState()
+	{
+		return new State(null, false);
+	}
+
+	@Override
+	protected void build(IModel<State> state)
+	{
+		add(new TextField<>("filter", bind(State::filter, State::withFilter)));
+		add(new WebMarkupContainer("details")
+		{
+			@Override
+			protected void onConfigure()
+			{
+				super.onConfigure();
+				setVisible(state.getObject().details());
+			}
+		});
+	}
+}
+----
+
+The method `build` has to add the same components each time. Whatever changes during the life of the page belongs in the state, and components look at it when they are configured or rendered. A component that a listener adds, removes, replaces or hides without changing the state is as it was built once the page is restored. In development mode Wicket checks this at the end of each request and logs a warning that names such components. The items of repeaters are not checked.
+
+The current page of a pageable component, input that could not be converted yet, feedback messages that were not rendered yet and generated markup ids are kept without being part of the state.
+
+A listener finds the repeaters of a restored page empty, unless it belongs to one of their items or there is a repeater in a form. This way the rows of a table are loaded only once, when the page is rendered. A listener should load data through its model or a service, not look for it among the items of a table.
+
+By default the state is written with Java serialization. `RecordStateCodec` writes records in a more compact format:
+
+[source,java]
+----
+StatePages.setStateCodec(this, new RecordStateCodec());
+----
