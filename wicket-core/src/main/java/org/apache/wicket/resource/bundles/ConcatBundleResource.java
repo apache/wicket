@@ -49,7 +49,11 @@ import org.slf4j.LoggerFactory;
  * A {@linkplain IResource resource} that concatenates several resources into one download. This
  * resource can only bundle {@link IStaticCacheableResource}s. The content type of the resource will
  * be that of the first resource that specifies its content type.
- * 
+ * <p>
+ * Authorization is checked for the concatenated bundle resource, not for each
+ * individual resource included in the bundle. The contents of all resources in
+ * the bundle are therefore available to anyone who is authorized to access it.
+ *
  * @author papegaaij
  */
 public class ConcatBundleResource extends AbstractResource implements IStaticCacheableResource

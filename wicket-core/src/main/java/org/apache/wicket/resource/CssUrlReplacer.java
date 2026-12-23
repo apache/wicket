@@ -79,6 +79,11 @@ public class CssUrlReplacer implements IScopeAwareTextResourceProcessor, ICssCom
 
 	/**
 	 * Replaces the URLs of CSS resources with Wicket representatives.
+	 * <p>
+	 * When the {@code embedBase64} query parameter is used, the image content is embedded
+	 * directly in the CSS as a data URI. The image resource is not requested separately,
+	 * so its resource authorization is not checked. Access to the image is governed by
+	 * access to the containing CSS resource.
 	 */
 	@Override
 	public String process(String input, Class<?> scope, String name)

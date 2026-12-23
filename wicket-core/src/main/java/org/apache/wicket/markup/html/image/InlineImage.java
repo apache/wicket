@@ -28,10 +28,15 @@ import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
 
 /**
  * The inline image is used to embed the complete image content within a HTML document.
+ * <p>
+ * The image content is embedded directly in the page as a data URI. As a result,
+ * {@link org.apache.wicket.authorization.IAuthorizationStrategy#isResourceAuthorized}
+ * is not called for the image resource. The image is accessible to anyone who can
+ * access the containing page. If the image needs to be authorized independently,
+ * use {@link Image} with a resource reference instead.
  *
  * @author Tobias Soloschenko
  * @since 6.20.0
- * 
  */
 public class InlineImage extends WebComponent
 {

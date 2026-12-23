@@ -37,6 +37,11 @@ public class ImageUtil
 
 	/**
 	 * Creates a base64 encoded image string based on the given image reference
+	 * <p>
+	 * The returned data URI embeds the image content in the caller's output. No separate
+	 * resource request is made for the image, so resource authorization is not checked
+	 * for it. Callers should ensure that access to the containing page or resource is
+	 * restricted appropriately.
 	 *
 	 * @param imageReference
 	 *            the image reference to create the base64 encoded image string of

@@ -45,7 +45,11 @@ import org.apache.wicket.util.lang.Args;
  * {@link ResourceBundles#addCssBundle(Class, String, CssResourceReference...) addCssBundle}.
  * Dependencies are inherited from the provided resources, if the bundle does not provide all
  * dependencies itself.
- * 
+ * <p>
+ * Resource authorization is performed for the bundle as a whole, not for each
+ * individual resource included in it. Make sure that every resource added to the
+ * bundle is suitable for all users who are allowed to access the bundle.
+ *
  * @author papegaaij
  * @param <T>
  *            The type of the header items to bundle
