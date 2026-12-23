@@ -19,7 +19,6 @@ package org.apache.wicket.protocol.http.servlet;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
-import java.nio.charset.IllegalCharsetNameException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -146,50 +145,41 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	{
 		HttpServletRequest request = getContainerRequest();
 
-		// The encoding that will be used to decode the string parameters
-		// It should NOT be null at this point, but it may be
-		// especially if the older Servlet API 2.2 is used
-		String declaredEncoding = request.getCharacterEncoding();
+		// The charset that will be used to decode the string parameters. A name that is
+		// missing, unknown or not even legal falls back to the default, the response
+		// request encoding of the application, so that resolving it cannot fail.
+		final Charset charset = getCharset();
 
-		// The encoding can also be null when using multipart/form-data encoded forms.
-		// In that case we use the [application-encoding] which we always demand using
-		// the attribute 'accept-encoding' in wicket forms.
-		// A charset name that is not even legal, or that is unknown, must not fail the
-		// parsing either: fall back to the same default.
-		if (declaredEncoding == null || isCharsetSupported(declaredEncoding) == false)
+		AbstractFileUpload fileUpload = newFileUpload(charset.name());
+
+		// commons-fileupload resolves the request charset eagerly, even when a header charset is set
+		JakartaServletRequestContext context = new JakartaServletRequestContext(request)
 		{
-			declaredEncoding = Application.get().getRequestCycleSettings().getResponseRequestEncoding();
-		}
-		final String encoding = declaredEncoding;
+			@Override
+			public String getCharacterEncoding()
+			{
+				return charset.name();
+			}
 
-		AbstractFileUpload fileUpload = newFileUpload(encoding);
+			@Override
+			public InputStream getInputStream() throws IOException
+			{
+				// count the bytes read, but only when upload progress updates are wanted
+				InputStream stream = super.getInputStream();
+				return wantUploadProgressUpdates() ? new CountingInputStream(stream) : stream;
+			}
+		};
 
 		List<FileItem> items;
 
 		if (wantUploadProgressUpdates())
 		{
-			JakartaServletRequestContext ctx = new JakartaServletRequestContext(request)
-			{
-				@Override
-				public String getCharacterEncoding()
-				{
-					// answer an encoding the platform knows, the request's own is
-					// resolved eagerly while parsing and must not fail it
-					return encoding;
-				}
-
-				@Override
-				public InputStream getInputStream() throws IOException
-				{
-					return new CountingInputStream(super.getInputStream());
-				}
-			};
 			totalBytes = request.getContentLength();
 
 			onUploadStarted(totalBytes);
 			try
 			{
-				items = fileUpload.parseRequest(ctx);
+				items = fileUpload.parseRequest(context);
 			}
 			finally
 			{
@@ -200,16 +190,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 		{
 			// try to parse the file uploads by using Apache Commons FileUpload APIs
 			// because they are feature richer (e.g. progress updates, cleaner)
-			items = fileUpload.parseRequest(new JakartaServletRequestContext(request)
-			{
-				@Override
-				public String getCharacterEncoding()
-				{
-					// answer an encoding the platform knows, the request's own is
-					// resolved eagerly while parsing and must not fail it
-					return encoding;
-				}
-			});
+			items = fileUpload.parseRequest(context);
 			if (items.isEmpty())
 			{
 				// fallback to Servlet 3.0 APIs
@@ -224,19 +205,12 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			// If item is a form field
 			if (item.isFormField())
 			{
-				// Set parameter value
+				// Set parameter value, decoded with the resolved charset
 				final String value;
-				
-				try 
+
+				try
 				{
-					if (encoding != null)
-					{
-						value = item.getString(Charset.forName(encoding));
-					}
-					else
-					{
-						value = item.getString();
-					}
+					value = item.getString(charset);
 				}
 				catch (IOException e)
 				{
@@ -336,26 +310,6 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			throw new FileUploadException("An error occurred while reading the upload parts", e);
 		}
 		return itemsFromParts;
-	}
-
-	/**
-	 * Whether the charset with the given name can be resolved. An illegal name makes
-	 * Charset.isSupported() throw, so answer false for it too.
-	 *
-	 * @param charsetName
-	 *            the name of the charset to check
-	 * @return {@code true} when Charset.forName() resolves the name
-	 */
-	private static boolean isCharsetSupported(String charsetName)
-	{
-		try
-		{
-			return Charset.isSupported(charsetName);
-		}
-		catch (IllegalCharsetNameException e)
-		{
-			return false;
-		}
 	}
 
 	/**
