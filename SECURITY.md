@@ -394,14 +394,15 @@ production; it is out of scope for the same reason the examples are (see
 ### Serialized data is trusted
 
 Wicket serializes page instances and session data to its page store. Java
-deserialization is not a safe operation on untrusted input, and by default
-Wicket's page store does not defend against it. Treat the page store and the
-session store as trusted, private storage: do not point them at storage that
-untrusted parties can write to, and do not accept externally supplied
+deserialization is not a safe operation on untrusted input. Treat the page store
+and the session store as trusted, private storage: do not point them at storage
+that untrusted parties can write to, and do not accept externally supplied
 serialized page or session data.
 
-The partial exception is a page store configured with encryption
-(`StoreSettings#setEncrypted(true)`). Every `ICryptScheme` Wicket ships is
+The partial exception is a page store with encryption
+(`StoreSettings#setEncrypted(boolean)`), which is on by default from Wicket 12
+on. In Wicket 10 and 11 it is off by default, and a page store without it does
+not defend against changed data. Every `ICryptScheme` Wicket ships is
 authenticated (AEAD), so encrypted pages are tamper-evident as well as
 confidential: modified or substituted bytes fail to decrypt and the page is
 treated as absent instead of being handed to the deserializer. Each page is
