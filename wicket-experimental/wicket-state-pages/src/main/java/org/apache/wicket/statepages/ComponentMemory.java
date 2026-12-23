@@ -49,6 +49,7 @@ final class ComponentMemory
 	private String fixedMarkupId;
 	private String rawInput;
 	private long usedChildIds;
+	private long itemIds;
 	private long currentPage;
 	private ArrayList<Message> messages;
 
@@ -85,7 +86,15 @@ final class ComponentMemory
 		if (component instanceof RepeatingView repeater && repeater.size() > 0)
 		{
 			memory.usedChildIds = usedBefore(repeater.iterator().next().getId());
-			memory.kinds |= memory.usedChildIds > 0 ? CHILD_IDS : 0;
+			if (memory.usedChildIds >= 0)
+			{
+				memory.kinds |= CHILD_IDS;
+				for (Component item : repeater)
+				{
+					memory.itemIds = Math.max(memory.itemIds,
+						usedBefore(item.getId()) + 1 - memory.usedChildIds);
+				}
+			}
 		}
 		if (component instanceof IPageable pageable)
 		{
@@ -114,7 +123,7 @@ final class ComponentMemory
 		}
 		catch (NumberFormatException e)
 		{
-			return 0;
+			return -1;
 		}
 	}
 
@@ -134,11 +143,7 @@ final class ComponentMemory
 		}
 		if (has(CHILD_IDS))
 		{
-			RepeatingView repeater = (RepeatingView)component;
-			for (long i = 0; i < usedChildIds; i++)
-			{
-				repeater.newChildId();
-			}
+			useChildIds((RepeatingView)component, usedChildIds);
 		}
 		if (has(CURRENT_PAGE))
 		{
@@ -151,6 +156,41 @@ final class ComponentMemory
 				component.getFeedbackMessages()
 					.add(new FeedbackMessage(component, message.text, message.level));
 			}
+		}
+	}
+
+	/**
+	 * Lets a repeater that will render new items without having got the previous ones back give them
+	 * other ids, so that a late request for a previous item doesn't reach a new one.
+	 */
+	void skipItemIds(Component component)
+	{
+		if (has(CHILD_IDS) && component instanceof RepeatingView repeater && repeater.size() == 0)
+		{
+			useChildIds(repeater, itemIds);
+		}
+	}
+
+	/**
+	 * @param previous
+	 *            the memory of the same component from before a request that left it without items
+	 */
+	ComponentMemory withItemsOf(ComponentMemory previous)
+	{
+		if (!has(CHILD_IDS) && previous.has(CHILD_IDS))
+		{
+			kinds |= CHILD_IDS;
+			usedChildIds = previous.usedChildIds;
+			itemIds = previous.itemIds;
+		}
+		return this;
+	}
+
+	private static void useChildIds(RepeatingView repeater, long count)
+	{
+		for (long i = 0; i < count; i++)
+		{
+			repeater.newChildId();
 		}
 	}
 
@@ -177,6 +217,7 @@ final class ComponentMemory
 		if (has(CHILD_IDS))
 		{
 			RecordStateCodec.writeLong(usedChildIds, out);
+			RecordStateCodec.writeLong(itemIds, out);
 		}
 		if (has(CURRENT_PAGE))
 		{
@@ -208,6 +249,7 @@ final class ComponentMemory
 		if (memory.has(CHILD_IDS))
 		{
 			memory.usedChildIds = RecordStateCodec.readLong(in);
+			memory.itemIds = RecordStateCodec.readLong(in);
 		}
 		if (memory.has(CURRENT_PAGE))
 		{

@@ -69,6 +69,15 @@ record PageSnapshot(byte[] data) implements Serializable
 
 	private Object readResolve()
 	{
+		return restore(false);
+	}
+
+	/**
+	 * @param complete
+	 *            whether the page is needed as it would be rendered, whatever the request is for
+	 */
+	StatePage<?> restore(boolean complete)
+	{
 		try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(data)))
 		{
 			Class<?> pageClass = WicketObjects.resolveClass(in.readUTF());
@@ -76,7 +85,7 @@ record PageSnapshot(byte[] data) implements Serializable
 			{
 				throw new WicketRuntimeException("The class of a stored page is missing");
 			}
-			return restore(pageClass.asSubclass(StatePage.class), in);
+			return restore(pageClass.asSubclass(StatePage.class), in, complete);
 		}
 		catch (IOException e)
 		{
@@ -85,8 +94,8 @@ record PageSnapshot(byte[] data) implements Serializable
 	}
 
 	private static <S extends Serializable> StatePage<S> restore(
-		@SuppressWarnings("rawtypes") Class<? extends StatePage> pageClass, DataInputStream in)
-		throws IOException
+		@SuppressWarnings("rawtypes") Class<? extends StatePage> pageClass, DataInputStream in,
+		boolean complete) throws IOException
 	{
 		int pageId = in.readInt();
 		int renderCount = in.readInt();
@@ -108,7 +117,7 @@ record PageSnapshot(byte[] data) implements Serializable
 		page.setWasCreatedBookmarkable(bookmarkable);
 		page.restore(pageId, renderCount, state == null
 			? null
-			: StatePages.getStateCodec().decode(state, page.getStateType()), memories);
+			: StatePages.getStateCodec().decode(state, page.getStateType()), memories, complete);
 		return page;
 	}
 

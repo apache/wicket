@@ -23,13 +23,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.apache.wicket.DefaultPageManagerProvider;
 import org.apache.wicket.IPageManagerProvider;
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.Page;
+import org.apache.wicket.RuntimeConfigurationType;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
@@ -64,6 +68,8 @@ class StatePageTest
 {
 	private WicketTester tester;
 
+	private RuntimeConfigurationType configuration = RuntimeConfigurationType.DEVELOPMENT;
+
 	IStateCodec newCodec()
 	{
 		return new JavaStateCodec();
@@ -74,6 +80,12 @@ class StatePageTest
 	{
 		tester = new WicketTester(new MockApplication()
 		{
+			@Override
+			public RuntimeConfigurationType getConfigurationType()
+			{
+				return configuration;
+			}
+
 			@Override
 			protected void init()
 			{
@@ -114,6 +126,7 @@ class StatePageTest
 	void destroy()
 	{
 		tester.destroy();
+		CustomersPage.differences.clear();
 	}
 
 	@Test
@@ -213,6 +226,86 @@ class StatePageTest
 		tester.assertLabel("rows:10:value", "row 3");
 	}
 
+	@Test
+	void rowsAreLoadedOnceUnlessTheListenerNeedsThem()
+	{
+		configuration = RuntimeConfigurationType.DEPLOYMENT;
+		tester.startPage(CustomersPage.class);
+
+		Rows.queries = 0;
+		tester.clickLink("more");
+		assertEquals(1, Rows.queries, "a link outside of the table");
+
+		Rows.queries = 0;
+		tester.executeUrl("wicket/bookmarkable/" + CustomersPage.class.getName() + "?" +
+			tester.getLastRenderedPage().getPageId());
+		tester.assertLabel("count", "1");
+		assertEquals(1, Rows.queries, "a reload");
+
+		Rows.queries = 0;
+		tester.clickLink("rows:7:select");
+		assertEquals(2, Rows.queries, "a link of a row");
+	}
+
+	@Test
+	void itemsAreFoundAfterARequestThatDidNotNeedThem()
+	{
+		tester.startPage(CustomersPage.class);
+		tester.clickLink("next");
+		tester.assertLabel("rows:4:value", "row 3");
+
+		tester.clickLink("toggle", true);
+		tester.clickLink("toggle", true);
+		tester.clickLink("rows:6:select");
+
+		assertEquals(5, ((CustomersPage)tester.getLastRenderedPage()).getState().selected());
+	}
+
+	@Test
+	void hiddenComponentCantBeCalled()
+	{
+		tester.startPage(CustomersPage.class);
+		tester.clickLink("reveal");
+		String url = "wicket/bookmarkable/" + tester.getLastResponseAsString()
+			.replaceAll("(?s).*href=\"\\./([^\"]*-secret)\".*", "$1");
+		CustomersPage page = (CustomersPage)tester.getLastRenderedPage();
+		assertTrue(page.getState().details());
+
+		tester.executeUrl(url);
+
+		assertEquals(100, ((CustomersPage)tester.getLastRenderedPage()).getState().count());
+
+		tester.startPage(CustomersPage.class);
+		String hidden = url.replaceAll("\\?\\d+-\\d+", "?" +
+			tester.getLastRenderedPage().getPageId() + "-1");
+		int pageId = tester.getLastRenderedPage().getPageId();
+		try
+		{
+			tester.executeUrl(hidden);
+		}
+		catch (RuntimeException e)
+		{
+			assertTrue(e.toString().contains("ListenerInvocationNotAllowed"), e.toString());
+		}
+		tester.executeUrl("wicket/bookmarkable/" + CustomersPage.class.getName() + "?" + pageId);
+		tester.assertLabel("count", "0");
+	}
+
+	@Test
+	void changesOutsideOfTheStateAreReported()
+	{
+		tester.startPage(CustomersPage.class);
+		tester.clickLink("more");
+		tester.clickLink("toggle", true);
+		tester.clickLink("next");
+		assertEquals(List.of(), CustomersPage.differences);
+
+		tester.clickLink("break");
+
+		assertEquals(Set.of("count was hidden", "title was replaced", "extra was added"),
+			Set.copyOf(CustomersPage.differences));
+	}
+
 	record State(int count, String name, Integer age, boolean details, int selected)
 		implements
 			Serializable
@@ -249,9 +342,17 @@ class StatePageTest
 	{
 		private static final long serialVersionUID = 1L;
 
+		static final List<String> differences = new ArrayList<>();
+
 		public CustomersPage(PageParameters parameters)
 		{
 			super(parameters);
+		}
+
+		@Override
+		protected void onRestoreDiffers(List<String> found)
+		{
+			differences.addAll(found);
 		}
 
 		@Override
@@ -271,6 +372,40 @@ class StatePageTest
 				public void onClick()
 				{
 					state.setObject(state.getObject().withCount(state.getObject().count() + 1));
+				}
+			});
+
+			add(new Link<Void>("reveal")
+			{
+				@Override
+				public void onClick()
+				{
+					state.setObject(state.getObject().withDetails(true));
+				}
+			});
+			add(new Link<Void>("secret")
+			{
+				@Override
+				protected void onConfigure()
+				{
+					super.onConfigure();
+					setVisible(state.getObject().details());
+				}
+
+				@Override
+				public void onClick()
+				{
+					state.setObject(state.getObject().withCount(100));
+				}
+			});
+			add(new Link<Void>("break")
+			{
+				@Override
+				public void onClick()
+				{
+					getPage().get("count").setVisible(false);
+					getPage().get("title").replaceWith(new WebMarkupContainer("title"));
+					getPage().add(new WebMarkupContainer("extra").setVisible(false));
 				}
 			});
 
@@ -336,6 +471,8 @@ class StatePageTest
 				<html><body>
 				<h1 wicket:id="title"></h1><span wicket:id="count"></span>
 				<a wicket:id="more">more</a><a wicket:id="toggle">toggle</a>
+				<a wicket:id="reveal">reveal</a><a wicket:id="secret">secret</a>
+				<a wicket:id="break">break</a>
 				<div wicket:id="feedback"></div>
 				<form wicket:id="form"><input wicket:id="name"/><input wicket:id="age"/></form>
 				<p wicket:id="details">the details</p>
@@ -347,9 +484,12 @@ class StatePageTest
 
 	private static class Rows implements IDataProvider<Integer>
 	{
+		static int queries;
+
 		@Override
 		public Iterator<Integer> iterator(long first, long count)
 		{
+			queries++;
 			return IntStream.range((int)first, (int)(first + count)).iterator();
 		}
 

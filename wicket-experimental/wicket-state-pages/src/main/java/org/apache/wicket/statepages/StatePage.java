@@ -20,19 +20,28 @@ import java.io.Serializable;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 import org.apache.wicket.Component;
+import org.apache.wicket.core.request.handler.ListenerRequestHandler;
+import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.feedback.FeedbackDelay;
 import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.markup.html.form.Form;
+import org.apache.wicket.markup.repeater.AbstractRepeater;
+import org.apache.wicket.markup.repeater.RepeatingView;
 import org.apache.wicket.model.IModel;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.visit.IVisit;
 import org.danekja.java.util.function.serializable.SerializableBiFunction;
 import org.danekja.java.util.function.serializable.SerializableFunction;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * A page that is stored as its state, a small immutable value such as a record, and not as its
@@ -74,9 +83,16 @@ import org.danekja.java.util.function.serializable.SerializableFunction;
  * built once the page is restored;</li>
  * <li>so are the fields of the page and of its components.</li>
  * </ul>
+ * In development mode the page is restored at the end of each request as a check, and a warning tells
+ * which components differ, see {@link #onRestoreDiffers(List)}.
+ * <p>
  * Kept in addition to the state are generated markup ids, the ids of the items of repeaters, input
  * that wasn't converted yet, feedback messages that weren't rendered yet and the current page of
  * pageable components.
+ * <p>
+ * The items of a repeater are loaded before a listener is called only if the listener belongs to
+ * one of them, or if there is a repeater in a form. Any other listener finds the repeaters of a
+ * restored page empty.
  * <p>
  * The page has to be bookmarkable: it is created with its constructor without arguments or with
  * {@link PageParameters}.
@@ -89,6 +105,8 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 {
 	private static final long serialVersionUID = 1L;
 
+	private static final Logger LOG = LoggerFactory.getLogger(StatePage.class);
+
 	private S state;
 
 	private int previousRenderCount;
@@ -96,6 +114,11 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 	private transient Map<String, ComponentMemory> memories;
 
 	private transient Map<String, ComponentMemory> memoriesToRestore;
+
+	/** a page is detached by each handler of a request, but only the first time counts */
+	private transient RequestCycle detachedIn;
+
+	private transient boolean fullyRendered;
 
 	/**
 	 * Construct.
@@ -245,12 +268,79 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 	}
 
 	@Override
+	protected void onBeforeRender()
+	{
+		detachedIn = null;
+		super.onBeforeRender();
+	}
+
+	@Override
+	protected void onAfterRender()
+	{
+		super.onAfterRender();
+		fullyRendered = true;
+	}
+
+	@Override
 	protected void onDetach()
 	{
-		// while the models are attached, as a pageable component may count its rows
-		memories = collectMemories();
+		RequestCycle requestCycle = RequestCycle.get();
+		if (memoriesToRestore == null && (requestCycle == null || detachedIn != requestCycle))
+		{
+			detachedIn = requestCycle;
+			// while the models are attached, as a pageable component may count its rows
+			memories = collectMemories();
+
+			if (requestCycle != null && getRenderCount() > 0 &&
+				getApplication().usesDevelopmentConfig() && !isPageStateless())
+			{
+				checkRestore();
+			}
+			fullyRendered = false;
+		}
 
 		super.onDetach();
+	}
+
+	private void checkRestore()
+	{
+		try
+		{
+			StatePage<?> restored = PageSnapshot.of(this, memories).restore(true);
+			List<String> differences = RestoreCheck.differences(this, restored, fullyRendered);
+			restored.detachedIn = RequestCycle.get();
+			restored.detach();
+			if (!differences.isEmpty())
+			{
+				onRestoreDiffers(differences);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			LOG.warn("{} can't be restored from its state", getClass().getName(), e);
+		}
+		finally
+		{
+			// the copy was added to the page manager under the same id, the last one wins
+			getSession().getPageManager().touchPage(this);
+		}
+	}
+
+	/**
+	 * Called in development mode at the end of a request when a page restored from the state would
+	 * not have the same components, or would show others. Logs a warning by default.
+	 * <p>
+	 * Not every difference is found: the items of repeaters, the models of the components and the
+	 * fields of the page are not compared, and what is visible only after the whole page was
+	 * rendered.
+	 *
+	 * @param differences
+	 *            a description of each difference, starting with the path of the component
+	 */
+	protected void onRestoreDiffers(List<String> differences)
+	{
+		LOG.warn("{} will differ when it is restored, as its state doesn't tell all of it: {}",
+			getClass().getName(), String.join("; ", differences));
 	}
 
 	private Map<String, ComponentMemory> collectMemories()
@@ -259,7 +349,31 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 		collectMemory(this, collected);
 		visitChildren(Component.class,
 			(Component component, IVisit<Void> visit) -> collectMemory(component, collected));
+		if (memories != null)
+		{
+			memories.forEach((path, memory) -> {
+				if (isWithoutItems(path))
+				{
+					collected.merge(path, memory, ComponentMemory::withItemsOf);
+				}
+			});
+		}
 		return collected;
+	}
+
+	/**
+	 * @return whether the path is one of a repeater that has no items, or of one of these: when the
+	 *         items were not needed since the page was restored, the browser still shows them
+	 */
+	private boolean isWithoutItems(String path)
+	{
+		Component closest = get(path);
+		for (int end = path.lastIndexOf(':'); closest == null && end > 0; end = path
+			.lastIndexOf(':', end - 1))
+		{
+			closest = get(path.substring(0, end));
+		}
+		return closest instanceof AbstractRepeater repeater && repeater.size() == 0;
 	}
 
 	private static void collectMemory(Component component, Map<String, ComponentMemory> collected)
@@ -283,20 +397,86 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 		}
 	}
 
-	final void restore(int pageId, int renderCount, S state, Map<String, ComponentMemory> memories)
+	final void restore(int pageId, int renderCount, S state, Map<String, ComponentMemory> memories,
+		boolean complete)
 	{
 		this.state = state;
 		previousRenderCount = renderCount;
-		memoriesToRestore = memories;
+		memoriesToRestore = new LinkedHashMap<>(memories);
+
+		this.memories = memories;
 
 		boolean frozen = setFreezePageId(true);
 		try
 		{
 			setNumericId(pageId);
 			internalInitialize();
-			if (renderCount > 0)
+		}
+		finally
+		{
+			setFreezePageId(frozen);
+		}
+
+		if (complete)
+		{
+			prepareAsRendered(null, true);
+		}
+		else if (renderCount == 0)
+		{
+			memoriesToRestore = null;
+			detach();
+		}
+		else
+		{
+			PendingPages.prepareOnceResolved(this);
+		}
+	}
+
+	/**
+	 * A listener relies on the components being configured, and on the items of repeaters if it
+	 * belongs to one of them. Items cost queries, so they are only added when they are needed.
+	 *
+	 * @param handler
+	 *            what the page was restored for
+	 * @param complete
+	 *            whether the page is needed as it would be rendered
+	 */
+	final void prepareAsRendered(IRequestHandler handler, boolean complete)
+	{
+		boolean frozen = setFreezePageId(true);
+		try
+		{
+			if (complete || needsItems(handler))
 			{
-				prepareAsRendered();
+				try (FeedbackDelay delay = new FeedbackDelay(RequestCycle.get()))
+				{
+					beforeRender();
+					if (complete)
+					{
+						delay.beforeRender();
+					}
+					markRendering(false);
+				}
+			}
+			else
+			{
+				visitChildren(RepeatingView.class, (RepeatingView repeater, IVisit<Void> visit) -> {
+					ComponentMemory memory = memories.get(repeater.getPageRelativePath());
+					if (memory != null)
+					{
+						memory.skipItemIds(repeater);
+					}
+				});
+				if (!(handler instanceof RenderPageRequestHandler))
+				{
+					configureAll();
+				}
+			}
+
+			if (!complete)
+			{
+				// what a listener changes must not be hidden by models that are loaded already
+				detach();
 			}
 		}
 		finally
@@ -304,20 +484,47 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 			memoriesToRestore = null;
 			setFreezePageId(frozen);
 		}
-		detach();
 	}
 
-	/**
-	 * Repeaters add their items, and components decide whether they are visible, before they are
-	 * rendered. A listener relies on both.
-	 */
-	private void prepareAsRendered()
+	private boolean needsItems(IRequestHandler handler)
 	{
-		try (FeedbackDelay delay = new FeedbackDelay(RequestCycle.get()))
+		if (handler instanceof RenderPageRequestHandler)
 		{
-			beforeRender();
-			markRendering(false);
+			return false;
 		}
+		if (handler instanceof ListenerRequestHandler listener && listener.getPage() == this)
+		{
+			return get(listener.getComponentPath()) == null || hasRepeaterInForm();
+		}
+		return true;
+	}
+
+	/** The fields in such a repeater are part of what is submitted. */
+	private boolean hasRepeaterInForm()
+	{
+		return visitChildren(AbstractRepeater.class,
+			(AbstractRepeater repeater, IVisit<Boolean> visit) -> {
+				if (repeater.findParent(Form.class) != null)
+				{
+					visit.stop(true);
+				}
+			}) != null;
+	}
+
+	private void configureAll()
+	{
+		configure();
+		visitChildren(Component.class, (Component component, IVisit<Void> visit) -> {
+			component.configure();
+			if (!component.determineVisibility())
+			{
+				visit.dontGoDeeper();
+			}
+		});
+
+		internalResetConfigured();
+		visitChildren(Component.class,
+			(Component component, IVisit<Void> visit) -> component.internalResetConfigured());
 	}
 
 	/**

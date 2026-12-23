@@ -19,6 +19,7 @@ module org.apache.wicket.statepages {
     requires org.apache.wicket.request;
     requires org.apache.wicket.core;
     requires org.danekja.jdk.serializable.functional;
+    requires org.slf4j;
 
     provides org.apache.wicket.IInitializer with org.apache.wicket.statepages.Initializer;
     exports org.apache.wicket.statepages;

@@ -33,6 +33,7 @@ public class Initializer implements IInitializer
 				page.restoreMemory(component);
 			}
 		});
+		application.getRequestCycleListeners().add(new PendingPages());
 	}
 
 	@Override
