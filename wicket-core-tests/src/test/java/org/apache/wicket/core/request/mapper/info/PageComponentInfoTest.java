@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.wicket.request.mapper.info.PageComponentInfo;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 
@@ -81,5 +83,21 @@ class PageComponentInfoTest
 		PageComponentInfo pageComponentInfo = PageComponentInfo
 			.parse("99999999999999999999999999999999999999999999999999999999999999999999999");
 		assertNull(pageComponentInfo);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "05", "00", "+5", "\u0665", "\uFF15", " 5", "2147483648" })
+	void aPageIdInAnotherSpellingIsNotParsed(String pageId)
+	{
+		assertNull(PageComponentInfo.parse(pageId));
+		assertNull(PageComponentInfo.parse(pageId + "-1.-link"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 1, 9, 10, 100, 2147483647 })
+	void everyPageIdThatIsWrittenIsParsed(int pageId)
+	{
+		testPageInfoOnly(PageComponentInfo.parse(Integer.toString(pageId)), pageId);
+		testPageComponentInfo(PageComponentInfo.parse(pageId + "-1.0-link"), pageId, "link");
 	}
 }

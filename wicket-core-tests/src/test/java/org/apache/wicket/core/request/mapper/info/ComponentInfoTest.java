@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.wicket.request.mapper.info.ComponentInfo;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * 
@@ -174,5 +176,47 @@ class ComponentInfoTest
 		assertEquals(renderCount, decoded.getRenderCount());
 		assertEquals(componentPath, decoded.getComponentPath());
 		assertEquals(behaviorId, decoded.getBehaviorId());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "01.-a", "00.-a", "+1.-a", "\u0661.-a", "\uFF11.-a", "2147483648.-a",
+			"99999999999.-a", "1a.-a", " 1.-a", ".01-a", ".00-a", ".+1-a", ".\u0661-a", ".\uFF11-a",
+			".2147483648-a", ".99999999999-a", ".1a-a", "1.01-a", "01.1-a", "01.ILinkListener-a",
+			"ILinkListener.01-a" })
+	void aNumberInAnotherSpellingIsNotParsed(String s)
+	{
+		assertNull(ComponentInfo.parse(s));
+	}
+
+	@Test
+	void theNameOfAListenerIsIgnored()
+	{
+		ComponentInfo info = ComponentInfo.parse("1.ILinkListener-a");
+		assertEquals((Integer)1, info.getRenderCount());
+		assertNull(info.getBehaviorId());
+
+		info = ComponentInfo.parse("ILinkListener.2-a");
+		assertNull(info.getRenderCount());
+		assertEquals((Integer)2, info.getBehaviorId());
+	}
+
+	@Test
+	void everyInfoThatIsWrittenIsParsed()
+	{
+		Integer[] numbers = { null, 0, 1, 9, 10, 100, 2147483647 };
+		for (Integer renderCount : numbers)
+		{
+			for (Integer behaviorId : numbers)
+			{
+				for (String path : new String[] { "", "link", "form:1:link", "a-b:01" })
+				{
+					String encoded = new ComponentInfo(renderCount, path, behaviorId).toString();
+					ComponentInfo decoded = ComponentInfo.parse(encoded);
+					assertEquals(renderCount, decoded.getRenderCount(), encoded);
+					assertEquals(behaviorId, decoded.getBehaviorId(), encoded);
+					assertEquals(path, decoded.getComponentPath(), encoded);
+				}
+			}
+		}
 	}
 }
