@@ -91,6 +91,11 @@ public class FilterForm<T> extends Form<T>
 
 	/**
 	 * Generates the Markup for the hidden input. Can be overridden by subclasses if necessary.
+	 * <p>
+	 * <b>The return value is written to the markup as is, without escaping.</b> The default
+	 * implementation escapes the values it writes; an override must escape any part of its markup
+	 * that comes from user input or other dynamic content.
+	 * </p>
 	 *
 	 * @return The markup to be appended to the response
 	 */
@@ -101,7 +106,7 @@ public class FilterForm<T> extends Form<T>
 
 		return String.format(
 				"<div hidden='' class='%s'><input type='hidden' name='%s' id='%s' value='%s'/><input type='submit'/></div>",
-				cssClass, id, id, Strings.escapeMarkup(value));
+				Strings.escapeMarkup(cssClass), id, id, Strings.escapeMarkup(value));
 	}
 
 	/**

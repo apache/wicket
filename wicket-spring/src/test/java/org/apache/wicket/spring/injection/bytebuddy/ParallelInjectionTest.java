@@ -157,7 +157,7 @@ public class ParallelInjectionTest implements ApplicationContextAware {
                 super.init();
 
                 getComponentInstantiationListeners().add(new SpringComponentInjector(this));
-                getCspSettings().blocking().disabled();
+                getPageCspSettings().blocking().disabled();
             }
         };
     }

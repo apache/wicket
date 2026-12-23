@@ -20,7 +20,7 @@
 	<parent>
 		<groupId>org.apache.wicket</groupId>
 		<artifactId>wicket-parent</artifactId>
-		<version>11.0.0-SNAPSHOT</version>
+		<version>12.0.0-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<artifactId>wicket-core-tests</artifactId>
@@ -53,6 +53,11 @@
 			<scope>test</scope>
 		</dependency>
 		<dependency>
+			<groupId>org.assertj</groupId>
+			<artifactId>assertj-core</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
 			<groupId>org.bouncycastle</groupId>
 			<artifactId>bcprov-jdk18on</artifactId>
 			<scope>test</scope>
@@ -63,35 +68,15 @@
 			<artifactId>hamcrest</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.junit.jupiter</groupId>
+			<artifactId>junit-jupiter-params</artifactId>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
-	<!-- 
-	WICKET-7072:
-	To run this project successfully we need two things:
-	(1) no module-info,
-	    otherwise error "The package org.apache.wicket conflicts with a package accessible from another module")
-	(2) useModulePath=false for maven-compiler plugin available for 3.11+ (see also WICKET-7019),
-	    otherwise error "Can't compile test sources when main sources are missing a module descriptor")
-	    see https://maven.apache.org/plugins/maven-compiler-plugin/plugin-info.html
+	<!--
+	WICKET-7072: this module has no module-info, otherwise error "The package
+	org.apache.wicket conflicts with a package accessible from another module".
 	-->
-	<build>
-		<plugins>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-compiler-plugin</artifactId>
-        		<executions>
-          			<execution>
-						<id>test-compile</id>
-						<goals>
-							<goal>testCompile</goal>
-						</goals>
-						<configuration>
-							<useModulePath>false</useModulePath>
-						</configuration>
-          			</execution>
-       			</executions>
-			</plugin>
-		</plugins>
-	</build>
-  	
 </project>

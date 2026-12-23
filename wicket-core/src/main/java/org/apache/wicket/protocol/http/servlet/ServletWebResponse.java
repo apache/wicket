@@ -21,15 +21,22 @@ import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * WebResponse that wraps a {@link ServletWebResponse}.
+ * <p>
+ * It sets the {@code X-Content-Type-Options: nosniff} header on the response when it is created
+ * and again after {@link #reset()}, whatever the content type of the response, unless the
+ * {@link ContentTypeOptionsConfiguration} of the application turns it off.
  * 
  * @author Matej Knopp
  */
@@ -53,6 +60,7 @@ public class ServletWebResponse extends WebResponse
 
 		this.httpServletResponse = httpServletResponse;
 		this.webRequest = webRequest;
+		setContentTypeOptions();
 	}
 
 	@Override
@@ -172,6 +180,16 @@ public class ServletWebResponse extends WebResponse
 		}
 	}
 
+	private void setContentTypeOptions()
+	{
+		if (Application.exists() && Application.get().getSecuritySettings()
+			.getContentTypeOptionsConfiguration().isEnabled())
+		{
+			httpServletResponse.setHeader(ContentTypeOptionsConfiguration.HEADER_NAME,
+				ContentTypeOptionsConfiguration.NOSNIFF);
+		}
+	}
+
 	@Override
 	public String encodeURL(CharSequence url)
 	{
@@ -279,13 +297,14 @@ public class ServletWebResponse extends WebResponse
 					webRequest.getContainerRequest().getCharacterEncoding());
 
 				/*
-				 * usually the Ajax-Location header is enough and we do not need to the redirect url
-				 * into the response, but sometimes the response is processed via an iframe (eg
-				 * using multipart ajax handling) and the headers are not available because XHR is
-				 * not used and that is the only way javascript has access to response headers.
+				 * the Wicket client follows the Ajax-Location header. The body carries the same
+				 * redirect for a client that processes the <ajax-response> without looking at the
+				 * response headers. The url is written into a CDATA section, so a CDATA end
+				 * delimiter in it is split across two sections, as XmlPartialPageUpdate does.
 				 */
 				httpServletResponse.getWriter().write(
-					"<ajax-response><redirect><![CDATA[" + url + "]]></redirect></ajax-response>");
+					"<ajax-response><redirect><![CDATA[" + Strings.replaceAll(url, "]]>", "]]]]><![CDATA[>") +
+						"]]></redirect></ajax-response>");
 			}
 			else
 			{
@@ -327,6 +346,7 @@ public class ServletWebResponse extends WebResponse
 		super.reset();
 		httpServletResponse.reset();
 		redirect = false;
+		setContentTypeOptions();
 	}
 
 	@Override

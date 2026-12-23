@@ -18,10 +18,12 @@ package org.apache.wicket;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.IRequestMapper;
@@ -113,6 +115,127 @@ public class RestartResponseAtInterceptPageException extends ResetResponseExcept
 	}
 
 	/**
+	 * Attaches data to the request that is being handled, to be remembered along with the
+	 * destination should this request be intercepted. The request that later resumes that
+	 * destination reads it back with {@link #getInterceptMetaData(MetaDataKey)}.
+	 * <p>
+	 * A request is not intercepted where it is interrupted: any code can throw this exception - a
+	 * page constructor, a listener, the render of a page - and one request can be intercepted more
+	 * than once, each of its interceptions replacing what the previous one remembered. Data attached
+	 * here travels with the destination whichever of those happens, which data collected at a
+	 * particular throw site cannot.
+	 * <p>
+	 * The request that resumes a destination can itself be interrupted again - by a second step after
+	 * signing in, for instance - and the destination is then remembered once more. What was attached
+	 * to the requests that led to it is kept in that case, and what this request attaches is added to
+	 * it: {@link #getAllInterceptMetaData(MetaDataKey)} returns all of it.
+	 * <p>
+	 * The data is remembered in the session, so it has to be serializable, and it is handed to every
+	 * request that resumes the destination, so it should be immutable.
+	 * 
+	 * @param <T>
+	 *            the type of the data
+	 * @param key
+	 *            the key to attach the data under
+	 * @param data
+	 *            the data, or {@code null} to remove what was attached under {@code key}
+	 */
+	public static <T> void setInterceptMetaData(MetaDataKey<T> key, T data)
+	{
+		RequestCycle cycle = RequestCycle.get();
+		if (cycle != null)
+		{
+			cycle.setMetaData(pendingMetaDataKey,
+				key.set(cycle.getMetaData(pendingMetaDataKey), data));
+		}
+	}
+
+	/**
+	 * The data that {@link #setInterceptMetaData(MetaDataKey, Object)} attached to the request that
+	 * first chose the destination the current request resumes.
+	 * <p>
+	 * Where the destination was remembered more than once before being resumed, this is only the
+	 * data of the first of those requests: use {@link #getAllInterceptMetaData(MetaDataKey)} to
+	 * consider every one of them.
+	 * 
+	 * @param <T>
+	 *            the type of the data
+	 * @param key
+	 *            the key the data was attached under
+	 * @return the data, or {@code null} when the current request resumes no destination, or when
+	 *         nothing was attached under {@code key}
+	 */
+	public static <T> T getInterceptMetaData(MetaDataKey<T> key)
+	{
+		List<MetaDataEntry<?>[]> resumed = resumedMetaData();
+		return resumed.isEmpty() ? null : key.get(resumed.get(0));
+	}
+
+	/**
+	 * The data that {@link #setInterceptMetaData(MetaDataKey, Object)} attached to each request that
+	 * was interrupted on the way to the destination the current request resumes, the request that
+	 * first chose it included.
+	 * <p>
+	 * A destination is remembered once more whenever a request resuming it is interrupted again
+	 * before it completes, so more than one request can have led to it.
+	 * 
+	 * @param <T>
+	 *            the type of the data
+	 * @param key
+	 *            the key the data was attached under
+	 * @return the data, oldest first, leaving out the requests that attached nothing under
+	 *         {@code key}; empty when the current request resumes no destination
+	 */
+	public static <T> List<T> getAllInterceptMetaData(MetaDataKey<T> key)
+	{
+		List<T> all = new ArrayList<>();
+		for (MetaDataEntry<?>[] metaData : resumedMetaData())
+		{
+			T data = key.get(metaData);
+			if (data != null)
+			{
+				all.add(data);
+			}
+		}
+		return all;
+	}
+
+	private static List<MetaDataEntry<?>[]> resumedMetaData()
+	{
+		RequestCycle cycle = RequestCycle.get();
+		List<MetaDataEntry<?>[]> resumed = cycle == null ? null
+			: cycle.getMetaData(resumedMetaDataKey);
+		return resumed == null ? Collections.emptyList() : resumed;
+	}
+
+	/** What is attached to the request being handled, in case it is intercepted. */
+	private static final MetaDataKey<MetaDataEntry<?>[]> pendingMetaDataKey = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	/**
+	 * What was attached to each request that was interrupted on the way to the destination the
+	 * current request resumes, oldest first.
+	 */
+	private static final MetaDataKey<List<MetaDataEntry<?>[]>> resumedMetaDataKey = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	/**
+	 * The most requests whose attached data a destination is remembered with. A destination reached
+	 * through more different ones is forgotten rather than remembered with only some of them.
+	 */
+	private static final int MAX_REMEMBERED_REQUESTS = 16;
+
+	/** Whether the current request forgot its destination for having too many records. */
+	private static final MetaDataKey<Boolean> forgottenKey = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	/**
 	 * INTERNAL CLASS, DO NOT USE
 	 * 
 	 * @author igor.vaynberg
@@ -123,6 +246,12 @@ public class RestartResponseAtInterceptPageException extends ResetResponseExcept
 
 		private Url originalUrl;
 		private Map<String, List<StringValue>> postParameters;
+
+		/**
+		 * What was attached to each request interrupted on the way to this destination, oldest
+		 * first; {@code null} in data remembered by a version that did not keep it.
+		 */
+		private List<MetaDataEntry<?>[]> attachedMetaData;
 
 		public Url getOriginalUrl()
 		{
@@ -139,7 +268,8 @@ public class RestartResponseAtInterceptPageException extends ResetResponseExcept
 			Session session = Session.get();
 			session.bind();
 			InterceptData data = new InterceptData();
-			Request request = RequestCycle.get().getRequest();
+			RequestCycle cycle = RequestCycle.get();
+			Request request = cycle.getRequest();
 			data.originalUrl = request.getOriginalUrl();
 			Iterator<QueryParameter> itor = data.originalUrl.getQueryParameters().iterator();
 			while (itor.hasNext())
@@ -165,7 +295,72 @@ public class RestartResponseAtInterceptPageException extends ResetResponseExcept
 				data.postParameters.put(s, new ArrayList<>(request.getPostParameters()
 					.getParameterValues(s)));
 			}
+
+			// a request that resumes a destination remembers that same destination again, so it
+			// is still the requests that led to it which chose it
+			List<MetaDataEntry<?>[]> attached = new ArrayList<>();
+			List<MetaDataEntry<?>[]> resumed = cycle.getMetaData(resumedMetaDataKey);
+			if (resumed != null)
+			{
+				attached.addAll(resumed);
+			}
+			// interrupted before MAPPER could resume it, the destination is still in the session
+			InterceptData remembered = get();
+			if (remembered != null && remembered.attachedMetaData != null &&
+				remembered.originalUrl.equals(data.originalUrl))
+			{
+				remembered.attachedMetaData.forEach(metaData -> addOnce(attached, metaData));
+			}
+			MetaDataEntry<?>[] pending = cycle.getMetaData(pendingMetaDataKey);
+			if (pending != null)
+			{
+				addOnce(attached, pending);
+			}
+			if (attached.size() > MAX_REMEMBERED_REQUESTS ||
+				Boolean.TRUE.equals(cycle.getMetaData(forgottenKey)))
+			{
+				// forgetting some of these would let the rest decide alone; the request keeps it
+				// forgotten, as the records it had are no longer anywhere to be merged
+				cycle.setMetaData(forgottenKey, Boolean.TRUE);
+				clear();
+				return;
+			}
+			data.attachedMetaData = attached;
+
 			session.setMetaData(key, data);
+		}
+
+		private static void addOnce(List<MetaDataEntry<?>[]> attached, MetaDataEntry<?>[] metaData)
+		{
+			if (attached.stream().noneMatch(a -> sameMetaData(a, metaData)))
+			{
+				attached.add(metaData);
+			}
+		}
+
+		private static boolean sameMetaData(MetaDataEntry<?>[] one, MetaDataEntry<?>[] other)
+		{
+			if (one.length != other.length)
+			{
+				return false;
+			}
+			for (MetaDataEntry<?> entry : one)
+			{
+				boolean found = false;
+				for (MetaDataEntry<?> candidate : other)
+				{
+					if (entry.key.equals(candidate.key))
+					{
+						found = Objects.equals(entry.object, candidate.object);
+						break;
+					}
+				}
+				if (!found)
+				{
+					return false;
+				}
+			}
+			return true;
 		}
 
 		public static InterceptData get()
@@ -235,6 +430,11 @@ public class RestartResponseAtInterceptPageException extends ResetResponseExcept
 					{
 						parameters.setParameterValues(s, data.postParameters.get(s));
 					}
+				}
+				RequestCycle cycle = RequestCycle.get();
+				if (cycle != null)
+				{
+					cycle.setMetaData(resumedMetaDataKey, data.attachedMetaData);
 				}
 				InterceptData.clear();
 			}

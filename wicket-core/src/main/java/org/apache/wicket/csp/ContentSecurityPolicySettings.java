@@ -20,15 +20,20 @@ import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.Page;
 import org.apache.wicket.core.request.handler.IPageRequestHandler;
+import org.apache.wicket.markup.head.HeaderItem;
+import org.apache.wicket.markup.head.MetaDataHeaderItem;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.resource.AbstractResource;
+import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.util.lang.Args;
 
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -37,18 +42,26 @@ import java.util.function.Supplier;
  * 
  * <pre>
  * {@code
- *  myApplication.getCspSettings().blocking().clear()
+ *  myApplication.getPageCspSettings().blocking().clear()
  *      .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
  *      .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.SELF)
  *      .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.SELF)
  *      .add(CSPDirective.FONT_SRC, CSPDirectiveSrcValue.SELF));
  *
- *  myApplication.getCspSettings().reporting().strict();
+ *  myApplication.getPageCspSettings().reporting().strict();
  * 	}
  * </pre>
  * 
  * See {@link CSPHeaderConfiguration} for more details on specifying the configuration.
+ * <p>
+ * An application has two of these settings, which are independent: the ones of
+ * {@link WebApplication#getPageCspSettings()} hold the policy of its pages, and the ones of
+ * {@link WebApplication#getResourceCspSettings()} the policy its resources are served with.
+ * Disabling or changing one leaves the other as it is.
  *
+ * @param <T>
+ *            the type of what these settings protect: {@link WebPage} for the pages,
+ *            {@link IResource} for the resources
  * @see <a href="https://www.w3.org/TR/CSP2/">https://www.w3.org/TR/CSP2</a>
  * @see <a href=
  *      "https://developer.mozilla.org/en-US/docs/Web/Security/CSP">https://developer.mozilla.org/en-US/docs/Web/Security/CSP</a>
@@ -56,7 +69,7 @@ import java.util.function.Supplier;
  * @author Sven Haster
  * @author Emond Papegaaij
  */
-public class ContentSecurityPolicySettings
+public class ContentSecurityPolicySettings<T>
 {
 	// The number of bytes to use for a nonce, 18 will result in a 24 char nonce.
 	private static final int NONCE_LENGTH = 18;
@@ -66,12 +79,20 @@ public class ContentSecurityPolicySettings
 		private static final long serialVersionUID = 1L;
 	};
 
+	/**
+	 * The name of the {@code meta} element that makes Wicket's JavaScript create and use the
+	 * Trusted Types policy {@value CSPHeaderConfiguration#TRUSTED_TYPES_POLICY}.
+	 *
+	 * @since 12.0.0
+	 */
+	public static final String TRUSTED_TYPES_META_NAME = "wicket-trusted-types";
+
 	private final Map<CSPHeaderMode, CSPHeaderConfiguration> configs = new EnumMap<>(
 		CSPHeaderMode.class);
 
 	private final CSPHeaderWriter cspHeaderWriter;
 
-	private Predicate<WebPage> protectedFilter = page -> true;
+	private Predicate<T> protectedFilter = protectable -> true;
 
 	private Supplier<String> nonceCreator;
 
@@ -108,7 +129,7 @@ public class ContentSecurityPolicySettings
 	 *            The new creator, must not be null.
 	 * @return {@code this} for chaining.
 	 */
-	public ContentSecurityPolicySettings setNonceCreator(Supplier<String> nonceCreator)
+	public ContentSecurityPolicySettings<T> setNonceCreator(Supplier<String> nonceCreator)
 	{
 		Args.notNull(nonceCreator, "nonceCreator");
 		this.nonceCreator = nonceCreator;
@@ -116,14 +137,16 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Sets the predicate that determines which pages must be protected by the CSP. When the
-	 * predicate evaluates to false, the page will not be protected.
+	 * Sets the predicate that determines which pages or resources, depending on the settings, are
+	 * protected by the CSP. One the predicate rejects is sent without the headers: a page renders
+	 * without them, and the document the browser makes of the response of a resource is held to
+	 * no policy.
 	 *
 	 * @param protectedFilter
 	 *            The new filter, must not be null.
 	 * @return {@code this} for chaining.
 	 */
-	public ContentSecurityPolicySettings setProtectedFilter(Predicate<WebPage> protectedFilter)
+	public ContentSecurityPolicySettings<T> setProtectedFilter(Predicate<T> protectedFilter)
 	{
 		Args.notNull(protectedFilter, "protectedFilter");
 		this.protectedFilter = protectedFilter;
@@ -131,17 +154,20 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Should the given page be protected by CSP.
+	 * Should the given page or resource be protected by CSP. {@link WebPage} asks this of the
+	 * settings of {@link WebApplication#getPageCspSettings()}, and {@link AbstractResource} of the
+	 * ones of {@link WebApplication#getResourceCspSettings()}; an {@link IResource} that does not
+	 * extend it asks and writes the headers with {@link #getHeaderWriter()} itself.
 	 *
-	 * @param page
-	 *            the page being rendered
-	 * @return <code>true</code> by default for all {@link WebPage}s
+	 * @param protectable
+	 *            the page being rendered or the resource being served
+	 * @return <code>true</code> by default for all of them, while the settings are enabled
 	 *
 	 * @see #setProtectedFilter(Predicate)
 	 */
-	public boolean mustProtect(WebPage page)
+	public boolean mustProtect(T protectable)
 	{
-		return isEnabled() && protectedFilter.test(page);
+		return isEnabled() && protectedFilter.test(protectable);
 	}
 
 	/**
@@ -152,6 +178,48 @@ public class ContentSecurityPolicySettings
 	public final boolean isNonceEnabled()
 	{
 		return configs.values().stream().anyMatch(CSPHeaderConfiguration::isNonceEnabled);
+	}
+
+	/**
+	 * Returns true if any of the headers allows the Trusted Types policy
+	 * {@value CSPHeaderConfiguration#TRUSTED_TYPES_POLICY}.
+	 *
+	 * @return If Wicket's JavaScript has to create and use its Trusted Types policy.
+	 * @since 12.0.0
+	 * @see CSPHeaderConfiguration#requireTrustedTypes()
+	 */
+	public final boolean isTrustedTypesEnabled()
+	{
+		return configs.values().stream().anyMatch(CSPHeaderConfiguration::isTrustedTypesEnabled);
+	}
+
+	/**
+	 * Returns the {@code meta} element that makes Wicket's JavaScript create and use its Trusted
+	 * Types policy. It is a dependency of the Wicket Ajax JavaScript, and it is only present when
+	 * the CSP of the page that is rendered allows the policy.
+	 *
+	 * @param settings
+	 *            the settings of the CSP of the pages
+	 * @param cycle
+	 *            the current request cycle, may be {@code null}
+	 * @return the header item, empty if the JavaScript has to leave its values as strings
+	 * @since 12.0.0
+	 */
+	public static Optional<HeaderItem> getTrustedTypesHeaderItem(
+		ContentSecurityPolicySettings<WebPage> settings, RequestCycle cycle)
+	{
+		if (!settings.isTrustedTypesEnabled())
+		{
+			return Optional.empty();
+		}
+		if (cycle != null
+			&& IPageRequestHandler.getPage(cycle.getActiveRequestHandler()) instanceof WebPage page
+			&& !settings.mustProtect(page))
+		{
+			return Optional.empty();
+		}
+		return Optional.of(MetaDataHeaderItem.forMetaTag(TRUSTED_TYPES_META_NAME,
+			CSPHeaderConfiguration.TRUSTED_TYPES_POLICY));
 	}
 
 	public String getNonce(RequestCycle cycle)
@@ -205,16 +273,39 @@ public class ContentSecurityPolicySettings
 	}
 
 	/**
-	 * Enforce CSP settings on an application.
-	 * 
+	 * Installs these settings in the application: mounts the mapper that logs the violations
+	 * reported back to it and, for the settings of {@link WebApplication#getPageCspSettings()}, makes
+	 * the header items of a page carry the nonce. Writing the headers does not depend on this
+	 * call: pages and resources write them whenever their settings are enabled.
+	 * {@link WebApplication} calls it when it starts, for the settings that are enabled by then.
+	 *
+	 * @param application
+	 *            the application these settings belong to
+	 * @since 12.0.0
+	 */
+	public void install(WebApplication application)
+	{
+		if (this == application.getPageCspSettings())
+		{
+			application.getHeaderResponseDecorators()
+				.addPreResourceAggregationDecorator(
+					response -> new CSPNonceHeaderResponseDecorator(response, this));
+		}
+		application.mount(new ReportCSPViolationMapper(this));
+	}
+
+	/**
+	 * Does what {@link #install(WebApplication)} does.
+	 *
 	 * @param application
 	 *            application
+	 * @deprecated the headers are written without this call, so it enforces nothing. Use
+	 *             {@link #install(WebApplication)}.
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public void enforce(WebApplication application)
 	{
-		application.getHeaderResponseDecorators()
-			.addPreResourceAggregationDecorator(response -> new CSPNonceHeaderResponseDecorator(response, this));
-		application.mount(new ReportCSPViolationMapper(this));
+		install(application);
 	}
 
 	/**

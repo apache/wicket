@@ -60,9 +60,8 @@ public class WicketJavaEEApplication extends WebApplication {
         initResourceFinder();
         
         // Configure CDI, disabling Conversations as we aren't using them
-        CdiConfiguration cdiConfiguration = new CdiConfiguration();
+        CdiConfiguration cdiConfiguration = new CdiConfiguration(bm);
 		cdiConfiguration.setPropagation(ConversationPropagation.NONE).configure(this);
-        cdiConfiguration.setFallbackBeanManager(bm);
 		
         // Mount the InsertContact page at /insert
         mountPage("/insert", InsertContact.class);

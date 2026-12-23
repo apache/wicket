@@ -655,6 +655,16 @@ class UrlRendererTest
 		assertEquals("http://localhost:8080/redirect#access_token=123456", renderedUrl);
 	}
 
+	@Test
+	void renderFullUrlWithUserInfo()
+	{
+		UrlRenderer renderer = new UrlRenderer(new MockWebRequest(Url.parse("http://localhost/a/b")));
+
+		Url url = Url.parse("http://user:pass@example.com:8080/c");
+		assertEquals("http://user:pass@example.com:8080/c", renderer.renderFullUrl(url));
+		assertEquals("http://localhost/a", renderer.renderFullUrl(Url.parse("http://user@/a")));
+	}
+
 	/**
 	 * https://issues.apache.org/jira/browse/WICKET-5970
 	 */
@@ -683,6 +693,61 @@ class UrlRendererTest
 
 		String renderedUrl = renderer.renderUrl(urlWithFragment);
 		assertEquals("http://localhost:8080/redirect#access_token=123456", renderedUrl);
+	}
+
+	/**
+	 * https://issues.apache.org/jira/browse/WICKET-7165
+	 */
+	@Test
+	void renderFullUrlWithContextAbsoluteArgumentAndFragment()
+	{
+		Url baseUrl = Url.parse("one/two/three");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("www.example.com");
+		baseUrl.setPort(8888);
+		UrlRenderer renderer = new UrlRenderer(new MockWebRequest(baseUrl));
+		renderer.setBaseUrl(baseUrl);
+
+		String fullUrl = renderer.renderFullUrl(Url.parse("/four#section"));
+		assertEquals("http://www.example.com:8888/four#section", fullUrl);
+	}
+
+	/**
+	 * https://issues.apache.org/jira/browse/WICKET-7165
+	 */
+	@Test
+	void renderFullUrlWithRelativeArgumentAndFragment()
+	{
+		Url baseUrl = Url.parse("one/two/three");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("www.example.com");
+		baseUrl.setPort(8888);
+		UrlRenderer renderer = new UrlRenderer(new MockWebRequest(baseUrl));
+		renderer.setBaseUrl(baseUrl);
+
+		String fullUrl = renderer.renderFullUrl(Url.parse("../four?a=b#section"));
+		assertEquals("http://www.example.com:8888/one/four?a=b#section", fullUrl);
+	}
+
+	/**
+	 * The fragment of the base url must not end up in a rendered relative url.
+	 * 
+	 * https://issues.apache.org/jira/browse/WICKET-7165
+	 */
+	@Test
+	void renderFullUrlWithRelativeArgumentIgnoresBaseUrlFragment()
+	{
+		Url baseUrl = Url.parse("one/two/three#top");
+		baseUrl.setProtocol("http");
+		baseUrl.setHost("www.example.com");
+		baseUrl.setPort(8888);
+		UrlRenderer renderer = new UrlRenderer(new MockWebRequest(baseUrl));
+		renderer.setBaseUrl(baseUrl);
+
+		assertEquals("http://www.example.com:8888/one/four",
+			renderer.renderFullUrl(Url.parse("../four")));
+		assertEquals("http://www.example.com:8888/one/four#section",
+			renderer.renderFullUrl(Url.parse("../four#section")));
 	}
 
 	/**

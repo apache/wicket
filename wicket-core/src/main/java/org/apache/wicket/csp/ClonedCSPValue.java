@@ -48,7 +48,7 @@ public class ClonedCSPValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		List<CSPRenderable> values = headerConfiguration.getDirectives().get(sourceDirective);
 		if (values == null)
@@ -57,6 +57,11 @@ public class ClonedCSPValue implements CSPRenderable
 				"CSP directive " + sourceDirective + " not set, cannot clone its value.");
 		}
 		return values.stream().map(r -> r.render(settings, cycle)).collect(Collectors.joining(" "));
+	}
+
+	boolean isCloneOf(CSPHeaderConfiguration configuration, CSPDirective directive)
+	{
+		return headerConfiguration == configuration && sourceDirective == directive;
 	}
 
 	@Override

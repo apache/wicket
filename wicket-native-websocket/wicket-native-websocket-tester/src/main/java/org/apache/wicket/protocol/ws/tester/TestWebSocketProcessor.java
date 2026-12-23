@@ -21,6 +21,7 @@ import jakarta.servlet.http.HttpSession;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.Page;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.ws.api.AbstractWebSocketProcessor;
@@ -36,6 +37,8 @@ import org.apache.wicket.util.tester.WicketTester;
  */
 abstract class TestWebSocketProcessor extends AbstractWebSocketProcessor
 {
+	private TestWebSocketConnection testConnection;
+
 	/**
 	 *
 	 * Constructor.
@@ -126,7 +129,30 @@ abstract class TestWebSocketProcessor extends AbstractWebSocketProcessor
 		HttpSession httpSession = wicketTester.getHttpSession();
 		MockHttpServletRequest request = new MockHttpServletRequest(application, httpSession, null);
 		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
+		request.setMethod("GET");
+		request.setHeader("Upgrade", "websocket");
+		request.setHeader("Connection", "Upgrade");
+		request.setHeader("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==");
+		request.setHeader("Sec-WebSocket-Version", "13");
+		request.setHeader(WebRequest.HEADER_ORIGIN, origin(request));
+		if (wicketTester.isFetchMetadataEnabled())
+		{
+			request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
+				FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
+			request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_MODE_HEADER,
+				"websocket");
+			request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_DEST_HEADER, "empty");
+		}
 		return request;
+	}
+
+	private static String origin(MockHttpServletRequest request)
+	{
+		String scheme = request.getScheme();
+		int port = request.getServerPort();
+		boolean defaultPort = "http".equals(scheme) && port == 80 ||
+			"https".equals(scheme) && port == 443;
+		return scheme + "://" + request.getServerName() + (defaultPort ? "" : ":" + port);
 	}
 
 
@@ -139,7 +165,7 @@ abstract class TestWebSocketProcessor extends AbstractWebSocketProcessor
 	@Override
 	public void onOpen(Object connection)
 	{
-		onConnect(new TestWebSocketConnection(getApplication(), getSessionId(), getRegistryKey()) {
+		testConnection = new TestWebSocketConnection(getApplication(), getSessionId(), getRegistryKey()) {
 
 			@Override
 			protected void onOutMessage(String message)
@@ -170,7 +196,18 @@ abstract class TestWebSocketProcessor extends AbstractWebSocketProcessor
 			{
 				TestWebSocketProcessor.this.broadcastMessage(message);
 			}
-		});
+		};
+
+		onConnect(testConnection);
+	}
+
+	/**
+	 * @return the connection this processor opened, or {@code null} when {@link #onOpen(Object)}
+	 *      has not been called yet
+	 */
+	TestWebSocketConnection getTestConnection()
+	{
+		return testConnection;
 	}
 
 	/**

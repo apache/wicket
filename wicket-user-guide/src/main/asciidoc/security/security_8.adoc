@@ -1,3 +1,19 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
 
 Since Mozilla released their site to check if web pages have security issues named https://observatory.mozilla.org[Mozilla Observatory]
 a few things which can be done to get a high grade within this ranking without using further frameworks.
@@ -18,13 +34,14 @@ protected void init()
          WebResponse response = (WebResponse) cycle.getResponse();
          response.setHeader("X-XSS-Protection", "1; mode=block");
          response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
-         response.setHeader("X-Content-Type-Options", "nosniff");
          response.setHeader("X-Frame-Options", "sameorigin");
          response.setHeader("Content-Security-Policy", "default-src https:");
       }
    });
 }
 ----
+
+Wicket sets the _X-Content-Type-Options_ header itself, see <<_content_type_sniffing,Content type sniffing>>.
 
 Add this configuration to your web.xml (or let your server redirect to https):
 [source,xml]

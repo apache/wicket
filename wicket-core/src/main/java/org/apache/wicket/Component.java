@@ -32,6 +32,7 @@ import org.apache.wicket.authorization.UnauthorizedActionException;
 import org.apache.wicket.authorization.strategies.page.SimplePageAuthorizationStrategy;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.core.request.handler.BookmarkableListenerRequestHandler;
+import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
 import org.apache.wicket.core.request.handler.ListenerRequestHandler;
 import org.apache.wicket.core.request.handler.PageAndComponentProvider;
 import org.apache.wicket.core.util.lang.WicketObjects;
@@ -80,6 +81,7 @@ import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.response.StringResponse;
 import org.apache.wicket.settings.DebugSettings;
 import org.apache.wicket.settings.ExceptionSettings;
+import org.apache.wicket.settings.MarkupSettings;
 import org.apache.wicket.util.IHierarchical;
 import org.apache.wicket.util.convert.IConverter;
 import org.apache.wicket.util.io.IClusterable;
@@ -407,6 +409,21 @@ public abstract class Component
 	private static final String MARKUP_ID_ATTR_NAME = "id";
 
 	/**
+	 * Characters a markup id may contain besides letters and digits, see
+	 * {@link #isValidId(String, String)}
+	 */
+	private static final String VALID_ID_CHARS = "_-.";
+
+	/**
+	 * Characters a component id may contain besides letters and digits when
+	 * {@link MarkupSettings#isPropertyExpressionIdsAllowed()} is true, see
+	 * {@link #isValidId(String, String)}. Unlike a markup id, it may then contain {@code '('},
+	 * {@code ')'}, {@code '['} and {@code ']'}, so it can be a {@code map[key]} or
+	 * {@code method()} expression for a {@link org.apache.wicket.model.CompoundPropertyModel}.
+	 */
+	private static final String VALID_COMPONENT_ID_CHARS = "_-.()[]";
+
+	/**
 	 * Meta data key for line precise error logging for the moment of addition. Made package private
 	 * for access in {@link MarkupContainer} and {@link Page}
 	 */
@@ -608,6 +625,9 @@ public abstract class Component
 
 	/**
 	 * @return The 'id' attribute from the associated markup tag
+	 * @throws WicketRuntimeException
+	 *             if the id contains a character other than a letter, a digit, {@code '_'},
+	 *             {@code '-'} or {@code '.'}
 	 */
 	public final String getMarkupIdFromMarkup()
 	{
@@ -617,7 +637,7 @@ public abstract class Component
 			String id = tag.getAttribute("id");
 			if (Strings.isEmpty(id) == false)
 			{
-				return id.trim();
+				return checkMarkupIdFromMarkup(id.trim());
 			}
 		}
 
@@ -627,7 +647,11 @@ public abstract class Component
 	/**
 	 * Set the markup for the component. Note that the component's markup variable is transient and
 	 * thus must only be used for one render cycle. E.g. auto components are using it. You may also
-	 * it if you subclassed getMarkup().
+	 * use it if you subclassed getMarkup().
+	 * <p>
+	 * The markup is the component's template and is rendered as markup, without escaping. Like a
+	 * markup file it is trusted, so it must not be built from user input or other dynamic content.
+	 * </p>
 	 * 
 	 * @param markup
 	 */
@@ -830,6 +854,10 @@ public abstract class Component
 	 * </pre>
 	 * 
 	 * </p>
+	 * <p>
+	 * On a page that has not been rendered yet, the components a listener depends on are configured
+	 * before the listener is invoked, and once more when the page is rendered afterwards.
+	 * </p>
 	 */
 	public final void configure()
 	{
@@ -859,6 +887,18 @@ public abstract class Component
 
 			setRequestFlag(RFLAG_CONFIGURED, true);
 		}
+	}
+
+	/**
+	 * THIS METHOD IS NOT PART OF THE WICKET PUBLIC API. DO NOT USE IT!
+	 * <p>
+	 * Forgets that this component has been configured during the current request, so that the next
+	 * call to {@link #configure()} runs again. Used to configure a component again for the render
+	 * after it has been configured for a listener.
+	 */
+	public final void internalResetConfigured()
+	{
+		setRequestFlag(RFLAG_CONFIGURED, false);
 	}
 
 	/**
@@ -1189,6 +1229,8 @@ public abstract class Component
 	/**
 	 * Gets whether model strings should be escaped.
 	 * 
+	 * @see #setEscapeModelStrings(boolean) for what a component writes when they are not
+	 * 
 	 * @return Returns whether model strings should be escaped
 	 */
 	public final boolean getEscapeModelStrings()
@@ -1330,7 +1372,7 @@ public abstract class Component
 	 * @param createIfDoesNotExist
 	 *            When there is no existing markup id, determines whether it should be generated or
 	 *            whether <code>null</code> should be returned.
-	 * 
+	 *
 	 * @return markup id of the component
 	 */
 	public String getMarkupId(boolean createIfDoesNotExist)
@@ -2110,6 +2152,33 @@ public abstract class Component
 		}
 	}
 
+	private String markupNotFoundMessage(String prefix)
+	{
+		StringBuilder message = new StringBuilder(prefix).append(toString());
+		Page page = findPage();
+		if (page != null)
+		{
+			message.append(", page: ")
+				.append(Classes.name(page.getPageClass()))
+				.append(", path: ")
+				.append(getPageRelativePath());
+		}
+		else
+		{
+			message.append(", path: ").append(getPath());
+		}
+		if (parent != null &&
+			getRequestCycle().find(IPartialPageRequestHandler.class).isPresent())
+		{
+			message.append(". It was added to an Ajax update, but the markup of its parent ")
+				.append(parent.getPageRelativePath())
+				.append(" has no tag with wicket:id=\"")
+				.append(getId())
+				.append("\"");
+		}
+		return message.toString();
+	}
+
 	/**
 	 * Performs a render of this component as part of a Page level render process.
 	 */
@@ -2119,7 +2188,8 @@ public abstract class Component
 		IMarkupFragment markup = getMarkup();
 		if (markup == null)
 		{
-			throw new MarkupNotFoundException("Markup not found for Component: " + toString());
+			throw new MarkupNotFoundException(
+				markupNotFoundMessage("Markup not found for Component: "));
 		}
 
 		// MarkupStream is an Iterator for the markup
@@ -2269,7 +2339,7 @@ public abstract class Component
 		final IMarkupFragment markup = getMarkup();
 		if (markup == null)
 		{
-			throw new MarkupException("Markup not found. Component: " + toString());
+			throw new MarkupException(markupNotFoundMessage("Markup not found. Component: "));
 		}
 
 		final MarkupStream markupStream = new MarkupStream(markup);
@@ -2628,9 +2698,17 @@ public abstract class Component
 
 	/**
 	 * Sets whether model strings should be escaped.
+	 * <p>
+	 * The flag is on by default, and a component then escapes the text it renders from its model
+	 * with {@link Strings#escapeMarkup(CharSequence)}. <b>Clearing it makes the component write
+	 * that text to the markup as is, without escaping.</b> The application then takes
+	 * responsibility for the content: any part of it that comes from user input or other dynamic
+	 * content must be escaped before it reaches the model. Attribute values a component writes
+	 * through its {@link ComponentTag} are escaped either way.
+	 * </p>
 	 * 
 	 * @param escapeMarkup
-	 *            True is model strings should be escaped
+	 *            True if model strings should be escaped
 	 * @return This
 	 */
 	public final Component setEscapeModelStrings(final boolean escapeMarkup)
@@ -2640,7 +2718,8 @@ public abstract class Component
 	}
 
 	/**
-	 * Set markup ID, which must be String or Integer
+	 * Set markup ID, which must be String or Integer. A String may only contain letters, digits,
+	 * {@code '_'}, {@code '-'} and {@code '.'}.
 	 * 
 	 * @param markupId
 	 */
@@ -2649,6 +2728,11 @@ public abstract class Component
 		if (markupId != null && !(markupId instanceof String) && !(markupId instanceof Integer))
 		{
 			throw new IllegalArgumentException("markupId must be String or Integer");
+		}
+		if (markupId instanceof String && !isValidId((String)markupId, VALID_ID_CHARS))
+		{
+			throw new IllegalArgumentException("The markup id '" + markupId +
+				"' may only contain letters, digits, '_', '-' and '.' chars.");
 		}
 
 		setOutputMarkupId(true);
@@ -2694,7 +2778,9 @@ public abstract class Component
 	 * @see #getMarkupId()
 	 * 
 	 * @param markupId
-	 *            markup id value or null to clear any previous user defined value
+	 *            markup id value or null to clear any previous user defined value. It may only
+	 *            contain letters, digits, {@code '_'}, {@code '-'} and {@code '.'}, because Wicket
+	 *            writes it into the JavaScript it generates.
 	 * @return this for chaining
 	 */
 	public Component setMarkupId(String markupId)
@@ -3798,6 +3884,11 @@ public abstract class Component
 
 	/**
 	 * Replaces the body with the given one.
+	 * <p>
+	 * <b>The body is written to the markup as is, without escaping.</b> Any part of it that comes
+	 * from user input or other dynamic content must be escaped by the caller, for example with
+	 * {@link Strings#escapeMarkup(CharSequence)}.
+	 * </p>
 	 * 
 	 * @param markupStream
 	 *            The markup stream to replace the tag body in
@@ -4060,10 +4151,76 @@ public abstract class Component
 			}
 		}
 
-		if ((id != null) && (id.indexOf(':') != -1 || id.indexOf('~') != -1))
+		if (id != null)
 		{
-			throw new WicketRuntimeException("The component ID must not contain ':' or '~' chars.");
+			if (getApplication().getMarkupSettings().isPropertyExpressionIdsAllowed())
+			{
+				if (!isValidId(id, VALID_COMPONENT_ID_CHARS))
+				{
+					throw new WicketRuntimeException("The component ID '" + id +
+						"' may only contain letters, digits, '_', '-', '.', '(', ')', '[' and ']' chars.");
+				}
+			}
+			else if (!isValidId(id, VALID_ID_CHARS))
+			{
+				throw new WicketRuntimeException("The component ID '" + id +
+					"' may only contain letters, digits, '_', '-' and '.' chars" +
+					" (see MarkupSettings#setPropertyExpressionIdsAllowed for '(', ')', '[' and ']').");
+			}
 		}
+	}
+
+	/**
+	 * Checks the characters of a component id or a markup id. Wicket writes both into the
+	 * JavaScript it generates, so only characters that cannot change the meaning of that JavaScript
+	 * are allowed: letters, digits and the given characters.
+	 * <p>
+	 * A markup id is written into the JavaScript as it is, also outside a string literal, for
+	 * instance as {@code Wicket.Timer.<markupId>}, so besides letters and digits it may only contain
+	 * {@code '_'}, {@code '-'} and {@code '.'}, see {@link #VALID_ID_CHARS}. A component id is only
+	 * written into a string literal, as part of an input name, and when
+	 * {@link MarkupSettings#isPropertyExpressionIdsAllowed()} is true it may also contain
+	 * {@code '('}, {@code ')'}, {@code '['} and {@code ']'}, see {@link #VALID_COMPONENT_ID_CHARS}.
+	 *
+	 * @param id
+	 *            the id to check
+	 * @param validChars
+	 *            the characters the id may contain besides letters and digits
+	 * @return {@code true} if every character of the id is allowed
+	 */
+	private static boolean isValidId(final String id, final String validChars)
+	{
+		for (int i = 0; i < id.length();)
+		{
+			int c = id.codePointAt(i);
+			if (!Character.isLetterOrDigit(c) && validChars.indexOf(c) == -1)
+			{
+				return false;
+			}
+			i += Character.charCount(c);
+		}
+		return true;
+	}
+
+	/**
+	 * Checks the characters of the id attribute in the markup of this component.
+	 *
+	 * @param markupId
+	 *            the id attribute
+	 * @return the id attribute
+	 * @throws WicketRuntimeException
+	 *             if the id attribute contains a character that is not allowed
+	 * @see #isValidId(String, String)
+	 */
+	private String checkMarkupIdFromMarkup(final String markupId)
+	{
+		if (!isValidId(markupId, VALID_ID_CHARS))
+		{
+			throw new WicketRuntimeException("The id attribute '" + markupId +
+				"' in the markup of " + this +
+				" may only contain letters, digits, '_', '-' and '.' chars.");
+		}
+		return markupId;
 	}
 
 	/**
@@ -4094,7 +4251,11 @@ public abstract class Component
 	 */
 	final void setRenderAllowed(boolean renderAllowed)
 	{
-		setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+		if (renderAllowed != getFlag(FLAG_IS_RENDER_ALLOWED))
+		{
+			setFlag(FLAG_IS_RENDER_ALLOWED, renderAllowed);
+			onVisibleStateChanged();
+		}
 	}
 
 	/**
@@ -4207,6 +4368,14 @@ public abstract class Component
 	 * {@code WebMarkupContainer} we still want to allow the invocation of the request listener callback
 	 * method so that image data can be streamed. Such a component would override this method and
 	 * return {@literal true}.
+	 * </p>
+	 * <p>
+	 * NOTE: the visibility half of this check reads {@link #isRenderAllowed()}, which holds the
+	 * outcome of the {@link #RENDER} authorization and is computed in {@link #configure()} alone. A
+	 * caller that consults this method outside the render phase - on a page instance that was
+	 * created for the current request, say - has to {@link #configure()} the component and its
+	 * parents first, or it reads the constructor default rather than the decision the
+	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} would make.
 	 * </p>
 	 * 
 	 * @return {@literal true} iff the listener method can be invoked on this component

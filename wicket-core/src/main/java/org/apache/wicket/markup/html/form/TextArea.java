@@ -22,6 +22,12 @@ import org.apache.wicket.model.IModel;
 
 /**
  * Multi-row text editing component.
+ * <p>
+ * The value is written into the body of the &lt;textarea&gt; element, and is escaped as long as
+ * {@link #setEscapeModelStrings(boolean) escapeModelStrings} is set, which it is by default.
+ * <b>With the flag cleared, the value is written as is, without escaping</b>, and that includes the
+ * input the user submitted when it is shown again, for example after a failed validation.
+ * </p>
  * 
  * @author Jonathan Locke
  * 
