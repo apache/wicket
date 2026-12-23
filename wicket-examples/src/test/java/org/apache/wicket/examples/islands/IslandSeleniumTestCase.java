@@ -69,8 +69,7 @@ public abstract class IslandSeleniumTestCase extends JettyTestCaseDecorator
 	@BeforeEach
 	public void before() throws Exception
 	{
-		Assumptions.assumeTrue(
-			getClass().getResource("/META-INF/wicket-islands/.vite/manifest.json") != null,
+		Assumptions.assumeTrue(getClass().getResource(getManifest()) != null,
 			"the island modules are built with -Pjs-test only");
 
 		super.before();
@@ -99,6 +98,14 @@ public abstract class IslandSeleniumTestCase extends JettyTestCaseDecorator
 		{
 			super.after();
 		}
+	}
+
+	/**
+	 * @return the classpath location of the manifest of the build the tests need
+	 */
+	protected String getManifest()
+	{
+		return "/META-INF/wicket-islands/.vite/manifest.json";
 	}
 
 	/**

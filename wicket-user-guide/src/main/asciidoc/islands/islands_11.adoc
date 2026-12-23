@@ -1,0 +1,361 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+Angular islands come from an Angular CLI project, built with the CLI and a builder of Wicket
+Islands. One Angular application serves all the islands of the build: it starts with the first
+island on the page, and every island is a component created in it, with an injector of its own.
+The adapter is `@apache-wicket/islands-angular`, for Angular 22. The Angular Rooms
+example shows two screens of an Angular application as Wicket pages, and an Angular Material
+date range picker as a form island in a Wicket dialog.
+
+=== Setting up Angular
+
+Next to the runtime and the adapter, the project installs the builder,
+`@apache-wicket/angular-builder-islands`, as a development dependency. It takes the place of
+the builder of the `build` target and runs the application's own build, `@angular/build:application`
+unless its `delegate` option names another, with every other option passed on. Afterwards it
+writes a loader module and a `.vite/manifest.json` for Wicket:
+
+[source,json]
+----
+"build": {
+  "builder": "@apache-wicket/angular-builder-islands:application",
+  "options": {
+    "browser": "src/main.ts",
+    "outputPath": "../../../target/generated-resources/wicket-islands-angular/META-INF/wicket-islands-angular",
+    "tsConfig": "tsconfig.app.json",
+    "polyfills": ["zone.js"],
+    "styles": ["src/styles.scss"]
+  }
+}
+----
+
+The CLI writes the files of the browser into `browser` under the output path. The application
+adds that directory as a build of its own, next to a Vite build it may have:
+
+[source,java]
+----
+IslandSettings.install(this)
+	.addBuild("angular", "META-INF/wicket-islands-angular/browser");
+----
+
+The manifest of the build has a single entry, `*`, which serves every island type that no
+library and no other build names, the application's own Vite build included: the island types of
+an Angular application are defined in its code, not in its build. In Maven, the build runs as the
+Vite build does (see <<_running_the_vite_build_from_maven,Running the Vite build from Maven>>), with
+`npm run build` running `ng build` and its output directory added as a resource directory.
+
+With `"outputHashing": "all"`, the CLI puts a content hash in the names of the files it builds,
+and browsers keep those files for a year without asking for them again. A production build needs
+it. Files without a hash in their name, such as those copied from `public` or all bundles of a
+development build, are asked for again each time, and only sent when they changed.
+
+The CSS of the `styles` option is the build's global CSS. Wicket renders it for the islands that
+want it, which they do unless _setGlobalStyles(false)_ says otherwise:
+
+* A whole screen, an island that is all of its page, wants the application's theme and reset.
+  This is the default.
+* An island embedded in a Wicket page, such as a form field, calls _setGlobalStyles(false)_ and
+  brings what it needs in its own component styles, so that the reset does not restyle the page.
+  Global CSS is global: once one island on the page brings it, it styles the whole page.
+* `"globalCss": "layered"` in the builder's options wraps the global CSS in the cascade layer
+  `wicket-islands.global`, which the page's own CSS beats whatever the order of the sheets.
+
+In development mode, Wicket logs a warning in the browser when a page mixes islands of one build
+that want the global CSS with islands that do not.
+
+=== Defining the islands
+
+The entry of the build, `main.ts`, defines the Angular application and registers its island
+types:
+
+[source,typescript]
+----
+import { provideZoneChangeDetection } from '@angular/core';
+import { island } from '@apache-wicket/islands-angular';
+import { defineIslandApplication, registerIslands } from '@apache-wicket/islands-angular/register';
+
+registerIslands(defineIslandApplication({
+	providers: [provideZoneChangeDetection()],
+	islandProviders: [{ provide: RoomDirectory, useClass: IslandRoomDirectory }],
+	islands: {
+		'star-rating': island(() => import('./star-rating').then(m => m.StarRating)),
+		'room-edit': island(() => import('./room-edit').then(m => m.RoomEdit), {
+			inputs: (props: RoomEditProps) => ({ room: props.room, listUrl: props.back })
+		})
+	}
+}), { base: import.meta.url });
+----
+
+* `providers` are the application's, created once for all islands. A component uses zone.js
+  when the application provides `provideZoneChangeDetection()` and loads `zone.js` in its
+  polyfills; without them it is zoneless.
+* `islandProviders` are created for every island, in its own injector, as are the `providers` of
+  a type's definition. A service that uses the island, such as one that calls the server, is
+  provided here.
+* Each type is loaded only when an island of the type is on the page. `island()` checks the
+  `inputs` mapping against the component's signal inputs; without a mapping, each prop goes to
+  the input with its name.
+* `beforeStart({ locale })` runs before the application is created, to register locale data or
+  load translations. `LOCALE_ID` is the locale of the page.
+* `base: import.meta.url` lets the runtime report a host whose island type the build does not
+  have, usually a type misspelled on the server.
+
+=== An Angular island
+
+The star rating of <<_a_first_island,A first island>> in Angular. The props `stars` and `votes`
+go to the inputs of the same name. An output whose name is one of the island's calls is forwarded
+to the server as that call, with the emitted value as its request:
+
+[source,typescript]
+----
+import { Component, input, output } from '@angular/core';
+import { injectIslandCalls } from '@apache-wicket/islands-angular';
+
+@Component({
+	selector: 'app-star-rating',
+	template: `
+		@for (value of [1, 2, 3, 4, 5]; track value) {
+			<button type="button" [attr.aria-label]="value + ' stars'"
+				[attr.aria-pressed]="value <= stars()" [disabled]="calls.pending() > 0"
+				(click)="rate.emit({ stars: value })">★</button>
+		}
+		<span>{{ votes() }} votes</span>
+		@if (calls.error(); as error) {
+			<p role="alert">{{ error.messages.join(' ') }}</p>
+		}
+	`
+})
+export class StarRating {
+	readonly stars = input.required<number>();
+	readonly votes = input.required<number>();
+	readonly rate = output<{ stars: number }>();
+	readonly calls = injectIslandCalls();
+}
+----
+
+When the server sends new props, the adapter sets the inputs of the same component, which keeps
+its state. The functions of the adapter are injection functions, called while a component or a
+service of the island is created:
+
+[options="header"]
+|===
+|Function |Purpose
+|_injectIsland()_ |The island's key, type, props as a signal, abort signal and _call_ function.
+|_injectIslandCalls()_ |The `pending` count and the last `error` of the forwarded outputs.
+|_injectIslandStore(name)_ |A client store shared by the islands of the page, as a writable
+signal.
+|_islandResource(name, params?)_ |A resource of a call, fetched again when its params change, when
+the server invalidates the name, and when the island is re-rendered with another handle.
+|_injectIslandInvalidation(names, listener)_ |A listener for the names among `names` the server
+marks as stale.
+|_injectFormValue()_ |The value of a form island, as a writable signal.
+|_injectFormState()_ |Required, enabled, label and error messages of a form island.
+|===
+
+==== Errors of forwarded outputs
+
+Nobody awaits a forwarded call, so its rejection goes to the `ISLAND_CALL_ERROR_HANDLER`, which by
+default hands it to Angular's _ErrorHandler_, which logs it. A component that shows the server's
+messages itself, through _injectIslandCalls()_, provides a handler that leaves those alone:
+
+[source,typescript]
+----
+function logUnexpected(): IslandCallErrorHandler {
+	const errors = inject(ErrorHandler);
+	return error => {
+		if (error.kind !== 'invalid') {
+			errors.handleError(error);
+		}
+	};
+}
+
+@Component({
+	providers: [{ provide: ISLAND_CALL_ERROR_HANDLER, useFactory: logUnexpected }],
+	...
+})
+----
+
+A handler set with _provideIslandCallErrorHandler(handler)_ in the application's providers
+applies to all islands. A call rejected with `navigated`, because the page was left with its
+answer, is not an error: it only lowers `pending`.
+
+=== Whole screens
+
+An Angular application that moves to Wicket brings its screens along: each becomes the only
+island of a Wicket page, and Wicket takes over the navigation. A table of the screens can define
+both the island types and, while the move is going on, the routes of the single-page application,
+since a definition's `loadComponent` has the type of a route's:
+
+[source,typescript]
+----
+export const screens = [
+	{ path: 'rooms', type: 'rooms-list', definition: island(() => import('./rooms-list')
+		.then(m => m.RoomsList)) },
+	...
+];
+
+export const routes: Routes = screens.map(screen => ({
+	path: screen.path,
+	loadComponent: screen.definition.loadComponent
+}));
+----
+
+A screen gets its data from the page's props or from a page-less endpoint, and links to other
+screens are URLs the server renders. A URL built while a page-less endpoint answers resolves
+against the endpoint's path, not against the page's, so it is rendered in full:
+
+[source,java]
+----
+RequestCycle cycle = RequestCycle.get();
+CharSequence relative = cycle.urlFor(new BookmarkablePageRequestHandler(
+	new PageProvider(RoomEditPage.class, new PageParameters().set("id", room.id()))));
+String editUrl = cycle.getUrlRenderer().renderFullUrl(Url.parse(relative));
+----
+
+A screen that saves forwards an output to a call whose handler sends the browser to the next page
+with _setResponsePage_, or rejects the request with the messages the screen shows.
+
+The `canMount` option of the application decides, for each island, whether it is created at all,
+for instance from the user's permissions. It decides what is shown, not what is sent: the props of
+an island it refuses are in the page all the same, so the server decides what a user may see.
+
+=== Angular form islands
+
+A form island has three ways to bind its value: a `model()` input named `value`, the signal
+_injectFormValue()_, or a _FormControl_ from _islandFormControl()_ in the entry `./forms`, for an
+existing _ControlValueAccessor_ such as a Material datepicker. The control follows the server's
+form state: it is disabled with the form component, and the server's messages are its error
+`wicket`:
+
+[source,typescript]
+----
+@Component({
+	imports: [MatDatepickerModule, MatFormFieldModule, ReactiveFormsModule],
+	template: `
+		<mat-form-field>
+			<input matInput [matDatepicker]="picker" [formControl]="day">
+			<mat-datepicker #picker />
+			@for (message of day.errors?.['wicket'] ?? []; track $index) {
+				<mat-error>{{ message }}</mat-error>
+			}
+		</mat-form-field>
+	`
+})
+export class DayField {
+	readonly day = islandFormControl<string, Date>({
+		toControl: value => {
+			const day = Temporal.PlainDate.from(value);
+			return new Date(day.year, day.month - 1, day.day);
+		},
+		fromControl: date => Temporal.PlainDate.from({ year: date.getFullYear(),
+			month: date.getMonth() + 1, day: date.getDate() }).toString()
+	});
+}
+----
+
+The codec converts between the form value, as it crosses the bridge, and the value of the
+control. A datepicker holds a _Date_ at local midnight, which written as it is would be an instant
+in UTC, the day before east of UTC (see <<_dates,Dates>>). Without a codec, the control holds the
+form value as it is.
+
+The messages are plain text. Interpolation, as above, shows them as text; a template that renders
+them with `[innerHTML]` has to escape them first.
+
+Material's date range input is not a _ControlValueAccessor_ itself: it binds a form group of two
+controls. A range island wraps it in a small component that is one, as the Angular Rooms example's
+_DateRangeInput_ does, and binds that with `[formControl]`.
+
+==== Overlays in a dialog
+
+The overlays of the Angular CDK, such as a datepicker's calendar or a select's panel, are added to
+the end of the document's body. In a Wicket _ModalDialog_ with _trapFocus()_, the focus that moves
+into an overlay is outside the dialog, and the dialog pulls it back: the calendar still takes
+mouse clicks, but not the keyboard. _provideIslandOverlays()_, from the entry `./cdk`, puts the
+overlays of an island in the island's root, inside the dialog:
+
+[source,typescript]
+----
+'date-range': island(() => import('./date-range-field').then(m => m.DateRangeField),
+	{ providers: [provideIslandOverlays()] })
+----
+
+In the application's `islandProviders` it applies to every island. The overlays are popovers, so
+they show on top of the page wherever their container is. The island's own theme then goes on its
+host, `[data-wicket-island='date-range']`, which holds the overlays as well. An overlay opened
+through a service of the root injector, such as the CDK's _Dialog_, stays in the body.
+
+=== Content Security Policy
+
+The adapter gives Angular the nonce of the page as `CSP_NONCE`, so the styles that Angular and
+Angular Material inject are allowed. On a page that requires Trusted Types, the application
+allows Angular's policies: `angular`, and `angular#bundler` for a build with lazily loaded
+chunks. `angular#unsafe-bypass` is needed only by an application that calls one of the
+`bypassSecurityTrust` methods.
+
+[source,java]
+----
+getPageCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "angular", "angular#bundler");
+----
+
+=== Development with ng serve
+
+In development mode, Wicket can load the islands of the build from the Angular CLI's dev server,
+`ng serve`, which rebuilds on every change and reloads the page:
+
+[source,java]
+----
+islands.addBuild("angular", "META-INF/wicket-islands-angular/browser")
+	.setDevServerUrl("http://localhost:4200");
+----
+
+The dev server never runs a custom builder, so its `buildTarget` names a target with the plain
+`@angular/build:application` builder and the same options. The dev server allows pages from any
+`localhost` origin; for another host, the `headers` option of the `serve` target names the
+application's origin in `Access-Control-Allow-Origin`. The Content Security Policy has to allow
+connections to the dev server, over HTTP and WebSocket.
+
+=== Testing Angular islands
+
+_mountIsland(definitionOrComponent, options)_, in the entry `./testing`, creates an island in a
+unit test, through the adapter, with a fake island context: its inputs, its injector and the
+forwarding of its outputs work as on a page. The options declare the island's calls, each with
+the handler that answers it. The result records the calls, sends new props, marks names as stale,
+and changes the state of a form island:
+
+[source,typescript]
+----
+const mounted = await mountIsland(StarRating,
+	{ props: { stars: 3, votes: 10 }, calls: { rate: () => undefined } });
+
+mounted.element.querySelector('button')!.click();
+await mounted.whenStable();
+
+expect(mounted.calls).toEqual([{ name: 'rate', payload: { stars: 1 } }]);
+----
+
+A child component created with _TestBed.createComponent_ gets a fake island from
+_provideIslandTesting(options)_. The packages work with Vitest and with Jest's
+`jest-preset-angular`. That preset transforms the `.mjs` files in `node_modules`, which is how
+Angular and Wicket Islands publish theirs, and leaves the other files there alone. A dependency
+published only as ES modules in `.js` files, such as `temporal-polyfill` and its
+`temporal-utils`, has to be let through `transformIgnorePatterns`:
+
+[source,javascript]
+----
+transformIgnorePatterns: ['node_modules/(?!(.*\\.mjs$|temporal-(polyfill|utils)/))']
+----

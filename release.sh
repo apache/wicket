@@ -66,7 +66,7 @@ svn mv https://dist.apache.org/repos/dist/dev/wicket/$version https://dist.apach
 git checkout $GIT_BRANCH
 mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
-node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
+node $npm_workspace/scripts/set-version.mjs $next_version $npm_example_locks
 git add --all
 
 # publish the npm packages of Wicket Islands, exactly the tarballs the vote was on

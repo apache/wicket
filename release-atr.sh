@@ -58,7 +58,7 @@ git push origin --delete refs/heads/$branch
 git checkout $GIT_BRANCH
 mvn release:update-versions --batch-mode
 mvn versions:set versions:commit -DnewVersion=$next_version
-node $npm_workspace/scripts/set-version.mjs $next_version $npm_linking_lock
+node $npm_workspace/scripts/set-version.mjs $next_version $npm_example_locks
 git add --all
 
 echo "
