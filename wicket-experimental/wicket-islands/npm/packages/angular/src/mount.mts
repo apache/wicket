@@ -21,7 +21,7 @@ import { createComponent, createEnvironmentInjector, isDevMode, NgZone, outputBi
 	type EnvironmentProviders, type Provider, type Type } from '@angular/core';
 import { mountWhenReady, type IslandCallError, type IslandContext,
 	type IslandModule } from '@apache-wicket/islands';
-import { bindIsland, jsonEqual } from './binding.mts';
+import { bindIsland, inputEqual } from './binding.mts';
 import type { Observable } from 'rxjs';
 import type { IslandDefinition } from './island.mts';
 import { ISLAND_CALL_ERROR_HANDLER, ISLAND_ROOT, type IslandBinding } from './tokens.mts';
@@ -194,13 +194,31 @@ function create(root: HTMLElement, definition: IslandDefinition<unknown, unknown
 		ref = createComponent(component, { environmentInjector: injector, hostElement: root,
 			bindings });
 		host.appRef.attachView(ref.hostView);
-		render(props);
+		try {
+			render(props);
+		} catch (e) {
+			destroyed = true;
+			destroyFailed(ref, root);
+			throw e;
+		}
 	});
+	let attached = true;
 	return {
 		ref: ref!,
 		update(next) {
 			binding.zone.run(() => {
-				render(next);
+				try {
+					render(next);
+				} catch (e) {
+					// Attached, a view that throws keeps the ones after it from being refreshed
+					host.appRef.detachView(ref!.hostView);
+					attached = false;
+					throw e;
+				}
+				if (!attached) {
+					host.appRef.attachView(ref!.hostView);
+					attached = true;
+				}
 				binding.rendered.forEach(listener => listener());
 			});
 		},
@@ -210,6 +228,21 @@ function create(root: HTMLElement, definition: IslandDefinition<unknown, unknown
 			release(prepared);
 		}
 	};
+}
+
+/**
+ * Destroys a component whose first render failed, and puts the root, which Angular removes with
+ * it, back in its host. What its `ngOnDestroy` throws, for want of something the render would have
+ * set up, does not hide why the render failed.
+ */
+function destroyFailed(ref: ComponentRef<unknown>, root: HTMLElement): void {
+	const { parentNode, nextSibling } = root;
+	try {
+		ref.destroy();
+	} catch (e) {
+		console.error('Wicket Islands: destroying an island that failed to render failed', e);
+	}
+	parentNode?.insertBefore(root, nextSibling);
 }
 
 function hasModel(mirror: ComponentMirror<unknown>, name: string): boolean {
@@ -265,7 +298,7 @@ class Inputs {
 	set(ref: ComponentRef<unknown>, props: unknown): void {
 		const values = this.values(props);
 		for (const [name, value] of values) {
-			if (this.last.has(name) && jsonEqual(this.last.get(name), value)) {
+			if (this.last.has(name) && inputEqual(this.last.get(name), value)) {
 				continue;
 			}
 			this.last.set(name, value);

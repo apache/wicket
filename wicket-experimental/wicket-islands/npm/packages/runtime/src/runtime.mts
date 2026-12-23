@@ -324,7 +324,12 @@ export class IslandRuntime {
 		findRoot(host).replaceWith(island.root);
 		island.host = host;
 		island.state = readState(host);
-		island.instance?.update(island.state.props);
+		try {
+			island.instance?.update(island.state.props);
+		} catch (e) {
+			console.error(`Wicket Islands: updating island ${host.id} of type '${island.type}' `
+				+ 'failed', e);
+		}
 		island.form?.refresh();
 		if (island.viewState) {
 			restoreViewState(island.root, island.viewState);

@@ -15,8 +15,8 @@
  * limitations under the License.
  */
 
-import { ApplicationRef, Component, inject, Injectable, input, LOCALE_ID, output, signal,
-	type OnDestroy } from '@angular/core';
+import { ApplicationRef, Component, inject, Injectable, input, LOCALE_ID, output,
+	provideZoneChangeDetection, signal, type OnDestroy } from '@angular/core';
 import { IslandCallError } from '@apache-wicket/islands';
 import { createTestContext } from '@apache-wicket/islands/testing';
 import { injectIsland, island, provideIslandCallErrorHandler,
@@ -310,5 +310,83 @@ describe('registerIslands', () => {
 		expect(boards).toHaveLength(1);
 		expect(document.querySelector('#board1 > [data-wicket-island-root]')).toBe(root);
 		expect(root.textContent).toBe('two 3');
+	});
+});
+
+describe('an island that fails to render', () => {
+	const providers = 'Zone' in globalThis ? [provideZoneChangeDetection()] : [];
+
+	@Component({ template: '<button (click)="clicks.set(clicks() + 1)">{{ clicks() }}</button>' })
+	class Clicks {
+		readonly clicks = signal(0);
+	}
+
+	@Component({
+		template: `<button (click)="click()">{{ room().name }} {{ clicks() }}</button>`
+	})
+	class RoomName implements OnDestroy {
+		readonly room = input.required<{ name: string }>();
+		readonly clicks = signal(0);
+
+		click(): void {
+			this.clicks.update(count => count + 1);
+		}
+
+		ngOnDestroy(): void {
+			this.room();
+		}
+	}
+
+	let error: ReturnType<typeof vi.spyOn>;
+
+	beforeEach(() => {
+		error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+	});
+
+	afterEach(() => {
+		error.mockRestore();
+	});
+
+	async function mountClicks(application: IslandApplication): Promise<HTMLButtonElement> {
+		const { root, test } = islandRoot('clicks');
+		defineIsland(Clicks, application).mount(root, test.context);
+		return vi.waitFor(() => {
+			expect(root.textContent).toBe('0');
+			return root.querySelector('button')!;
+		});
+	}
+
+	it('does not keep the islands after it from being refreshed', async () => {
+		const application = defineIslandApplication({ providers, islands: {} });
+		const failing = islandRoot('failing');
+		defineIsland(RoomName, application).mount(failing.root, failing.test.context);
+		await vi.waitFor(() => expect(error).toHaveBeenCalledWith(
+			expect.stringContaining('cannot mount island failing'),
+			expect.objectContaining({ message: expect.stringContaining('NG0950') })));
+		const button = await mountClicks(application);
+
+		button.click();
+
+		await vi.waitFor(() => expect(button.textContent).toBe('1'));
+	});
+
+	it('does so too when an update fails, and shows again once one succeeds', async () => {
+		const application = defineIslandApplication({ providers, islands: {} });
+		const failing = islandRoot('failing', { room: { name: 'Aquarium' } });
+		const instance = defineIsland<unknown>(RoomName, application)
+			.mount(failing.root, failing.test.context);
+		await vi.waitFor(() => expect(failing.root.textContent).toBe('Aquarium 0'));
+		const button = await mountClicks(application);
+
+		expect(() => instance.update({ room: null })).toThrow(TypeError);
+		button.click();
+
+		await vi.waitFor(() => expect(button.textContent).toBe('1'));
+
+		instance.update({ room: { name: 'Library' } });
+		expect(failing.root.textContent).toBe('Library 0');
+		failing.root.querySelector('button')!.click();
+		await vi.waitFor(() => expect(failing.root.textContent).toBe('Library 1'));
+		instance.unmount();
 	});
 });

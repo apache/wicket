@@ -97,6 +97,25 @@ describe('inputs', () => {
 		expect(poll.optionsSeen()).toBe(seen + 1);
 	});
 
+	it('sets an input the mapping makes a date or a map when what it holds changes', async () => {
+		@Component({ template: '{{ due().getUTCMonth() + 1 }} {{ seats().get("a") }}' })
+		class Booking {
+			readonly due = input.required<Date>();
+			readonly seats = input.required<Map<string, number>>();
+		}
+		const definition = island(() => Promise.resolve(Booking), {
+			inputs: (props: { due: string; seats: number }) => ({ due: new Date(props.due),
+				seats: new Map([['a', props.seats]]) })
+		});
+		const mounted = await mountIsland(definition,
+			{ props: { due: '2026-01-15T00:00:00Z', seats: 1 } });
+		expect(text(mounted.element)).toBe('1 1');
+
+		mounted.update({ due: '2026-06-15T00:00:00Z', seats: 2 });
+
+		expect(text(mounted.element)).toBe('6 2');
+	});
+
 	it('clears an input whose prop the server no longer sends, and says so', async () => {
 		const mounted = await mountIsland<Props>(Poll, { props: { question: 'Tabs?', total: 3 } });
 

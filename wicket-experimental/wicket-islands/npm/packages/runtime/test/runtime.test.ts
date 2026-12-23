@@ -354,6 +354,37 @@ describe('IslandRuntime', () => {
 		expect(requests[1].attributes.u).toBe('./call?v2');
 	});
 
+	it('refreshes the form and the focus of an island whose update fails', () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		const formState = { required: true, enabled: true, label: 'Point', errors: [] };
+		document.body.innerHTML =
+			`<div id="panel">${formHost('point1', 'board', 'k5', { x: 1 }, formState)}</div>`;
+		let context!: IslandContext<Props>;
+		runtime.register('board', {
+			mount: (root, islandContext) => {
+				context = islandContext as IslandContext<Props>;
+				root.innerHTML = '<input id="field">';
+				return {
+					update: () => {
+						throw new Error('cannot update');
+					},
+					unmount: () => undefined
+				};
+			}
+		});
+		document.querySelector<HTMLInputElement>('#field')!.focus();
+		ignore(context.call('probe', {}));
+
+		respond(requests[0], component('panel',
+			`<div id="panel">${formHost('point1', 'board', 'k5', { x: 2 }, formState)}</div>`));
+
+		expect(error).toHaveBeenCalledWith(
+			"Wicket Islands: updating island point1 of type 'board' failed", expect.any(Error));
+		expect(context.form!.getValue()).toEqual({ x: 2 });
+		expect(document.activeElement?.id).toBe('field');
+		error.mockRestore();
+	});
+
 	describe('view state', () => {
 		let context: IslandContext<Props>;
 

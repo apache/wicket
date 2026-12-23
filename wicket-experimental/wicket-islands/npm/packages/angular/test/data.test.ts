@@ -248,6 +248,43 @@ describe('form islands', () => {
 		expect(setValue).toHaveBeenCalledTimes(1);
 	});
 
+	it('writes each date of a control without a codec to the form', async () => {
+		@Component({ template: '', imports: [ReactiveFormsModule] })
+		class Picker {
+			readonly date = islandFormControl<Date>();
+		}
+
+		const mounted = await mountIsland<Props>(Picker, { props: {}, form: { value: null } });
+		const setValue = vi.spyOn(mounted.context.form!, 'setValue');
+		const control = (mounted.componentRef!.instance as Picker).date;
+
+		control.setValue(new Date('2026-12-24T00:00:00Z'));
+		control.setValue(new Date('2027-01-02T00:00:00Z'));
+		control.setValue(new Date('2027-01-02T00:00:00Z'));
+
+		expect(mounted.context.form!.getValue()).toEqual(new Date('2027-01-02T00:00:00Z'));
+		expect(setValue).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves a control alone whose codec gives an object with a JSON form', async () => {
+		@Component({ template: '', imports: [ReactiveFormsModule] })
+		class Picker {
+			readonly date = islandFormControl<Temporal.PlainDate, string>({
+				toControl: day => day.toString(),
+				fromControl: typed => Temporal.PlainDate.from(typed.trim())
+			});
+		}
+
+		const mounted = await mountIsland<Props>(Picker, { props: {}, form: { value: null } });
+		const control = (mounted.componentRef!.instance as Picker).date;
+
+		control.setValue('2026-12-24 ');
+		await mounted.whenStable();
+
+		expect(control.value).toBe('2026-12-24 ');
+		expect(JSON.stringify(mounted.context.form!.getValue())).toBe('"2026-12-24"');
+	});
+
 	it('leaves a control alone that reports back what it is given', async () => {
 		@Component({
 			selector: 'app-echo',

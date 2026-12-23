@@ -114,20 +114,46 @@ export interface BoundIsland {
 }
 
 /**
- * Whether two JSON values are equal.
+ * Whether two form values are written as the same JSON, such as a `Date` and another one of the
+ * same time.
  */
 export function jsonEqual(a: unknown, b: unknown): boolean {
-	if (Object.is(a, b)) {
-		return true;
-	}
-	if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+	const jsonA = toJson(a);
+	const jsonB = toJson(b);
+	return Object.is(jsonA, jsonB)
+		|| isObject(jsonA) && isObject(jsonB) && sameEntries(jsonA, jsonB, jsonEqual);
+}
+
+/**
+ * Whether two values of an input are equal: arrays and plain objects by what they hold, and any
+ * other object, such as a `Date` or a `Map`, only when it is the same one, since its keys do not
+ * tell what it holds.
+ */
+export function inputEqual(a: unknown, b: unknown): boolean {
+	return Object.is(a, b) || isPlain(a) && isPlain(b) && sameEntries(a, b, inputEqual);
+}
+
+function toJson(value: unknown): unknown {
+	const { toJSON } = (value ?? {}) as { toJSON?: unknown };
+	return typeof toJSON === 'function' ? toJSON.call(value) as unknown : value;
+}
+
+function isObject(value: unknown): value is object {
+	return typeof value === 'object' && value !== null;
+}
+
+function isPlain(value: unknown): value is object {
+	if (!isObject(value)) {
 		return false;
 	}
-	if (Array.isArray(a) !== Array.isArray(b)) {
-		return false;
-	}
-	const keysA = Object.keys(a);
-	const keysB = Object.keys(b);
-	return keysA.length === keysB.length && keysA.every(key => Object.hasOwn(b, key)
-		&& jsonEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
+	const prototype: unknown = Object.getPrototypeOf(value);
+	return Array.isArray(value) || prototype === Object.prototype || prototype === null;
+}
+
+function sameEntries(a: object, b: object,
+	equal: (a: unknown, b: unknown) => boolean): boolean {
+	const keys = Object.keys(a);
+	return Array.isArray(a) === Array.isArray(b) && keys.length === Object.keys(b).length
+		&& keys.every(key => Object.hasOwn(b, key)
+			&& equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
