@@ -19,8 +19,10 @@ package org.apache.wicket.extensions.markup.html.form.select;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.FormTester;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -80,6 +82,7 @@ public class SelectTest extends WicketTestCase
 	 * WICKET-6553 option text
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void optionText()
 	{
 		SelectTestPage3 page = new SelectTestPage3();

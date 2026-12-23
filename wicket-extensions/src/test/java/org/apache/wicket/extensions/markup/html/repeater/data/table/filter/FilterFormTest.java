@@ -23,7 +23,9 @@ import java.util.Locale;
 import org.apache.wicket.Component;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.resource.loader.IStringResourceLoader;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 public class FilterFormTest extends WicketTestCase
@@ -39,6 +41,7 @@ public class FilterFormTest extends WicketTestCase
 	 * The css class from the resource bundle is written into the markup of the hidden fields.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void cssClassIsEscapedAsMarkup()
 	{
 		tester.getApplication().getResourceSettings().getStringResourceLoaders().add(0,

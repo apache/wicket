@@ -24,4 +24,13 @@ public interface WicketTestTag
 {
 
 	String SLOW = "SLOW";
+
+	/**
+	 * Marks tests of components that can write a value as markup, such as a label body, an option
+	 * body or a link text, and of what they escape by default. Attributes are not part of this
+	 * group: they are always escaped and have no path that writes raw markup.
+	 *
+	 * @since 12.0.0
+	 */
+	String RAW_MARKUP_SINK = "RAW_MARKUP_SINK";
 }

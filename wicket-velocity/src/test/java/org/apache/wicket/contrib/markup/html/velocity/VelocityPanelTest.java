@@ -16,9 +16,11 @@
  */
 package org.apache.wicket.contrib.markup.html.velocity;
 
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,6 +54,7 @@ public class VelocityPanelTest
 	 * Basic test
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void testVelocityPanel()
 	{
 		tester.startPage(VelocityPage.class);
@@ -62,6 +65,7 @@ public class VelocityPanelTest
 	 * Test with Wicket markup parsing
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void testVelocityPanelWithMarkupParsing()
 	{
 		tester.startPage(VelocityWithMarkupParsingPage.class);

@@ -83,4 +83,20 @@ class MetaDataHeaderItemTest
 			"<link rel=\"stylesheet\" href=\"\" title=\"&lt;script&gt;x=1&lt;/script&gt;\" />\n",
 			metaTag.generateString());
 	}
+
+	/**
+	 * The quote is escaped so it stays part of the attribute name. Note that
+	 * {@code Strings#escapeMarkup} leaves a space and an equals sign alone, so escaping a name is
+	 * not by itself a defence against a name that is built from untrusted input. Attribute names
+	 * are identifiers the application writes, not data.
+	 */
+	@Test
+	void testAttributeNameIsEscaped()
+	{
+		MetaDataHeaderItem metaTag = new MetaDataHeaderItem(MetaDataHeaderItem.META_TAG);
+		metaTag.addTagAttribute("data\"name", "value");
+
+		assertEquals("<meta data&quot;name=\"value\" />\n", metaTag.generateString(),
+			"the attribute name should be escaped");
+	}
 }
