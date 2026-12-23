@@ -137,17 +137,17 @@ final class ComponentMemory
 		{
 			component.setMarkupIdImpl(fixedMarkupId);
 		}
-		if (has(RAW_INPUT) || has(NULL_INPUT))
+		if (hasInput() && component instanceof FormComponent<?> field)
 		{
-			((FormComponent<?>)component).restoreRawInput(rawInput);
+			field.restoreRawInput(rawInput);
 		}
-		if (has(CHILD_IDS))
+		if (has(CHILD_IDS) && component instanceof RepeatingView repeater)
 		{
-			useChildIds((RepeatingView)component, usedChildIds);
+			useChildIds(repeater, usedChildIds);
 		}
-		if (has(CURRENT_PAGE))
+		if (has(CURRENT_PAGE) && component instanceof IPageable pageable)
 		{
-			((IPageable)component).setCurrentPage(currentPage);
+			pageable.setCurrentPage(currentPage);
 		}
 		if (has(MESSAGES))
 		{
@@ -192,6 +192,11 @@ final class ComponentMemory
 		{
 			repeater.newChildId();
 		}
+	}
+
+	boolean hasInput()
+	{
+		return has(RAW_INPUT) || has(NULL_INPUT);
 	}
 
 	private boolean has(int kind)

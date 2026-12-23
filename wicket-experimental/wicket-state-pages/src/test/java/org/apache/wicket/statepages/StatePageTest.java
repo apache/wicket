@@ -42,6 +42,8 @@ import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.TextField;
 import org.apache.wicket.markup.html.link.Link;
+import org.apache.wicket.markup.html.list.ListItem;
+import org.apache.wicket.markup.html.list.PageableListView;
 import org.apache.wicket.markup.html.panel.FeedbackPanel;
 import org.apache.wicket.markup.repeater.Item;
 import org.apache.wicket.markup.repeater.data.DataView;
@@ -262,6 +264,29 @@ class StatePageTest
 	}
 
 	@Test
+	void componentsOfAPartThatIsAddedForTheRender()
+	{
+		configuration = RuntimeConfigurationType.DEPLOYMENT;
+		tester.startPage(CustomersPage.class);
+		tester.clickLink("part:content:page2");
+		tester.assertLabel("part:content:numbers:2:value", "number 3");
+		String markupId = tester.getComponentFromLastRenderedPage("part:content").getMarkupId();
+
+		tester.clickLink("toggle", true);
+		tester.clickLink("toggle", true);
+		Rows.queries = 0;
+		tester.clickLink("part:content:refresh", true);
+		assertEquals(0, Rows.queries, "rows of the other table");
+		assertTrue(tester.getLastResponseAsString().contains("id=\"" + markupId + "\""),
+			"the browser finds what is updated");
+
+		tester.executeUrl("wicket/bookmarkable/" + CustomersPage.class.getName() + "?" +
+			tester.getLastRenderedPage().getPageId());
+		assertTrue(tester.getLastResponseAsString().contains(">number 3<"), "the current page");
+		assertEquals(1, Rows.queries);
+	}
+
+	@Test
 	void hiddenComponentCantBeCalled()
 	{
 		tester.startPage(CustomersPage.class);
@@ -409,6 +434,7 @@ class StatePageTest
 				}
 			});
 
+			add(new Part("part"));
 			add(new FeedbackPanel("feedback"));
 			Form<Void> form = new Form<>("form");
 			add(form);
@@ -478,7 +504,74 @@ class StatePageTest
 				<p wicket:id="details">the details</p>
 				<div wicket:id="rows"><b wicket:id="value"></b><a wicket:id="select">select</a></div>
 				<a wicket:id="next">next</a>
+				<div wicket:id="part"><div wicket:id="content"><a wicket:id="page2"></a>
+				<a wicket:id="refresh"></a>
+				<b wicket:id="numbers"><span wicket:id="value"></span></b></div></div>
 				</body></html>""");
+		}
+	}
+
+	/** Adds its content when it is rendered, like a panel with tabs does. */
+	private static class Part extends WebMarkupContainer
+	{
+		private static final long serialVersionUID = 1L;
+
+		private boolean added;
+
+		private Part(String id)
+		{
+			super(id);
+			add(new WebMarkupContainer("content"));
+		}
+
+		@Override
+		protected void onBeforeRender()
+		{
+			if (!added)
+			{
+				added = true;
+				addOrReplace(newContent());
+			}
+			super.onBeforeRender();
+		}
+
+		private static WebMarkupContainer newContent()
+		{
+			WebMarkupContainer content = new WebMarkupContainer("content");
+			content.setOutputMarkupId(true);
+			PageableListView<Integer> numbers = new PageableListView<>("numbers",
+				List.of(1, 2, 3, 4), 2)
+			{
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				protected void populateItem(ListItem<Integer> item)
+				{
+					item.add(new Label("value", "number " + item.getModelObject()));
+				}
+			};
+			content.add(numbers);
+			content.add(new Link<Void>("page2")
+			{
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				public void onClick()
+				{
+					numbers.setCurrentPage(1);
+				}
+			});
+			content.add(new AjaxLink<Void>("refresh")
+			{
+				private static final long serialVersionUID = 1L;
+
+				@Override
+				public void onClick(AjaxRequestTarget target)
+				{
+					target.add(content);
+				}
+			});
+			return content;
 		}
 	}
 

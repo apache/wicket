@@ -18,7 +18,10 @@ package org.apache.wicket.statepages;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
+import org.apache.wicket.model.IModel;
 import org.apache.wicket.util.lang.Args;
+import org.danekja.java.util.function.serializable.SerializableBiFunction;
+import org.danekja.java.util.function.serializable.SerializableFunction;
 
 /**
  * The settings of the {@link StatePage}s of an application.
@@ -49,6 +52,42 @@ public final class StatePages
 	public static void setStateCodec(Application application, IStateCodec codec)
 	{
 		application.setMetaData(CODEC, Args.notNull(codec, "codec"));
+	}
+
+	/**
+	 * Creates a model of a part of a state, for a panel that is given the model of the state.
+	 *
+	 * @param state
+	 *            the model of the state, which gets a new object when the part is changed
+	 * @param getter
+	 *            reads the part from the state
+	 * @param wither
+	 *            makes a copy of the state with another value for the part
+	 * @param <S>
+	 *            the type of the state
+	 * @param <R>
+	 *            the type of the part
+	 * @return a model that replaces the state when its object is set
+	 */
+	public static <S, R> IModel<R> bind(IModel<S> state, SerializableFunction<S, R> getter,
+		SerializableBiFunction<S, R, S> wither)
+	{
+		return new IModel<>()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public R getObject()
+			{
+				return getter.apply(state.getObject());
+			}
+
+			@Override
+			public void setObject(R object)
+			{
+				state.setObject(wither.apply(state.getObject(), object));
+			}
+		};
 	}
 
 	static IStateCodec getStateCodec()

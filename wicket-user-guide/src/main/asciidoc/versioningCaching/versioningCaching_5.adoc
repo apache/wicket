@@ -58,7 +58,9 @@ The method `build` has to add the same components each time. Whatever changes du
 
 The current page of a pageable component, input that could not be converted yet, feedback messages that were not rendered yet and generated markup ids are kept without being part of the state.
 
-A listener finds the repeaters of a restored page empty, unless it belongs to one of their items or there is a repeater in a form. This way the rows of a table are loaded only once, when the page is rendered. A listener should load data through its model or a service, not look for it among the items of a table.
+A component that only adds its children when it is rendered, such as a repeater or a panel with tabs, has them in a listener of a restored page if the listener belongs to one of them, or for a repeater in a form. Any other listener finds the repeaters empty. This way the rows of a table are only loaded beforehand when a link in a row is clicked. A listener should load data through its model or a service, not look for it among the items of a table.
+
+Components that keep something in a field need some care. The sorting of a `SortableDataProvider` is such a field, so implement `ISortableDataProvider` with a sort state that reads and writes the state of the page. A `ModalDialog` that is opened in a listener is closed once the page is restored, so add its content in `build` and show its overlay depending on the state. A panel with tabs takes a model for the selected tab. To make a model of a part of the state in a panel, use `StatePages.bind`. The state pages in `wicket-examples` show all of this.
 
 By default the state is written with Java serialization. `RecordStateCodec` writes records in a more compact format:
 

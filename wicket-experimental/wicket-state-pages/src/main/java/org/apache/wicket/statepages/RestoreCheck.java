@@ -41,7 +41,8 @@ final class RestoreCheck
 	 *            the copy
 	 * @param configured
 	 *            whether all components of the page were configured in this request, and not only
-	 *            those that an Ajax request rendered
+	 *            those that an Ajax request rendered. If not, only what is in rendered components is
+	 *            compared, as others may lack what they add for a render.
 	 * @return a description of each difference
 	 */
 	static List<String> differences(StatePage<?> page, StatePage<?> restored, boolean configured)
@@ -52,6 +53,10 @@ final class RestoreCheck
 
 		expected.forEach((path, component) -> {
 			Component other = actual.remove(path);
+			if (!configured && !component.getParent().hasBeenRendered())
+			{
+				return;
+			}
 			if (other == null)
 			{
 				differences.add(path + " was added");
@@ -73,7 +78,14 @@ final class RestoreCheck
 				}
 			}
 		});
-		actual.keySet().forEach(path -> differences.add(path + " was removed"));
+		actual.forEach((path, component) -> {
+			Component parent = component.getParent() == restored ? page
+				: expected.get(component.getParent().getPageRelativePath());
+			if (parent != null && (configured || parent.hasBeenRendered()))
+			{
+				differences.add(path + " was removed");
+			}
+		});
 		return differences;
 	}
 

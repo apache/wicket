@@ -18,6 +18,7 @@ package org.apache.wicket.statepages;
 
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,9 +90,9 @@ import org.slf4j.LoggerFactory;
  * that wasn't converted yet, feedback messages that weren't rendered yet and the current page of
  * pageable components.
  * <p>
- * The items of a repeater are loaded before a listener is called only if the listener belongs to
- * one of them, or if there is a repeater in a form. Any other listener finds the repeaters of a
- * restored page empty.
+ * Components that are only added for a render, as the items of a repeater, are added before a
+ * listener is called only if it belongs to one of them, or for a repeater in a form. Any other
+ * listener finds the repeaters of a restored page empty.
  * <p>
  * The page has to be bookmarkable: it is created with its constructor without arguments or with
  * {@link PageParameters}.
@@ -119,6 +120,8 @@ public abstract class StatePage<S> extends WebPage
 	private transient RequestCycle detachedIn;
 
 	private transient boolean fullyRendered;
+
+	private transient boolean partlyPrepared;
 
 	/**
 	 * Construct.
@@ -162,7 +165,12 @@ public abstract class StatePage<S> extends WebPage
 		{
 			state = newState();
 		}
-		build(new IModel<>()
+		build(stateModel());
+	}
+
+	private IModel<S> stateModel()
+	{
+		return new IModel<>()
 		{
 			private static final long serialVersionUID = 1L;
 
@@ -177,7 +185,7 @@ public abstract class StatePage<S> extends WebPage
 			{
 				setState(object);
 			}
-		});
+		};
 	}
 
 	/**
@@ -216,26 +224,12 @@ public abstract class StatePage<S> extends WebPage
 	 * @param <R>
 	 *            the type of the part
 	 * @return a model that replaces the state when its object is set
+	 * @see StatePages#bind(IModel, SerializableFunction, SerializableBiFunction)
 	 */
 	protected final <R> IModel<R> bind(SerializableFunction<S, R> getter,
 		SerializableBiFunction<S, R, S> wither)
 	{
-		return new IModel<>()
-		{
-			private static final long serialVersionUID = 1L;
-
-			@Override
-			public R getObject()
-			{
-				return getter.apply(getState());
-			}
-
-			@Override
-			public void setObject(R object)
-			{
-				setState(wither.apply(getState(), object));
-			}
-		};
+		return StatePages.bind(stateModel(), getter, wither);
 	}
 
 	/**
@@ -357,7 +351,8 @@ public abstract class StatePage<S> extends WebPage
 		if (memories != null)
 		{
 			memories.forEach((path, memory) -> {
-				if (isWithoutItems(path))
+				Component component = get(path);
+				if (component == null ? isStillShown(path) : isWithoutItems(component))
 				{
 					collected.merge(path, memory, ComponentMemory::withItemsOf);
 				}
@@ -367,10 +362,23 @@ public abstract class StatePage<S> extends WebPage
 	}
 
 	/**
-	 * @return whether the path is one of a repeater that has no items, or of one of these: when the
-	 *         items were not needed since the page was restored, the browser still shows them
+	 * @return whether the browser still shows a component that wasn't needed since the page was
+	 *         restored
 	 */
-	private boolean isWithoutItems(String path)
+	private boolean isStillShown(String path)
+	{
+		return partlyPrepared && !closestTo(path).hasBeenRendered();
+	}
+
+	private static boolean isWithoutItems(Component component)
+	{
+		return component instanceof AbstractRepeater repeater && repeater.size() == 0;
+	}
+
+	/**
+	 * @return the component with the longest path that the given one starts with
+	 */
+	private Component closestTo(String path)
 	{
 		Component closest = get(path);
 		for (int end = path.lastIndexOf(':'); closest == null && end > 0; end = path
@@ -378,7 +386,7 @@ public abstract class StatePage<S> extends WebPage
 		{
 			closest = get(path.substring(0, end));
 		}
-		return closest instanceof AbstractRepeater repeater && repeater.size() == 0;
+		return closest == null ? this : closest;
 	}
 
 	private static void collectMemory(Component component, Map<String, ComponentMemory> collected)
@@ -394,7 +402,7 @@ public abstract class StatePage<S> extends WebPage
 	{
 		if (memoriesToRestore != null)
 		{
-			ComponentMemory memory = memoriesToRestore.remove(component.getPageRelativePath());
+			ComponentMemory memory = memoriesToRestore.get(component.getPageRelativePath());
 			if (memory != null)
 			{
 				memory.restore(component);
@@ -407,7 +415,7 @@ public abstract class StatePage<S> extends WebPage
 	{
 		this.state = state;
 		previousRenderCount = renderCount;
-		memoriesToRestore = new LinkedHashMap<>(memories);
+		memoriesToRestore = memories;
 		this.memories = memories;
 
 		boolean frozen = setFreezePageId(true);
@@ -437,8 +445,9 @@ public abstract class StatePage<S> extends WebPage
 	}
 
 	/**
-	 * A listener relies on the components being configured, and on the items of repeaters if it
-	 * belongs to one of them. Items cost queries, so they are only added when they are needed.
+	 * A listener relies on the components being configured, and on those that are only added for a
+	 * render if it belongs to one of them. Adding them may cost queries, so only the parts of the
+	 * page that are needed are prepared.
 	 *
 	 * @param handler
 	 *            what the page was restored for
@@ -450,31 +459,10 @@ public abstract class StatePage<S> extends WebPage
 		boolean frozen = setFreezePageId(true);
 		try
 		{
-			if (complete || needsItems(handler))
+			partlyPrepared = !complete && prepareParts(handler);
+			if (!partlyPrepared)
 			{
-				try (FeedbackDelay delay = new FeedbackDelay(RequestCycle.get()))
-				{
-					beforeRender();
-					if (complete)
-					{
-						delay.beforeRender();
-					}
-					markRendering(false);
-				}
-			}
-			else
-			{
-				visitChildren(RepeatingView.class, (RepeatingView repeater, IVisit<Void> visit) -> {
-					ComponentMemory memory = memories.get(repeater.getPageRelativePath());
-					if (memory != null)
-					{
-						memory.skipItemIds(repeater);
-					}
-				});
-				if (!(handler instanceof RenderPageRequestHandler))
-				{
-					configureAll();
-				}
+				prepare(this, complete);
 			}
 
 			if (!complete)
@@ -490,29 +478,134 @@ public abstract class StatePage<S> extends WebPage
 		}
 	}
 
-	private boolean needsItems(IRequestHandler handler)
+	private static void prepare(Component component, boolean withFeedback)
 	{
-		if (handler instanceof RenderPageRequestHandler)
+		try (FeedbackDelay delay = new FeedbackDelay(RequestCycle.get()))
+		{
+			component.beforeRender();
+			if (withFeedback)
+			{
+				delay.beforeRender();
+			}
+			component.markRendering(false);
+		}
+	}
+
+	/**
+	 * @return <code>false</code> if the whole page has to be prepared instead
+	 */
+	private boolean prepareParts(IRequestHandler handler)
+	{
+		ListenerRequestHandler listener = handler instanceof ListenerRequestHandler candidate &&
+			candidate.getPage() == this ? candidate : null;
+		if (listener == null && !(handler instanceof RenderPageRequestHandler))
 		{
 			return false;
 		}
-		if (handler instanceof ListenerRequestHandler listener && listener.getPage() == this)
+
+		if (listener != null)
 		{
-			return get(listener.getComponentPath()) == null || hasRepeaterInForm();
+			// it may ask any component whether it is visible or enabled
+			configureAll();
 		}
+
+		for (String path : memories.keySet())
+		{
+			if (!isInRepeater(closestTo(path)) && !prepareFor(path))
+			{
+				return false;
+			}
+		}
+		if (listener != null && !prepareFor(listener.getComponentPath()))
+		{
+			return false;
+		}
+		prepareRepeatersInForms(listener != null);
+
+		visitChildren(RepeatingView.class, (RepeatingView repeater, IVisit<Void> visit) -> {
+			ComponentMemory memory = memories.get(repeater.getPageRelativePath());
+			if (memory != null)
+			{
+				memory.skipItemIds(repeater);
+			}
+		});
+		resetConfigured();
 		return true;
 	}
 
-	/** The fields in such a repeater are part of what is submitted. */
-	private boolean hasRepeaterInForm()
+	/**
+	 * Prepares the part of the page that adds a component which is missing.
+	 *
+	 * @return <code>false</code> if it is not known which part that is
+	 */
+	private boolean prepareFor(String path)
 	{
-		return visitChildren(AbstractRepeater.class,
-			(AbstractRepeater repeater, IVisit<Boolean> visit) -> {
-				if (repeater.findParent(Form.class) != null)
+		Component closest = closestTo(path);
+		// a placeholder may be there for the component that its parent adds
+		for (Component part : new Component[] { closest, closest.getParent() })
+		{
+			if (get(path) != null)
+			{
+				return true;
+			}
+			if (part == null || part == this)
+			{
+				return false;
+			}
+			if (!isConfiguredVisible(part))
+			{
+				return true;
+			}
+			prepare(part, false);
+			if (part instanceof AbstractRepeater)
+			{
+				return true;
+			}
+		}
+		return get(path) != null;
+	}
+
+	private static boolean isConfiguredVisible(Component component)
+	{
+		if (component.getParent() != null && !isConfiguredVisible(component.getParent()))
+		{
+			return false;
+		}
+		component.configure();
+		return component.determineVisibility();
+	}
+
+	private static boolean isInRepeater(Component component)
+	{
+		return component instanceof AbstractRepeater ||
+			component.findParent(AbstractRepeater.class) != null;
+	}
+
+	/**
+	 * The fields in such a repeater are part of what is submitted, and may have input that has to be
+	 * rendered again.
+	 */
+	private void prepareRepeatersInForms(boolean submit)
+	{
+		List<AbstractRepeater> repeaters = new ArrayList<>();
+		visitChildren(AbstractRepeater.class,
+			(AbstractRepeater repeater, IVisit<Void> visit) -> {
+				if (repeater.size() == 0 && repeater.findParent(Form.class) != null &&
+					(submit || hasInput(repeater.getPageRelativePath() + ':')) &&
+					isConfiguredVisible(repeater))
 				{
-					visit.stop(true);
+					repeaters.add(repeater);
+					visit.dontGoDeeper();
 				}
-			}) != null;
+			});
+		repeaters.forEach(repeater -> prepare(repeater, false));
+	}
+
+	private boolean hasInput(String prefix)
+	{
+		return memories.entrySet()
+			.stream()
+			.anyMatch(memory -> memory.getKey().startsWith(prefix) && memory.getValue().hasInput());
 	}
 
 	private void configureAll()
@@ -526,6 +619,11 @@ public abstract class StatePage<S> extends WebPage
 			}
 		});
 
+		resetConfigured();
+	}
+
+	private void resetConfigured()
+	{
 		internalResetConfigured();
 		visitChildren(Component.class,
 			(Component component, IVisit<Void> visit) -> component.internalResetConfigured());
