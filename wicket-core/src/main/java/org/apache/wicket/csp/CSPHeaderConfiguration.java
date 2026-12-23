@@ -27,6 +27,7 @@ import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
 import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.REQUIRE_TRUSTED_TYPES_FOR;
+import static org.apache.wicket.csp.CSPDirective.SANDBOX;
 import static org.apache.wicket.csp.CSPDirective.SCRIPT_SRC;
 import static org.apache.wicket.csp.CSPDirective.STYLE_SRC;
 import static org.apache.wicket.csp.CSPDirective.TRUSTED_TYPES;
@@ -42,7 +43,9 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.wicket.request.cycle.RequestCycle;
 
@@ -242,6 +245,39 @@ public class CSPHeaderConfiguration
 			add(TRUSTED_TYPES, TRUSTED_TYPES_POLICY);
 		}
 		return this;
+	}
+
+	/**
+	 * Adds the {@code sandbox} directive with the given values, which the browser treats like the
+	 * {@code sandbox} attribute of an {@code iframe}: without values, a document served with this
+	 * policy gets an opaque origin, runs no script, submits no form, opens no popup and does not
+	 * navigate the top-level page. Each value lifts one restriction again, for example
+	 * {@link CSPDirectiveSandboxValue#ALLOW_SCRIPTS}, which needs a {@code script-src} that allows
+	 * the scripts as well.
+	 * <p>
+	 * Values the directive already holds are not added again, and a {@code sandbox} without values
+	 * that is already configured takes the values given here. Called without values, the method
+	 * leaves a directive that holds values as it is. Use {@link #remove(CSPDirective)} with
+	 * {@link CSPDirective#SANDBOX} first to drop values. Browsers ignore this directive in a
+	 * {@code Content-Security-Policy-Report-Only} header.
+	 *
+	 * @param values
+	 *            The values to allow in the sandbox, none for a sandbox that allows nothing.
+	 * @return {@code this} for chaining
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration sandbox(CSPDirectiveSandboxValue... values)
+	{
+		List<CSPRenderable> existing = directives.get(SANDBOX);
+		if (values.length == 0)
+		{
+			return existing == null ? add(SANDBOX, CSPDirectiveSandboxValue.EMPTY) : this;
+		}
+		if (existing != null)
+		{
+			existing.remove(CSPDirectiveSandboxValue.EMPTY);
+		}
+		return add(SANDBOX, values);
 	}
 
 	/**
@@ -459,7 +495,9 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Renders this {@code CSPHeaderConfiguration} into an HTTP header. The returned String will be
-	 * in the form {@code "key1 value1a value1b; key2 value2a; key3 value3a value3b value3c"}.
+	 * in the form {@code "key1 value1a value1b; key2 value2a; key3 value3a value3b value3c"}. A
+	 * directive without values, such as a {@code sandbox} that allows nothing, is rendered as its
+	 * name alone.
 	 *
 	 * @param settings
 	 *            The {@link ContentSecurityPolicySettings} that renders the header.
@@ -471,11 +509,11 @@ public class CSPHeaderConfiguration
 	{
 		return directives.entrySet()
 			.stream()
-			.map(e -> e.getKey().getValue() + " "
-				+ e.getValue()
-					.stream()
-					.map(r -> r.render(settings, cycle))
-					.collect(Collectors.joining(" ")))
+			.map(e -> Stream
+				.concat(Stream.of(e.getKey().getValue()),
+					e.getValue().stream().map(r -> r.render(settings, cycle)))
+				.filter(Predicate.not(String::isEmpty))
+				.collect(Collectors.joining(" ")))
 			.collect(Collectors.joining("; "));
 	}
 }
