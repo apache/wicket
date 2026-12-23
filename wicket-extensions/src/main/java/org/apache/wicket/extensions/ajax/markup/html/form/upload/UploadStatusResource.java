@@ -26,6 +26,7 @@ import org.apache.wicket.protocol.http.servlet.MultipartServletWebRequestImpl;
 import org.apache.wicket.protocol.http.servlet.UploadInfo;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.AbstractResource;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * A resource that prints out basic statistics about the current upload. This resource is used to
@@ -71,7 +72,7 @@ class UploadStatusResource extends AbstractResource
 			public void writeData(final Attributes attributes)
 			{
 				attributes.getResponse().write("<html><body>|");
-				attributes.getResponse().write(status);
+				attributes.getResponse().write(Strings.escapeMarkup(status));
 				attributes.getResponse().write("|</body></html>");
 			}
 		});
