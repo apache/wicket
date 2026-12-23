@@ -403,7 +403,6 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 		this.state = state;
 		previousRenderCount = renderCount;
 		memoriesToRestore = new LinkedHashMap<>(memories);
-
 		this.memories = memories;
 
 		boolean frozen = setFreezePageId(true);
@@ -423,8 +422,8 @@ public abstract class StatePage<S extends Serializable> extends WebPage
 		}
 		else if (renderCount == 0)
 		{
-			memoriesToRestore = null;
 			detach();
+			memoriesToRestore = null;
 		}
 		else
 		{
