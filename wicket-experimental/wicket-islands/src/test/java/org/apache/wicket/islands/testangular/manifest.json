@@ -19,7 +19,11 @@
   },
   "_files": {
     "assets": [
+      "i18n/messages.json",
       "media/logo-5b6c.svg"
+    ],
+    "unversioned": [
+      "i18n/messages.json"
     ]
   }
 }

@@ -18,6 +18,7 @@ package org.apache.wicket.islands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -252,6 +253,40 @@ class IslandBuildTest extends IslandTestCase
 
 		tester.executeUrl("wicket-islands-build/angular/manifest.json");
 		assertEquals(404, tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	void letsBrowsersKeepAFileWithAHashInItsName()
+	{
+		tester.executeUrl("wicket-islands-build/angular/media/logo-5b6c.svg");
+
+		assertEquals("public", tester.getLastResponse().getHeader("Cache-Control"));
+		assertNull(tester.getLastResponse().getHeader("ETag"));
+	}
+
+	@Test
+	void asksAgainForAFileWithoutAHashInItsName()
+	{
+		tester.executeUrl("wicket-islands-build/angular/i18n/messages.json");
+
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals("{ \"title\": \"Rooms\" }\n", tester.getLastResponseAsString());
+		assertEquals("no-cache", tester.getLastResponse().getHeader("Cache-Control"));
+		String etag = tester.getLastResponse().getHeader("ETag");
+
+		tester.getRequest().setHeader("If-None-Match", etag);
+		tester.executeUrl("wicket-islands-build/angular/i18n/messages.json");
+
+		assertEquals(304, tester.getLastResponse().getStatus());
+		assertEquals("", tester.getLastResponseAsString());
+		assertEquals("no-cache", tester.getLastResponse().getHeader("Cache-Control"));
+		assertEquals(etag, tester.getLastResponse().getHeader("ETag"));
+
+		tester.getRequest().setHeader("If-None-Match", "W/\"earlier\"");
+		tester.executeUrl("wicket-islands-build/angular/i18n/messages.json");
+
+		assertEquals(200, tester.getLastResponse().getStatus());
+		assertEquals("{ \"title\": \"Rooms\" }\n", tester.getLastResponseAsString());
 	}
 
 	@Test

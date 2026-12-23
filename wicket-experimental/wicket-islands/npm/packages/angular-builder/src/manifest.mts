@@ -54,6 +54,14 @@ const STATS = 'browser-stats.json';
 
 const LOADER = /^islands-[0-9a-f]{12}\.js$/;
 
+const LAYERED = /\.layered-[0-9a-f]{12}\.css$/;
+
+/**
+ * The names the Angular CLI gives files with a content hash: that of a bundle, a named chunk or
+ * a media file, and that of another chunk, whose hash can have any case.
+ */
+const HASHED = /-[A-Z0-9]{8}(\.[a-z0-9]+)+$|(^|\/)chunk-[\w-]{8}\.js(\.map)?$/;
+
 /**
  * The files the build writes into its base rather than its browser output, which are not to be
  * served when the two are the same directory.
@@ -73,6 +81,7 @@ interface ManifestChunk {
 	css?: string[];
 	globalCss?: string[];
 	assets?: string[];
+	unversioned?: string[];
 }
 
 /**
@@ -91,6 +100,8 @@ export function outputDirectories(workspaceRoot: string, project: string | undef
  * Writes the loader module of a build, which imports its polyfills and then its main bundle,
  * and its manifest: the catch-all entry with the loader and the global CSS, an entry for each
  * script, and every other file of the browser output, so that Wicket serves exactly the build.
+ * Files whose name has no content hash, such as those copied from `public`, are listed as
+ * `unversioned` as well, so that browsers do not keep them for good.
  * The manifest is written last, through a rename, so that it never names a file that is not
  * there yet.
  *
@@ -108,7 +119,8 @@ export async function writeIslandsManifest(workspaceRoot: string, project: strin
 	const dirs = outputDirectories(workspaceRoot, project, options);
 	const metafile = await readMetafile(path.join(dirs.base, STATS));
 	const files = (await listFiles(dirs.browser))
-		.filter(file => dirs.browser !== dirs.base || !BUILD_FILES.has(file));
+		.filter(file => dirs.browser !== dirs.base || !BUILD_FILES.has(file))
+		.filter(file => !LAYERED.test(file));
 	const written = new Set(files);
 	const outputs = Object.entries(metafile.outputs).filter(([file]) => written.has(file));
 	const browserEntry = path.posix.normalize(options.browser.replaceAll('\\', '/'));
@@ -120,19 +132,10 @@ export async function writeIslandsManifest(workspaceRoot: string, project: strin
 	}
 	const polyfills = outputs.find(([file, output]) => file.endsWith('.js')
 		&& output.entryPoint?.startsWith('angular:polyfills'))?.[0];
-	const styles = globalStyles(options.styles ?? [], outputs);
-	if (globalCss === 'layered') {
-		for (const sheet of styles) {
-			const file = path.join(dirs.browser, sheet);
-			const css = await readFile(file, 'utf8');
-			const layered = wrapInLayer(css);
-			if (layered !== css) {
-				await writeFile(file, layered);
-			}
-		}
-	}
+	const built = globalStyles(options.styles ?? [], outputs);
+	const styles = globalCss === 'layered' ? await writeLayered(dirs.browser, built) : built;
 
-	const loader = await writeLoader(dirs.browser, [polyfills, main], files);
+	const loader = await writeLoader(dirs.browser, [polyfills, main]);
 	const scripts = files.filter(file => file.endsWith('.js') && !LOADER.test(file));
 	const manifest: Record<string, ManifestChunk> = {
 		[CATCH_ALL]: {
@@ -148,13 +151,19 @@ export async function writeIslandsManifest(workspaceRoot: string, project: strin
 		manifest[chunkKey(script)] = { file: script };
 	}
 	const listed = new Set([loader, ...scripts, ...styles]);
-	manifest._files = { assets: files.filter(file => !listed.has(file) && !LOADER.test(file)) };
+	const hashed = new Set(outputs.map(([file]) => file).filter(file => HASHED.test(file)));
+	const others = files.filter(file => !LOADER.test(file));
+	manifest._files = {
+		assets: others.filter(file => !listed.has(file)),
+		unversioned: others.filter(file => !hashed.has(file))
+	};
 
 	const target = path.join(dirs.browser, MANIFEST);
 	await mkdir(path.dirname(target), { recursive: true });
 	const temporary = `${target}.${process.pid}.tmp`;
 	await writeFile(temporary, `${JSON.stringify(manifest, null, 2)}\n`);
 	await rename(temporary, target);
+	await removeEarlier(dirs.browser, [loader, ...styles]);
 	return target;
 }
 
@@ -196,22 +205,43 @@ function globalStyles(styles: readonly (string | StyleEntry)[],
 }
 
 /**
- * Writes the module that imports the given scripts in order, under a name that changes with
- * them, and removes the loaders of earlier builds.
+ * Writes a copy of each sheet wrapped in the global layer, under a name that changes with it: the
+ * hash in the name the build gave the sheet does not tell whether it is wrapped.
  */
-async function writeLoader(dir: string, scripts: (string | undefined)[],
-	files: string[]): Promise<string> {
+async function writeLayered(dir: string, sheets: readonly string[]): Promise<string[]> {
+	return Promise.all(sheets.map(async sheet => {
+		const css = wrapInLayer(await readFile(path.join(dir, sheet), 'utf8'));
+		const layered = sheet.replace(/\.css$/, `.layered-${contentHash(css)}.css`);
+		await writeFile(path.join(dir, layered), css);
+		return layered;
+	}));
+}
+
+/**
+ * Writes the module that imports the given scripts in order, under a name that changes with
+ * them.
+ */
+async function writeLoader(dir: string, scripts: (string | undefined)[]): Promise<string> {
 	const content = scripts.filter(file => file !== undefined)
 		.map(file => `import './${file}';\n`).join('');
-	const hash = createHash('sha256').update(content).digest('hex').slice(0, 12);
-	const loader = `islands-${hash}.js`;
+	const loader = `islands-${contentHash(content)}.js`;
 	await writeFile(path.join(dir, loader), content);
-	for (const file of files) {
-		if (LOADER.test(file) && file !== loader) {
+	return loader;
+}
+
+function contentHash(content: string): string {
+	return createHash('sha256').update(content).digest('hex').slice(0, 12);
+}
+
+/**
+ * Removes the loaders and layered sheets of earlier builds, once no manifest names them.
+ */
+async function removeEarlier(dir: string, current: readonly string[]): Promise<void> {
+	for (const file of await listFiles(dir)) {
+		if ((LOADER.test(file) || LAYERED.test(file)) && !current.includes(file)) {
 			await rm(path.join(dir, file), { force: true });
 		}
 	}
-	return loader;
 }
 
 /**

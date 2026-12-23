@@ -18,12 +18,16 @@ package org.apache.wicket.islands;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.wicket.RuntimeConfigurationType;
+import org.apache.wicket.islands.modules.ViteManifestModuleLoader;
+import org.apache.wicket.request.resource.PackageResourceReference;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,5 +62,27 @@ class IslandDeploymentModeTest extends IslandTestCase
 
 		assertSame(angular.getManifestModuleLoader(),
 			IslandSettings.get().getModuleLoader("screen-list"));
+	}
+
+	@Test
+	void looksForAMissingManifestOnce()
+	{
+		AtomicInteger lookups = new AtomicInteger();
+		ViteManifestModuleLoader loader = new ViteManifestModuleLoader("missing/", "manifest.json",
+			new PackageResourceReference(IslandDeploymentModeTest.class, "missing"))
+		{
+			@Override
+			protected ClassLoader getClassLoader()
+			{
+				lookups.incrementAndGet();
+				return super.getClassLoader();
+			}
+		};
+
+		assertFalse(loader.hasEntry("test-island"));
+		assertFalse(loader.hasEntry("test-island"));
+		assertNull(loader.getManifest());
+
+		assertEquals(1, lookups.get());
 	}
 }

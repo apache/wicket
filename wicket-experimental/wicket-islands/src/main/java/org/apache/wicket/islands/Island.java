@@ -296,12 +296,6 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	}
 
 	/**
-	 * Lets island calls reach a page Wicket recreated after the original expired. The recreated
-	 * island has a new key, so the call is answered as expired instead of being handled. Other
-	 * behaviors on the island are only called on such a page when they would be on any component,
-	 * see {@link org.apache.wicket.Component#canCallListenerAfterExpiry()}.
-	 */
-	/**
 	 * Sets whether this island brings the global style sheets of its build, such as the theme and
 	 * the reset of an Angular application's <code>styles</code>, which a whole screen wants and an
 	 * island embedded in a Wicket page, such as a form field, does not. Islands want them by
@@ -341,6 +335,12 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 		return island.isGlobalStyles();
 	}
 
+	/**
+	 * Lets island calls reach a page Wicket recreated after the original expired. The recreated
+	 * island has a new key, so the call is answered as expired instead of being handled. Other
+	 * behaviors on the island are only called on such a page when they would be on any component,
+	 * see {@link org.apache.wicket.Component#canCallListenerAfterExpiry()}.
+	 */
 	@Override
 	public boolean canCallListenerAfterExpiry()
 	{

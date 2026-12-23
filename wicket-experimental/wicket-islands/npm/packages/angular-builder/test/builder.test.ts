@@ -31,6 +31,7 @@ interface Chunk {
 	css?: string[];
 	globalCss?: string[];
 	assets?: string[];
+	unversioned?: string[];
 }
 
 type Manifest = Record<string, Chunk>;
@@ -134,6 +135,17 @@ describe('the application builder', () => {
 			expect(manifest._files.assets).toContain('lazy.css');
 		});
 
+	it('marks the files without a content hash in their name', async () => {
+		const production = await manifestOf(await build('production'));
+		expect(production._files.unversioned).toEqual(['i18n/messages-dutchnl.json', 'lazy.css']);
+
+		const development = await manifestOf(await build('development'));
+		expect(development._files.unversioned).toEqual(expect.arrayContaining(['main.js',
+			'main.js.map', 'polyfills.js', 'styles.css', 'media/logo.svg']));
+		expect(development._files.unversioned!.filter(file => /^(chunk|islands)-/.test(file)))
+			.toEqual([]);
+	});
+
 	it('serves the lazy chunks', async () => {
 		const dir = await build('production');
 		const manifest = await manifestOf(dir);
@@ -166,8 +178,12 @@ describe('the application builder', () => {
 
 	it('wraps the global CSS in a layer', async () => {
 		const dir = await build('layered');
-		const [styles] = (await manifestOf(dir))['*'].globalCss!;
+		const manifest = await manifestOf(dir);
+		const [styles] = manifest['*'].globalCss!;
 
+		expect(styles).toMatch(/^styles-\w+\.layered-[0-9a-f]{12}\.css$/);
+		expect(manifest._files.unversioned).not.toContain(styles);
+		expect(listed(manifest)).toEqual(await filesOf(dir));
 		expect(await readFile(path.join(dir, styles), 'utf8'))
 			.toMatch(/^@layer wicket-islands\.global\{body\{/);
 	});

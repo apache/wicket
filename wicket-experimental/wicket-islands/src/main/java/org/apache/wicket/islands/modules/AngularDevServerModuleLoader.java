@@ -16,13 +16,13 @@
  */
 package org.apache.wicket.islands.modules;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.CompletableFuture;
 
 import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
@@ -36,7 +36,8 @@ import org.apache.wicket.util.string.Strings;
  * change to a component shows at once. The dev server builds the application's entry,
  * <code>main.js</code>, with all its island types, and serves its polyfills and global style
  * sheets under fixed names, which this loader renders when the dev server has them. It asks the
- * dev server which ones it has at most every few seconds.
+ * dev server which ones it has at the first render, which waits for the answer, and again at most
+ * every few seconds, in the background.
  * <p>
  * The page loads the modules from the dev server's origin, so the dev server has to allow that
  * origin, and the Content Security Policy has to allow connections to it, over HTTP and WebSocket.
@@ -49,14 +50,27 @@ public class AngularDevServerModuleLoader implements IIslandModuleLoader
 
 	private static final Duration TIMEOUT = Duration.ofSeconds(2);
 
+	private static final HttpClient CLIENT = HttpClient.newBuilder()
+		.connectTimeout(TIMEOUT)
+		.build();
+
 	private final String devServerUrl;
 
-	private final HttpClient client = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
+	private volatile Check latest;
 
-	private volatile Files files;
-
-	private record Files(boolean polyfills, boolean styles, Instant checked)
+	private record Files(boolean polyfills, boolean styles)
 	{
+	}
+
+	/**
+	 * A question to the dev server, and the files known until it is answered.
+	 */
+	private record Check(CompletableFuture<Files> answer, Files previous, Instant started)
+	{
+		Files files()
+		{
+			return previous == null ? answer.join() : answer.getNow(previous);
+		}
 	}
 
 	/**
@@ -111,37 +125,29 @@ public class AngularDevServerModuleLoader implements IIslandModuleLoader
 
 	private Files files()
 	{
-		Files current = files;
+		Check check = latest;
 		Instant now = Instant.now();
-		if (current == null || current.checked().plus(RECHECK).isBefore(now))
+		if (check == null || check.started().plus(RECHECK).isBefore(now))
 		{
-			current = new Files(exists("polyfills.js"), exists("styles.css"), now);
-			files = current;
+			Files previous = check == null ? null : check.files();
+			check = new Check(exists("polyfills.js").thenCombine(exists("styles.css"), Files::new),
+				previous, now);
+			latest = check;
 		}
-		return current;
+		return check.files();
 	}
 
 	/**
 	 * Whether the dev server serves a file; {@code true} when it cannot be asked, so that the
 	 * browser reports why the islands do not load.
 	 */
-	private boolean exists(String file)
+	private CompletableFuture<Boolean> exists(String file)
 	{
 		HttpRequest request = HttpRequest.newBuilder(URI.create(devServerUrl + "/" + file))
+			.method("HEAD", HttpRequest.BodyPublishers.noBody())
 			.timeout(TIMEOUT)
 			.build();
-		try
-		{
-			return client.send(request, HttpResponse.BodyHandlers.discarding()).statusCode() != 404;
-		}
-		catch (IOException e)
-		{
-			return true;
-		}
-		catch (InterruptedException e)
-		{
-			Thread.currentThread().interrupt();
-			return true;
-		}
+		return CLIENT.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+			.handle((response, failure) -> failure != null || response.statusCode() != 404);
 	}
 }

@@ -32,6 +32,12 @@
                 "inject": false
               }
             ],
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "public"
+              }
+            ],
             "stylePreprocessorOptions": {
               "includePaths": [
                 "src/theme"

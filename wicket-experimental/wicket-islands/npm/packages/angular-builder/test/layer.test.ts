@@ -30,10 +30,24 @@ describe('wrapInLayer', () => {
 			+ '@keyframes spin{to{rotate:1turn}}';
 
 		expect(wrapInLayer(css)).toBe('@charset "UTF-8";\n/* theme */\n'
-			+ '@import url("https://x.test/a;b.css") screen;'
+			+ '@import url("https://x.test/a;b.css") layer(wicket-islands.global) screen;'
 			+ '@namespace svg url(http://www.w3.org/2000/svg);'
 			+ '@layer wicket-islands.global{'
 			+ '@font-face{font-family:a}@keyframes spin{to{rotate:1turn}}\n}\n');
+	});
+
+	it.each([
+		['@import "a.css";', '@import "a.css" layer(wicket-islands.global);'],
+		['@import\'a.css\'print;', '@import\'a.css\' layer(wicket-islands.global)print;'],
+		['@import url(https://x.test/a.css);',
+			'@import url(https://x.test/a.css) layer(wicket-islands.global);'],
+		['@import url( \'a.css\' ) supports(display: grid) screen;',
+			'@import url( \'a.css\' ) layer(wicket-islands.global) supports(display: grid) screen;'],
+		['@import "a.css" layer(theme) screen;', '@import "a.css" layer(theme) screen;'],
+		['@import "a.css" layer;', '@import "a.css" layer;']
+	])('imports into the layer: %s', (statement, layered) => {
+		expect(wrapInLayer(`${statement}a{color:red}`))
+			.toBe(`${layered}@layer wicket-islands.global{a{color:red}\n}\n`);
 	});
 
 	it('leaves a sheet it wrapped before as it is', () => {

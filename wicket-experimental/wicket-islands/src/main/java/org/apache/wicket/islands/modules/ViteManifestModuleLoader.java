@@ -64,6 +64,8 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 
 	private volatile boolean manifestMissing;
 
+	private volatile boolean manifestMissingLogged;
+
 	/**
 	 * @param basePath
 	 *            the classpath location of the build's output directory, ending in a slash
@@ -96,7 +98,14 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 	 */
 	public ViteManifest getManifest()
 	{
-		return readManifest(true);
+		ViteManifest current = readManifest();
+		if (current == null && !manifestMissingLogged)
+		{
+			manifestMissingLogged = true;
+			LOG.warn("No Vite manifest at '{}{}' on the classpath: islands are rendered without "
+				+ "their JavaScript modules.", basePath, manifestFile);
+		}
+		return current;
 	}
 
 	/**
@@ -108,11 +117,11 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 	 */
 	public boolean hasEntry(String islandType)
 	{
-		ViteManifest current = readManifest(false);
+		ViteManifest current = readManifest();
 		return current != null && current.findEntry(islandType) != null;
 	}
 
-	private ViteManifest readManifest(boolean warnIfMissing)
+	private ViteManifest readManifest()
 	{
 		boolean development = Application.get().usesDevelopmentConfig();
 		if (!development && (manifest != null || manifestMissing))
@@ -123,16 +132,12 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 		URL url = getClassLoader().getResource(basePath + manifestFile);
 		if (url == null)
 		{
-			if (warnIfMissing && !manifestMissing)
-			{
-				manifestMissing = true;
-				LOG.warn("No Vite manifest at '{}{}' on the classpath: islands are rendered without "
-					+ "their JavaScript modules.", basePath, manifestFile);
-			}
+			manifestMissing = true;
 			manifest = null;
 			return null;
 		}
 		manifestMissing = false;
+		manifestMissingLogged = false;
 		try
 		{
 			Instant modified = development ? Connections.getLastModified(url) : null;
