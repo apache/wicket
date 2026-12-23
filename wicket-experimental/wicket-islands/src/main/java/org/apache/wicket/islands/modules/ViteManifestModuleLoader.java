@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 import org.apache.wicket.Application;
@@ -28,6 +29,7 @@ import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.head.JavaScriptReferenceType;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.util.io.Connections;
@@ -41,7 +43,8 @@ import org.slf4j.LoggerFactory;
  * The build's output directory is expected under a base path on the classpath, with Vite's
  * manifest in it. Each island type is an input of the build whose name is the island type; its
  * entry module and style sheets are rendered from the manifest, and served by an
- * {@link IslandAssetResource} mounted under the given reference.
+ * {@link IslandAssetResource} mounted under the given reference. A build with a
+ * {@linkplain ViteManifest#CATCH_ALL catch-all} entry serves every other type from that entry.
  *
  * @since 12.0.0
  */
@@ -60,6 +63,8 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 	private volatile Instant manifestModified;
 
 	private volatile boolean manifestMissing;
+
+	private volatile boolean manifestMissingLogged;
 
 	/**
 	 * @param basePath
@@ -93,6 +98,31 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 	 */
 	public ViteManifest getManifest()
 	{
+		ViteManifest current = readManifest();
+		if (current == null && !manifestMissingLogged)
+		{
+			manifestMissingLogged = true;
+			LOG.warn("No Vite manifest at '{}{}' on the classpath: islands are rendered without "
+				+ "their JavaScript modules.", basePath, manifestFile);
+		}
+		return current;
+	}
+
+	/**
+	 * @param islandType
+	 *            an island type
+	 * @return whether the build has an entry of its own for the type, not counting a
+	 *         {@linkplain ViteManifest#CATCH_ALL catch-all}; {@code false} without a build, which
+	 *         is not logged
+	 */
+	public boolean hasEntry(String islandType)
+	{
+		ViteManifest current = readManifest();
+		return current != null && current.findEntry(islandType) != null;
+	}
+
+	private ViteManifest readManifest()
+	{
 		boolean development = Application.get().usesDevelopmentConfig();
 		if (!development && (manifest != null || manifestMissing))
 		{
@@ -102,16 +132,12 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 		URL url = getClassLoader().getResource(basePath + manifestFile);
 		if (url == null)
 		{
-			if (!manifestMissing)
-			{
-				manifestMissing = true;
-				LOG.warn("No Vite manifest at '{}{}' on the classpath: islands are rendered without "
-					+ "their JavaScript modules.", basePath, manifestFile);
-			}
+			manifestMissing = true;
 			manifest = null;
 			return null;
 		}
 		manifestMissing = false;
+		manifestMissingLogged = false;
 		try
 		{
 			Instant modified = development ? Connections.getLastModified(url) : null;
@@ -148,13 +174,7 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 			return;
 		}
 
-		String key = current.findEntry(islandType);
-		if (key == null)
-		{
-			throw new IllegalStateException("The Vite manifest at '" + basePath + manifestFile +
-				"' has no entry for island type '" + islandType + "'");
-		}
-
+		String key = findEntry(current, islandType);
 		for (String css : current.collectCss(key))
 		{
 			response.render(CssHeaderItem.forReference(assets, toParameters(css), null));
@@ -162,6 +182,60 @@ public class ViteManifestModuleLoader implements IIslandModuleLoader
 		response.render(JavaScriptHeaderItem
 			.forReference(assets, toParameters(current.getChunk(key).file()), null)
 			.setType(JavaScriptReferenceType.MODULE));
+	}
+
+	@Override
+	public void renderGlobalStyles(String islandType, IHeaderResponse response)
+	{
+		ViteManifest current = getManifest();
+		if (current == null)
+		{
+			return;
+		}
+		for (String css : globalCss(current, islandType))
+		{
+			response.render(CssHeaderItem.forReference(assets, toParameters(css), null));
+		}
+	}
+
+	@Override
+	public boolean hasGlobalStyles(String islandType)
+	{
+		ViteManifest current = getManifest();
+		return current != null && !globalCss(current, islandType).isEmpty();
+	}
+
+	/**
+	 * The URL of the catch-all entry, for a build that has one: such a build registers all its
+	 * island types at once.
+	 */
+	@Override
+	public CharSequence getBuildUrl(String islandType)
+	{
+		ViteManifest current = getManifest();
+		if (current == null || !current.hasCatchAll())
+		{
+			return null;
+		}
+		String file = current.getChunk(current.findEntry(ViteManifest.CATCH_ALL)).file();
+		return RequestCycle.get().urlFor(assets, toParameters(file));
+	}
+
+	private List<String> globalCss(ViteManifest current, String islandType)
+	{
+		List<String> css = current.getChunk(findEntry(current, islandType)).globalCss();
+		return css != null ? css : List.of();
+	}
+
+	private String findEntry(ViteManifest current, String islandType)
+	{
+		String key = current.findEntryServing(islandType);
+		if (key == null)
+		{
+			throw new IllegalStateException("The Vite manifest at '" + basePath + manifestFile +
+				"' has no entry for island type '" + islandType + "'");
+		}
+		return key;
 	}
 
 	private static PageParameters toParameters(String file)
