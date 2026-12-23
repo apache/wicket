@@ -150,6 +150,11 @@ public class WebSocketSettings
 	 */
 	private long asynchronousPushTimeout = -1;
 
+	/**
+	 * Whether the messages of a client keep the HTTP session of its connection alive
+	 */
+	private boolean sessionKeptAliveByMessages = false;
+
 	public boolean shouldNotifyOnCloseEvent(int closeCode)
 	{
 		return notifyOnCloseEvent == null || notifyOnCloseEvent.apply(closeCode);
@@ -442,6 +447,46 @@ public class WebSocketSettings
 	public Integer getSecurePort()
 	{
 		return securePort.get();
+	}
+
+	/**
+	 * Sets whether a message that a client sends over a WebSocket connection counts as activity in
+	 * the HTTP session the connection was opened on, as a request in that session does.
+	 * <p>
+	 * A WebSocket connection lasts no longer than its HTTP session, and by default only requests
+	 * count as activity in that session: a client that keeps sending messages without making a
+	 * request sees the session time out, and with it the connection. With {@code true}, every
+	 * message is reported to the servlet container as an access to the session, with the
+	 * {@link jakarta.servlet.http.HttpSession.Accessor} that Servlet 6.1 provides for accessing a
+	 * session outside a request, so the session does not time out while the client sends
+	 * messages. A client that sends messages at an interval, to keep its connection open for
+	 * example, then keeps the session alive for as long as it is connected.
+	 * <p>
+	 * What the server pushes to a client does not count as activity either way. Neither do the
+	 * messages of a connection that was opened before the id of its session changed, as
+	 * {@link org.apache.wicket.Session#changeSessionId()} does at sign in, because the accessor
+	 * reaches the session only under the id it had. A servlet container that offers no
+	 * {@link jakarta.servlet.http.HttpSession.Accessor} ignores this setting.
+	 *
+	 * @param sessionKeptAliveByMessages
+	 *            {@code true} for the messages of the clients to keep their HTTP sessions alive
+	 * @return {@code this}, for chaining
+	 * @since 12.0.0
+	 */
+	public WebSocketSettings setSessionKeptAliveByMessages(boolean sessionKeptAliveByMessages)
+	{
+		this.sessionKeptAliveByMessages = sessionKeptAliveByMessages;
+		return this;
+	}
+
+	/**
+	 * @return whether the messages of a client keep the HTTP session of its connection alive
+	 * @see #setSessionKeptAliveByMessages(boolean)
+	 * @since 12.0.0
+	 */
+	public boolean isSessionKeptAliveByMessages()
+	{
+		return sessionKeptAliveByMessages;
 	}
 
 	/**

@@ -129,7 +129,7 @@ class MultiFileUploadFieldTest extends WicketTestCase
 
 		String response = tester.getLastResponseAsString();
 		assertTrue(response.contains("wicket-mfu-caption"), response);
-		assertTrue(response.matches("(?s).*class=\"wicket-mfu-caption\"[^>]*style=\"display:none\".*"), response);
+		assertTrue(response.matches("(?s).*class=\"wicket-mfu-caption\"[^>]*hidden=\"\".*"), response);
 	}
 
 	/**
@@ -148,7 +148,7 @@ class MultiFileUploadFieldTest extends WicketTestCase
 
 		String response = tester.getLastResponseAsString();
 		assertTrue(response.contains("wicket-mfu-caption"), response);
-		assertFalse(response.matches("(?s).*class=\"wicket-mfu-caption\"[^>]*style=\"display:none\".*"), response);
+		assertFalse(response.matches("(?s).*class=\"wicket-mfu-caption\"[^>]*hidden=\"\".*"), response);
 	}
 
 	/**

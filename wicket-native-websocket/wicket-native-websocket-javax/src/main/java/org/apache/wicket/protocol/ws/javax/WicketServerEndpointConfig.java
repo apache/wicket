@@ -151,6 +151,11 @@ public class WicketServerEndpointConfig implements ServerEndpointConfig
 				{
 					userProperties.put(JavaxUpgradeHttpRequest.CONTEXT_PATH, ((HttpSession)httpSession)
 						.getServletContext().getContextPath());
+					HttpSession.Accessor accessor = ((HttpSession)httpSession).getAccessor();
+					if (accessor != null)
+					{
+						userProperties.put(JavaxUpgradeHttpRequest.SESSION_ACCESSOR, accessor);
+					}
 				}
 			}
 

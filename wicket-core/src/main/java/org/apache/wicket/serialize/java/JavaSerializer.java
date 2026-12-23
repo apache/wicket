@@ -20,6 +20,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.NotSerializableException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.ObjectStreamClass;
@@ -76,6 +77,12 @@ public class JavaSerializer implements ISerializer
 	private final String applicationKey;
 
 	/**
+	 * Optional {@link ObjectInputFilter} applied to every {@link ObjectInputStream} created by
+	 * this serializer.
+	 */
+	private volatile ObjectInputFilter objectInputFilter;
+
+	/**
 	 * Construct.
 	 * 
 	 * @param applicationKey
@@ -83,7 +90,55 @@ public class JavaSerializer implements ISerializer
 	 */
 	public JavaSerializer(final String applicationKey)
 	{
+		this(applicationKey, null);
+	}
+
+	/**
+	 * Construct with an optional {@link ObjectInputFilter} applied during deserialization.
+	 *
+	 * @param applicationKey
+	 *            the name of the application
+	 * @param objectInputFilter
+	 *            the filter to apply when deserializing, or {@code null} to rely solely on the
+	 *            JVM-wide serialization filter
+	 * @since 12.0.0
+	 */
+	public JavaSerializer(final String applicationKey, final ObjectInputFilter objectInputFilter)
+	{
 		this.applicationKey = applicationKey;
+		this.objectInputFilter = objectInputFilter;
+	}
+
+	/**
+	 * Gets the {@link ObjectInputFilter} configured on this serializer.
+	 *
+	 * @return the configured filter, or {@code null} if none is set
+	 * @since 12.0.0
+	 */
+	public ObjectInputFilter getObjectInputFilter()
+	{
+		return objectInputFilter;
+	}
+
+	/**
+	 * Sets an {@link ObjectInputFilter} to restrict classes and stream limits (such as maximum
+	 * depth, references, array length and bytes) accepted during deserialization.
+	 * <p>
+	 * When a JVM-wide serialization filter or filter factory is already active on the created
+	 * {@link ObjectInputStream}, the configured filter is composed with it via
+	 * {@link ObjectInputFilter#merge(ObjectInputFilter, ObjectInputFilter)} so that a rejection
+	 * from either filter is honoured.
+	 *
+	 * @param objectInputFilter
+	 *            the filter to apply (for example from
+	 *            {@link ObjectInputFilter.Config#createFilter(String)}), or {@code null} to clear
+	 * @return {@code this} for chaining
+	 * @since 12.0.0
+	 */
+	public JavaSerializer setObjectInputFilter(final ObjectInputFilter objectInputFilter)
+	{
+		this.objectInputFilter = objectInputFilter;
+		return this;
 	}
 
 	@Override
@@ -181,7 +236,15 @@ public class JavaSerializer implements ISerializer
 	 */
 	protected ObjectInputStream newObjectInputStream(InputStream in) throws IOException
 	{
-		return new ClassResolverObjectInputStream(in);
+		ObjectInputStream ois = new ClassResolverObjectInputStream(in);
+		ObjectInputFilter filter = this.objectInputFilter;
+		if (filter != null)
+		{
+			ObjectInputFilter existing = ois.getObjectInputFilter();
+			ois.setObjectInputFilter(
+				existing != null ? ObjectInputFilter.merge(filter, existing) : filter);
+		}
+		return ois;
 	}
 
 	/**

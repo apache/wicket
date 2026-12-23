@@ -21,6 +21,7 @@ import org.apache.wicket.Page;
 import org.apache.wicket.PageReference;
 import org.apache.wicket.Session;
 import org.apache.wicket.devutils.DevUtilsPage;
+import org.apache.wicket.devutils.GoBackLink;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.image.Image;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
@@ -61,6 +62,7 @@ public final class InspectorPage extends DevUtilsPage
 
 		add(new EnhancedPageView("page", page));
 		add(new Image("bug", new PackageResourceReference(InspectorPage.class, "bug.png")));
+		add(new GoBackLink("goBack"));
 		add(new BookmarkablePageLink<>("allsessions", LiveSessionsPage.class));
 		add(new Label("wicketVersion", getApplication().getFrameworkSettings().getVersion()));
 	}

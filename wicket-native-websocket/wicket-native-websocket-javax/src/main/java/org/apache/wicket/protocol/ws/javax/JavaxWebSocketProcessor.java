@@ -18,6 +18,7 @@ package org.apache.wicket.protocol.ws.javax;
 
 import java.nio.ByteBuffer;
 
+import jakarta.servlet.http.HttpSession;
 import jakarta.websocket.EndpointConfig;
 import jakarta.websocket.MessageHandler;
 import jakarta.websocket.Session;
@@ -33,6 +34,8 @@ import org.apache.wicket.protocol.ws.api.AbstractWebSocketProcessor;
  */
 public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 {
+	private final HttpSession.Accessor sessionAccessor;
+
 	/**
 	 * Constructor.
 	 *
@@ -46,7 +49,15 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	public JavaxWebSocketProcessor(final Session session, final WebApplication application,
 		EndpointConfig endpointConfig)
 	{
-		super(new JavaxUpgradeHttpRequest(session, endpointConfig), application);
+		this(new JavaxUpgradeHttpRequest(session, endpointConfig), session, application);
+	}
+
+	private JavaxWebSocketProcessor(final JavaxUpgradeHttpRequest request, final Session session,
+		final WebApplication application)
+	{
+		super(request, application);
+
+		sessionAccessor = request.getSessionAccessor();
 
 		onConnect(new JavaxWebSocketConnection(session, this));
 
@@ -57,6 +68,27 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	@Override
 	public void onOpen(Object containerConnection)
 	{
+	}
+
+	/**
+	 * Accesses the HTTP session through the {@link HttpSession.Accessor} obtained during the
+	 * handshake.
+	 */
+	@Override
+	protected void accessSession()
+	{
+		if (sessionAccessor != null)
+		{
+			try
+			{
+				sessionAccessor.access(session -> {
+				});
+			}
+			catch (IllegalStateException ended)
+			{
+				// ended, or its id changed: the lookup of the session for the message decides
+			}
+		}
 	}
 
 	private class StringMessageHandler implements MessageHandler.Whole<String>

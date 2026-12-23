@@ -19,15 +19,22 @@ package org.apache.wicket.serialize.java;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InvalidClassException;
 import java.io.NotSerializableException;
+import java.io.ObjectInputFilter;
+import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.io.Serializable;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.core.util.objects.checker.CheckingObjectOutputStream;
@@ -201,6 +208,110 @@ class JavaSerializerTest extends WicketTestCase
 				throw new NotSerializableException();
 			}
 			throw new IllegalStateException("Cannot serialize me twice!");
+		}
+	}
+
+	@Test
+	void objectInputFilterAllowsPermittedClass()
+	{
+		ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+			AllowedPayload.class.getName() + ";!*");
+		JavaSerializer serializer = new JavaSerializer("JavaSerializerTest-filter-allow", filter);
+		assertSame(filter, serializer.getObjectInputFilter());
+
+		byte[] bytes = serializer.serialize(new AllowedPayload("ok"));
+		Object deserialized = serializer.deserialize(bytes);
+		assertThat(deserialized, instanceOf(AllowedPayload.class));
+		assertEquals("ok", ((AllowedPayload)deserialized).value);
+	}
+
+	@Test
+	void objectInputFilterRejectsDisallowedClassBeforeReadObject()
+	{
+		TrackedPayload.READ_OBJECT_CALLED.set(false);
+
+		JavaSerializer writer = new JavaSerializer("JavaSerializerTest-filter-reject");
+		byte[] bytes = writer.serialize(new TrackedPayload());
+
+		ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+			"!" + TrackedPayload.class.getName());
+		JavaSerializer reader = new JavaSerializer("JavaSerializerTest-filter-reject")
+			.setObjectInputFilter(filter);
+
+		WicketRuntimeException ex = assertThrows(WicketRuntimeException.class,
+			() -> reader.deserialize(bytes));
+		assertThat(ex.getCause(), instanceOf(InvalidClassException.class));
+		assertFalse(TrackedPayload.READ_OBJECT_CALLED.get(),
+			"Rejected class must not have its readObject() executed");
+	}
+
+	@Test
+	void objectInputFilterEnforcesStreamLimits()
+	{
+		JavaSerializer writer = new JavaSerializer("JavaSerializerTest-filter-limits");
+		byte[] bytes = writer.serialize(new int[100]);
+
+		ObjectInputFilter filter = ObjectInputFilter.Config.createFilter("maxarray=10");
+		JavaSerializer reader = new JavaSerializer("JavaSerializerTest-filter-limits", filter);
+
+		WicketRuntimeException ex = assertThrows(WicketRuntimeException.class,
+			() -> reader.deserialize(bytes));
+		assertThat(ex.getCause(), instanceOf(InvalidClassException.class));
+	}
+
+	@Test
+	void objectInputFilterCanBeCleared()
+	{
+		ObjectInputFilter rejectAll = ObjectInputFilter.Config.createFilter("!*");
+		JavaSerializer serializer = new JavaSerializer("JavaSerializerTest-filter-clear", rejectAll);
+		byte[] bytes = serializer.serialize(new AllowedPayload("cleared"));
+
+		assertThrows(WicketRuntimeException.class, () -> serializer.deserialize(bytes));
+
+		serializer.setObjectInputFilter(null);
+		assertNull(serializer.getObjectInputFilter());
+		Object deserialized = serializer.deserialize(bytes);
+		assertEquals("cleared", ((AllowedPayload)deserialized).value);
+	}
+
+	@Test
+	void deflatedJavaSerializerEnforcesObjectInputFilter()
+	{
+		TrackedPayload.READ_OBJECT_CALLED.set(false);
+
+		DeflatedJavaSerializer writer = new DeflatedJavaSerializer("DeflatedJavaSerializerTest");
+		byte[] bytes = writer.serialize(new TrackedPayload());
+
+		ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+			"!" + TrackedPayload.class.getName());
+		DeflatedJavaSerializer reader = new DeflatedJavaSerializer("DeflatedJavaSerializerTest",
+			filter);
+
+		WicketRuntimeException ex = assertThrows(WicketRuntimeException.class,
+			() -> reader.deserialize(bytes));
+		assertThat(ex.getCause(), instanceOf(InvalidClassException.class));
+		assertFalse(TrackedPayload.READ_OBJECT_CALLED.get(),
+			"Rejected class must not have its readObject() executed");
+	}
+
+	private static final class AllowedPayload implements Serializable
+	{
+		private final String value;
+
+		private AllowedPayload(String value)
+		{
+			this.value = value;
+		}
+	}
+
+	private static final class TrackedPayload implements Serializable
+	{
+		private static final AtomicBoolean READ_OBJECT_CALLED = new AtomicBoolean();
+
+		private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException
+		{
+			READ_OBJECT_CALLED.set(true);
+			in.defaultReadObject();
 		}
 	}
 }

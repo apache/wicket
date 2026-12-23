@@ -236,15 +236,40 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	@Override
 	public void onMessage(final String message)
 	{
+		onClientActivity();
 		broadcastMessage(new TextMessage(getApplication(), getSessionId(), getRegistryKey(), message));
 	}
 
 	@Override
 	public void onMessage(byte[] data, int offset, int length)
 	{
+		onClientActivity();
 		BinaryMessage binaryMessage = new BinaryMessage(getApplication(), getSessionId(), getRegistryKey(), data,
 			offset, length);
 		broadcastMessage(binaryMessage);
+	}
+
+	private void onClientActivity()
+	{
+		if (accepted && webSocketSettings.isSessionKeptAliveByMessages())
+		{
+			accessSession();
+		}
+	}
+
+	/**
+	 * Tells the servlet container that the HTTP session of this connection has been accessed, as
+	 * a request in that session does, so that the session does not time out.
+	 * <p>
+	 * Called for every message of the client when
+	 * {@link WebSocketSettings#isSessionKeptAliveByMessages()}. This implementation does nothing:
+	 * the integration with a servlet container that can access a session outside a request
+	 * overrides it.
+	 *
+	 * @since 12.0.0
+	 */
+	protected void accessSession()
+	{
 	}
 
 	/**

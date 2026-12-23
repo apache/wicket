@@ -137,7 +137,7 @@ public class DebugBar extends DevUtilsPanel
 		WebMarkupContainer section = new WebMarkupContainer(id);
 		if (!initiallyExpanded)
 		{
-			section.add(AttributeModifier.append("style", "display:none").setSeparator(";"));
+			section.add(AttributeModifier.replace("hidden", ""));
 		}
 
 		List<IDebugBarContributor> contributors = getContributors(getApplication());
