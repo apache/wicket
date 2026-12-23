@@ -16,13 +16,15 @@
  */
 package org.apache.wicket.markup.head;
 
+import org.apache.wicket.WicketRuntimeException;
+
 /**
  * Abstract base class for all {@link HeaderItem}s that have a <em>nonce</em> to
  * allow the browser to check <em>Content Security Policy</em> (CSP) .
  * 
  * @author svenmeier
  */
-public abstract class AbstractCspHeaderItem extends HeaderItem
+public abstract class AbstractCspHeaderItem extends HeaderItem implements Cloneable
 {
 	private static final long serialVersionUID = 1L;
 
@@ -49,5 +51,32 @@ public abstract class AbstractCspHeaderItem extends HeaderItem
 	{
 		this.nonce = nonce;
 		return this;
+	}
+
+	/**
+	 * Returns a copy of this item with the given nonce. A nonce belongs to a single response, while
+	 * an item can be rendered by many requests at the same time: a bundle of
+	 * {@link org.apache.wicket.ResourceBundles}, for example, or an item kept in a constant. The
+	 * copy is a shallow {@link #clone()}, so a subclass shares the objects in its fields with it.
+	 * An item that passes its nonce on to another item has to override this method to do so in the
+	 * copy.
+	 *
+	 * @param nonce
+	 *            the CSP nonce of the response that the copy is rendered to
+	 * @return the copy, this item is not changed
+	 * @since 12.0.0
+	 */
+	public AbstractCspHeaderItem withNonce(String nonce)
+	{
+		try
+		{
+			AbstractCspHeaderItem copy = (AbstractCspHeaderItem)clone();
+			copy.setNonce(nonce);
+			return copy;
+		}
+		catch (CloneNotSupportedException e)
+		{
+			throw new WicketRuntimeException(e);
+		}
 	}
 }
