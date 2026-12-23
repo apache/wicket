@@ -145,12 +145,17 @@ When using a `ResourceReference` with `Location.IFrame`, `Location.SameWindow`, 
 `Location.NewWindow`, call `AjaxDownloadBehavior.markCompleted(attributes)` from the
 resource's `respond()` method to send the completion signal.
 
-In development mode, if the browser is still checking for a result after 30 seconds,
-it logs one warning that mentions `markCompleted()`. The file may already have arrived.
-After the warning, the browser keeps checking until it detects a result or the
-configured polling limit expires.
+When AJAX debugging is enabled, as it is by default in development mode, the browser
+logs one warning mentioning `markCompleted()` if the download has reported no result
+after 30 seconds or when the configured polling limit expires, whichever comes first.
+The file may already have arrived. The warning itself does not stop polling.
 
-To stop checking after a set time, call `download.setPollingTimeout(60000)` for a
-one-minute limit. The default is `0`, which leaves polling unlimited. If the limit
-expires without a result, Wicket stops checking, leaves the iframe or window in place,
-and invokes no download callback. The limit does not apply to `Location.Blob`.
+Polling is unlimited by default. To limit polling to one minute, use
+`download.setPollingTimeout(Duration.ofMinutes(1))`, where `Duration` is
+`java.time.Duration`. Use `Duration.ZERO` to disable the limit again.
+Negative durations are rejected. A positive duration shorter than one millisecond
+is treated as one millisecond.
+
+If the limit expires without a result, Wicket stops checking, leaves the iframe or
+window in place, and invokes no download callback. A result detected on the final
+check is handled normally. The limit does not apply to `Location.Blob`.

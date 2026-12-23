@@ -22,10 +22,11 @@
 
 	const cookieName = "wicketAjaxDownloadTest";
 
-	function withDownload(developmentMode, check, pollingTimeoutMillis) {
+	function withDownload(logEnabled, check, pollingTimeoutMillis) {
 		const realTimeout = window.setTimeout;
 		const realNow = Object.getOwnPropertyDescriptor(window.performance, "now");
 		const realWarn = window.console.warn;
+		const realLogEnabled = Wicket.Log.enabled;
 		const realAjax = Wicket.Ajax.ajax;
 		const timers = [];
 		const warnings = [];
@@ -34,6 +35,7 @@
 		let frame;
 
 		try {
+			Wicket.Log.enabled = logEnabled;
 			window.setTimeout = function(callback) {
 				timers.push(callback);
 			};
@@ -53,7 +55,6 @@
 				name: cookieName,
 				sameSite: "",
 				attributes: {},
-				developmentMode: developmentMode,
 				pollingTimeoutMillis: pollingTimeoutMillis
 			});
 			frame = document.querySelector('iframe[src="about:blank"]');
@@ -79,6 +80,7 @@
 				delete window.performance.now;
 			}
 			window.console.warn = realWarn;
+			Wicket.Log.enabled = realLogEnabled;
 			Wicket.Ajax.ajax = realAjax;
 			document.cookie = cookieName + "=;path=/;Max-Age=0";
 			if (frame) {
@@ -87,7 +89,7 @@
 		}
 	}
 
-	QUnit.test("Development warns once and accepts a late download result", function(assert) {
+	QUnit.test("Enabled logging warns once and accepts a late download result", function(assert) {
 		withDownload(true, function(download) {
 			download.pollAt(29999);
 			assert.deepEqual(download.warnings, [], "no warning before the deadline");
@@ -109,10 +111,10 @@
 		});
 	});
 
-	QUnit.test("Deployment stays quiet when a download reports no result", function(assert) {
+	QUnit.test("Disabled logging stays quiet when a download reports no result", function(assert) {
 		withDownload(false, function(download) {
 			download.pollAt(60000);
-			assert.deepEqual(download.warnings, [], "no warning in deployment");
+			assert.deepEqual(download.warnings, [], "no warning when logging is disabled");
 			assert.deepEqual(download.results, [], "no result was reported");
 		});
 	});
@@ -126,18 +128,49 @@
 			assert.strictEqual(download.pendingTimers(), 0, "stopped checking at the deadline");
 			assert.ok(download.frame.isConnected, "the iframe remains available to the download");
 			assert.deepEqual(download.results, [], "expiry sends no result to the server");
+			assert.deepEqual(download.warnings, [], "expiry stays quiet when logging is disabled");
 		}, 500);
 	});
 
 	QUnit.test("A result found at the polling deadline is accepted", function(assert) {
-		withDownload(false, function(download) {
+		withDownload(true, function(download) {
 			document.cookie = cookieName + "=1;path=/";
 			download.pollAt(500);
 			assert.deepEqual(download.results, ["success"], "accepted the completion signal");
+			assert.deepEqual(download.warnings, [], "success does not trigger a warning");
 
 			download.pollAt(500);
 			assert.notOk(download.frame.isConnected, "removed the iframe after success");
 			assert.strictEqual(download.pendingTimers(), 0, "no more checks are scheduled");
 		}, 500);
+	});
+
+	[20000, 30000].forEach(function(timeout) {
+		QUnit.test("Warns when polling expires after " + timeout + " ms", function(assert) {
+			withDownload(true, function(download) {
+				download.pollAt(timeout - 1);
+				assert.deepEqual(download.warnings, [], "no warning before expiry");
+				assert.strictEqual(download.pendingTimers(), 1, "still checking");
+
+				download.pollAt(timeout);
+				assert.strictEqual(download.warnings.length, 1, "warned on expiry");
+				assert.ok(/markCompleted/.test(download.warnings[0]), "names the API");
+				assert.strictEqual(download.pendingTimers(), 0, "stopped checking");
+				assert.ok(download.frame.isConnected, "the iframe remains available");
+				assert.deepEqual(download.results, [], "expiry sends no result");
+			}, timeout);
+		});
+	});
+
+	QUnit.test("Expiry does not repeat an earlier warning", function(assert) {
+		withDownload(true, function(download) {
+			download.pollAt(30000);
+			assert.strictEqual(download.warnings.length, 1, "warned after 30 seconds");
+			assert.strictEqual(download.pendingTimers(), 1, "still checking");
+
+			download.pollAt(60000);
+			assert.strictEqual(download.warnings.length, 1, "no second warning");
+			assert.strictEqual(download.pendingTimers(), 0, "stopped checking");
+		}, 60000);
 	});
 })();

@@ -17,8 +17,11 @@
 package org.apache.wicket.extensions.ajax;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
@@ -40,6 +43,7 @@ import org.apache.wicket.util.cookies.CookieDefaults;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -100,6 +104,71 @@ class AjaxDownloadCompletionCookieTest extends WicketTestCase
 	private static List<String> completed(String name, boolean strict)
 	{
 		return List.of(name + "=complete; Path=/; SameSite=" + (strict ? "Strict" : "Lax"));
+	}
+
+	@Test
+	void pollingTimeoutIsAbsentByDefault()
+	{
+		DownloadPage page = new DownloadPage(false);
+		page.getBehaviors(AjaxDownloadBehavior.class).getFirst()
+			.setLocation(AjaxDownloadBehavior.Location.IFrame);
+
+		initiate(page);
+
+		assertFalse(tester.getLastResponseAsString().contains("\"pollingTimeoutMillis\""));
+	}
+
+	@Test
+	void pollingTimeoutIsWrittenInMilliseconds()
+	{
+		DownloadPage page = new DownloadPage(false);
+		page.getBehaviors(AjaxDownloadBehavior.class).getFirst()
+			.setLocation(AjaxDownloadBehavior.Location.IFrame)
+			.setPollingTimeout(Duration.ofSeconds(20));
+
+		initiate(page);
+
+		assertTrue(Pattern.compile("\"pollingTimeoutMillis\":20000(?=[,}])")
+			.matcher(tester.getLastResponseAsString()).find());
+	}
+
+	@Test
+	void zeroDisablesAnExistingPollingTimeout()
+	{
+		DownloadPage page = new DownloadPage(false);
+		page.getBehaviors(AjaxDownloadBehavior.class).getFirst()
+			.setLocation(AjaxDownloadBehavior.Location.IFrame)
+			.setPollingTimeout(Duration.ofSeconds(20))
+			.setPollingTimeout(Duration.ZERO);
+
+		initiate(page);
+
+		assertFalse(tester.getLastResponseAsString().contains("\"pollingTimeoutMillis\""));
+	}
+
+	@Test
+	void negativePollingTimeoutIsRejected()
+	{
+		DownloadPage page = new DownloadPage(false);
+		AjaxDownloadBehavior download = page.getBehaviors(AjaxDownloadBehavior.class)
+			.getFirst();
+
+		assertThrows(IllegalArgumentException.class,
+			() -> download.setPollingTimeout(Duration.ofMillis(-1)));
+	}
+
+	@Test
+	void positiveSubMillisecondPollingTimeoutIsLimitedToOneMillisecond()
+	{
+		DownloadPage page = new DownloadPage(false);
+		page.getBehaviors(AjaxDownloadBehavior.class).getFirst()
+			.setLocation(AjaxDownloadBehavior.Location.IFrame)
+			.setPollingTimeout(Duration.ofNanos(1));
+
+		initiate(page);
+
+		assertTrue(Pattern.compile("\"pollingTimeoutMillis\":1(?=[,}])")
+			.matcher(tester.getLastResponseAsString()).find());
 	}
 
 	@ParameterizedTest
