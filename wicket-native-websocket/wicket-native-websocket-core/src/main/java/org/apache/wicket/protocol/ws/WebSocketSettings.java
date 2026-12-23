@@ -41,6 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.List;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -147,6 +148,11 @@ public class WebSocketSettings
 	 * server implementation.
 	 */
 	private long asynchronousPushTimeout = -1;
+
+	/**
+	 * The subprotocols the application speaks over its WebSocket connections
+	 */
+	private List<String> subprotocols = List.of();
 
 	public boolean shouldNotifyOnCloseEvent(int closeCode)
 	{
@@ -438,6 +444,40 @@ public class WebSocketSettings
 	public Integer getSecurePort()
 	{
 		return securePort.get();
+	}
+
+	/**
+	 * Sets the subprotocols that the application speaks over its WebSocket connections, as RFC 6455
+	 * defines them.
+	 * <p>
+	 * A client may ask for subprotocols when it opens a connection, as a browser does with
+	 * {@code new WebSocket(url, ["chat"])}. The endpoint selects the first one the client asked for
+	 * that is set here, and names it in its handshake response. When none of them is set here, it
+	 * selects none, and a browser that asked for one fails the connection. None is set by default.
+	 * <p>
+	 * The Wicket applications that share a WebSocket endpoint, such as those of one servlet
+	 * context, share its subprotocols as well: the endpoint accepts the subprotocols that any of
+	 * them sets.
+	 *
+	 * @param subprotocols
+	 *            the names of the subprotocols
+	 * @return {@code this}, for chaining
+	 * @since 12.0.0
+	 */
+	public WebSocketSettings setSubprotocols(String... subprotocols)
+	{
+		this.subprotocols = List.of(subprotocols);
+		return this;
+	}
+
+	/**
+	 * @return the subprotocols that the application speaks over its WebSocket connections
+	 * @see #setSubprotocols(String...)
+	 * @since 12.0.0
+	 */
+	public List<String> getSubprotocols()
+	{
+		return subprotocols;
 	}
 
 	/**

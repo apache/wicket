@@ -18,8 +18,11 @@ package org.apache.wicket.protocol.ws.javax;
 
 import java.net.URI;
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.websocket.Decoder;
@@ -29,6 +32,8 @@ import jakarta.websocket.HandshakeResponse;
 import jakarta.websocket.server.HandshakeRequest;
 import jakarta.websocket.server.ServerEndpointConfig;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,10 +71,26 @@ public class WicketServerEndpointConfig implements ServerEndpointConfig
 		return delegate.getPath();
 	}
 
+	/**
+	 * The Wicket applications share the endpoint, and the container asks for its subprotocols
+	 * before it is known which application a handshake is for, so these are the subprotocols that
+	 * any of the running applications sets.
+	 *
+	 * @return the subprotocols set with {@link WebSocketSettings#setSubprotocols(String...)}
+	 */
 	@Override
 	public List<String> getSubprotocols()
 	{
-		return delegate.getSubprotocols();
+		Set<String> subprotocols = new LinkedHashSet<>();
+		for (String applicationKey : Application.getApplicationKeys())
+		{
+			Application application = Application.get(applicationKey);
+			if (application != null)
+			{
+				subprotocols.addAll(WebSocketSettings.Holder.get(application).getSubprotocols());
+			}
+		}
+		return new ArrayList<>(subprotocols);
 	}
 
 	@Override
