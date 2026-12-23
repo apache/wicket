@@ -17,6 +17,7 @@
 package org.apache.wicket.extensions.markup.html.form.palette;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -31,12 +32,16 @@ import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.IChoiceRenderer;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.util.ListModel;
+import org.apache.wicket.util.WicketTestTag;
+import org.apache.wicket.util.tester.TagTester;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * The attributes {@link AbstractOptions} adds to an option are escaped, the way
- * {@code RadioChoice} and {@code CheckBoxMultipleChoice} escape the attributes of the same hook.
+ * {@link AbstractOptions} always escapes the option id and the additional attributes, and escapes
+ * the display value unless {@code escapeModelStrings} is cleared. {@code RadioChoice} and
+ * {@code CheckBoxMultipleChoice} escape the additional attributes from the same hook.
  */
 class PaletteAdditionalAttributesTest extends WicketTestCase
 {
@@ -52,13 +57,13 @@ class PaletteAdditionalAttributesTest extends WicketTestCase
 				@Override
 				public Object getDisplayValue(String s)
 				{
-					return s;
+					return "<b class=\"m\">" + s + "& text</b>";
 				}
 
 				@Override
 				public String getIdValue(String s, int index)
 				{
-					return s;
+					return s + "\"&";
 				}
 			};
 
@@ -80,6 +85,25 @@ class PaletteAdditionalAttributesTest extends WicketTestCase
 				}
 			});
 		}
+	}
+
+	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
+	void optionIdAndDisplayValueAreEscaped()
+	{
+		tester.getApplication().getMarkupSettings().setStripWicketTags(false);
+		tester.startPage(new AttributesPage(Collections.emptyMap()));
+
+		TagTester choices = tester.getTagByWicketId("choices");
+		TagTester selection = tester.getTagByWicketId("selection");
+		assertNotNull(choices, "the choices list should render");
+		assertNotNull(selection, "the selection list should render");
+		assertTrue(choices.getValue().contains("<option value=\"B&quot;&amp;\">"
+			+ "&lt;b class=&quot;m&quot;&gt;B&amp; text&lt;/b&gt;</option>"),
+			"the option id and display value in the choices list should be escaped");
+		assertTrue(selection.getValue().contains("<option value=\"A&quot;&amp;\">"
+			+ "&lt;b class=&quot;m&quot;&gt;A&amp; text&lt;/b&gt;</option>"),
+			"the option id and display value in the selection list should be escaped");
 	}
 
 	@Test
