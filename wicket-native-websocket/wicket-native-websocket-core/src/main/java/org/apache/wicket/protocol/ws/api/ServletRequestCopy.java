@@ -67,11 +67,13 @@ public class ServletRequestCopy implements HttpServletRequest
 	private final String servletPath;
 	private final String pathInfo;
 	private final String requestUri;
+	private final String queryString;
 	private final HttpSession httpSession;
 	private final StringBuffer requestURL;
 	private final Map<String, Object> attributes = new HashMap<>();
 	private final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	private final Map<String, String[]> parameters = new HashMap<>();
+	private final Cookie[] cookies;
 	private final String method;
 	private final String serverName;
 	private final int serverPort;
@@ -100,7 +102,9 @@ public class ServletRequestCopy implements HttpServletRequest
 		this.contextPath = request.getContextPath();
 		this.pathInfo = request.getPathInfo();
 		this.requestUri = request.getRequestURI();
+		this.queryString = request.getQueryString();
 		this.requestURL = request.getRequestURL();
+		this.cookies = copy(request.getCookies());
 		this.method = request.getMethod();
 		this.serverName = request.getServerName();
 		this.serverPort = request.getServerPort();
@@ -151,6 +155,20 @@ public class ServletRequestCopy implements HttpServletRequest
 	private static <T> List<T> copy(Enumeration<T> values)
 	{
 		return values != null ? Collections.list(values) : Collections.emptyList();
+	}
+
+	private static Cookie[] copy(Cookie[] cookies)
+	{
+		if (cookies == null)
+		{
+			return new Cookie[0];
+		}
+		Cookie[] copy = new Cookie[cookies.length];
+		for (int i = 0; i < cookies.length; i++)
+		{
+			copy[i] = (Cookie)cookies[i].clone();
+		}
+		return copy;
 	}
 
 	private List<String> getHeaderValues(String name)
@@ -227,7 +245,7 @@ public class ServletRequestCopy implements HttpServletRequest
 	@Override
 	public Cookie[] getCookies()
 	{
-		return new Cookie[0];
+		return copy(cookies);
 	}
 
 	@Override
@@ -273,12 +291,7 @@ public class ServletRequestCopy implements HttpServletRequest
 	@Override
 	public String getProtocol()
 	{
-		String _protocol = "ws";
-		if ("https".equalsIgnoreCase(protocol))
-		{
-			_protocol = "wss";
-		}
-		return _protocol;
+		return protocol;
 	}
 
 	@Override
@@ -473,7 +486,7 @@ public class ServletRequestCopy implements HttpServletRequest
 	@Override
 	public String getQueryString()
 	{
-		return null;
+		return queryString;
 	}
 
 	@Override
