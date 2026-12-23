@@ -134,6 +134,7 @@ public class AsynchronousPageStoreTest
 				}
 				catch (InterruptedException e)
 				{
+					Thread.currentThread().interrupt();
 				}
 				
 				super.addPage(context, page);
@@ -245,6 +246,7 @@ public class AsynchronousPageStoreTest
 				}
 				catch (InterruptedException e)
 				{
+					Thread.currentThread().interrupt();
 				}
 			}
 			
@@ -274,9 +276,9 @@ public class AsynchronousPageStoreTest
 		
 		assertEquals(null, asyncPageStore.getPage(context, pageId));
 		
-		asyncPageStore.destroy();
-
 		semaphore.release();
+
+		asyncPageStore.destroy();
 	}
 
 
