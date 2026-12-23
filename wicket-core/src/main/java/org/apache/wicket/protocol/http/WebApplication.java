@@ -767,7 +767,9 @@ public abstract class WebApplication extends Application
 		getPageCspSettings().blocking().strict();
 		getResourceCspSettings().blocking()
 			.add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
-			.add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.SELF);
+			.add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.SELF)
+			.add(CSPDirective.BASE_URI, CSPDirectiveSrcValue.NONE)
+			.sandbox();
 		if (getConfigurationType() == RuntimeConfigurationType.DEVELOPMENT)
 		{
 			// Add optional sourceFolder for resources.
@@ -1218,9 +1220,9 @@ public abstract class WebApplication extends Application
 	 * A browser shows the response of a resource as a document whenever its content type allows
 	 * that and it is not an attachment: a file served inline as HTML, SVG or XML, or without a
 	 * content type. This is the policy such a document is held to. It starts as
-	 * {@code default-src 'none'; frame-ancestors 'self'}, under which the document runs no script
-	 * and loads nothing, its own styles and images included, and only a page of the application
-	 * can show it in a frame. To allow some of that again:
+	 * {@code default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox}, under which the
+	 * document runs no script and loads nothing, its own styles and images included, and only a
+	 * page of the application can show it in a frame. To allow some of that again:
 	 *
 	 * <pre>
 	 * {@code
@@ -1230,6 +1232,13 @@ public abstract class WebApplication extends Application
 	 * }
 	 * </pre>
 	 *
+	 * The sandbox gives the document an opaque origin and keeps it from submitting forms, opening
+	 * popups and navigating the top-level page. Scripts run only when the sandbox allows them as
+	 * well as {@code script-src}, with
+	 * {@link CSPHeaderConfiguration#sandbox(org.apache.wicket.csp.CSPDirectiveSandboxValue...)
+	 * sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)} next to a source for
+	 * {@link CSPDirective#SCRIPT_SRC}.
+	 * <p>
 	 * The headers make no difference to a stylesheet, a script or an image that a page loads.
 	 * They do apply to a script that a page starts as a worker: the worker runs under the policy
 	 * of its own response, and under the default one it can neither import scripts nor connect to

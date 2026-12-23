@@ -4,6 +4,8 @@
   "type": "module",
   "workspaces": [
     "packages/runtime",
+    "packages/angular",
+    "packages/angular-builder",
     "packages/react",
     "packages/svelte",
     "packages/vite-plugin"
@@ -11,21 +13,39 @@
   "scripts": {
     "build": "npm run build --workspaces",
     "typecheck": "tsc --noEmit -p .",
-    "test": "npm run typecheck && vitest run"
+    "test": "npm run typecheck && vitest run",
+    "smoke": "node scripts/jest-smoke.mjs"
   },
   "devDependencies": {
+    "@analogjs/vite-plugin-angular": "3.0.1",
+    "@analogjs/vitest-angular": "3.0.1",
+    "@angular-devkit/architect": "0.2203.0",
+    "@angular/build": "22.3.0",
+    "@angular/cdk": "22.3.0",
+    "@angular/cli": "22.3.0",
+    "@angular/common": "22.3.2",
+    "@angular/compiler": "22.3.2",
+    "@angular/compiler-cli": "22.3.2",
+    "@angular/core": "22.3.2",
+    "@angular/forms": "22.3.2",
+    "@angular/platform-browser": "22.3.2",
+    "@angular/router": "22.3.2",
     "@sveltejs/package": "^2.5.8",
     "@sveltejs/vite-plugin-svelte": "^6.2.0",
     "@tanstack/react-query": "^5.0.0",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "jest": "30.5.2",
+    "jest-preset-angular": "17.0.3",
     "jsdom": "^27.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "svelte": "^5.0.0",
-    "typescript": "^5.9.0",
+    "temporal-polyfill": "1.0.9",
+    "typescript": "~6.0.3",
     "vite": "^7.3.8",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "zone.js": "0.16.3"
   }
 }

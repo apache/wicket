@@ -306,6 +306,41 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void aSandboxWithoutValuesIsRenderedAsItsName()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
+                .sandbox()
+                .add(CSPDirective.REPORT_URI, "https://reports.example/csp");
+
+        assertEquals("default-src 'none'; sandbox; report-uri https://reports.example/csp",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void sandboxAddsTheValuesItIsGiven()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_POPUPS,
+                        CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox();
+
+        assertEquals("sandbox allow-scripts allow-popups",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void aValueOpensASandboxThatAllowedNothing()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().sandbox()
+                .sandbox()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_DOWNLOADS);
+
+        assertEquals("sandbox allow-downloads", configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
     void presetsDoNotRequireTrustedTypes()
     {
         CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();

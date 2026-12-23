@@ -66,9 +66,11 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	public static final String SESSION = "session";
 	public static final String HEADERS = "headers";
 	public static final String CONTEXT_PATH = "contextPath";
+	static final String SESSION_ACCESSOR = "sessionAccessor";
 	private static final Logger log = LoggerFactory.getLogger(JavaxUpgradeHttpRequest.class);
 
 	private final HttpSession httpSession;
+	private final HttpSession.Accessor sessionAccessor;
 	private final String queryString;
 	private final Principal userPrincipal;
 	private final String requestUri;
@@ -91,6 +93,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 		}
 
 		this.httpSession = (HttpSession) userProperties.get(SESSION);
+		this.sessionAccessor = (HttpSession.Accessor) userProperties.get(SESSION_ACCESSOR);
 		this.headers = copyHeaders((Map<String, List<String>>) userProperties.get(HEADERS));
 		this.queryString = session.getQueryString();
 		this.userPrincipal = session.getUserPrincipal();
@@ -116,6 +119,15 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 			}
 		}
 		requestId = UUID.randomUUID().toString();
+	}
+
+	/**
+	 * @return the accessor of the HTTP session of the handshake, obtained while the handshake
+	 *         request was processed, or {@code null} when the container offers none
+	 */
+	HttpSession.Accessor getSessionAccessor()
+	{
+		return sessionAccessor;
 	}
 
 	private static Map<String, List<String>> copyHeaders(Map<String, List<String>> headers)
