@@ -210,6 +210,28 @@ class ServletWebRequestTest
 	}
 
 	/**
+	 * A request whose ajax base url cannot be parsed goes through the cycle and, with #1696,
+	 * the client gets the same 400 a missing base url already answers, not a 500.
+	 */
+	@Test
+	void ajaxRequestWithMalformedBaseUrlAnswersBadRequest()
+	{
+		WicketTester tester = new WicketTester();
+		try
+		{
+			tester.setExposeExceptions(false);
+			tester.startPage(AjaxLinkPage.class);
+			tester.getRequest().setHeader(WebRequest.HEADER_AJAX_BASE_URL, "http://localhost:80x/page");
+			tester.clickLink("ajaxLink", true);
+			assertEquals(HttpServletResponse.SC_BAD_REQUEST, tester.getLastResponse().getStatus());
+		}
+		finally
+		{
+			tester.destroy();
+		}
+	}
+
+	/**
 	 * Tests that {@link ServletWebRequest#getClientUrl()} returns the current url + the query
 	 * string when this is not forward dispatched request. When the request is error dispatched it
 	 * returns just the request uri to the error page without the query string
