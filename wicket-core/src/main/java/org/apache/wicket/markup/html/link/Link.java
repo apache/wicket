@@ -21,14 +21,13 @@ import org.apache.wicket.IGenericComponent;
 import org.apache.wicket.IRequestListener;
 import org.apache.wicket.Page;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupNotFoundException;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.OnEventHeaderItem;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
-
-import static org.apache.wicket.core.util.string.JavaScriptUtils.escapeQuotes;
 
 /**
  * Implementation of a hyperlink component. A link can be used with an anchor (&lt;a href...)
@@ -416,7 +415,7 @@ public abstract class Link<T> extends AbstractLink implements IRequestListener, 
 			// next check for popup settings
 			if (popupSettings != null)
 			{
-				popupSettings.setTarget("'" + escapeQuotes(url) + "'");
+				popupSettings.setTarget(JavaScriptUtils.toLiteral(url));
 				response.render(OnEventHeaderItem.forComponent(this, "click",
 					popupSettings.getPopupJavaScript()));
 				return;
@@ -432,9 +431,11 @@ public abstract class Link<T> extends AbstractLink implements IRequestListener, 
 				// in firefox when the element is quickly clicked 3 times a second request is
 				// generated during page load. This check ensures that the click is ignored
 				response.render(OnEventHeaderItem.forComponent(this, "click",
-					"var win = this.ownerDocument.defaultView || this.ownerDocument.parentWindow; "
-						+ "if (win == window) { window.location.href='" + escapeQuotes(url)
-						+ "'; } ;return false"));
+					JavaScriptUtils.format(
+						"var win = this.ownerDocument.defaultView || "
+							+ "this.ownerDocument.parentWindow; "
+							+ "if (win == window) { window.location.href=%s; } ;return false",
+						url)));
 			}
 		}
 	}

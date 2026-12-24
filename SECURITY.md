@@ -459,8 +459,9 @@ the JavaScript Wicket generates, and an application that overrides one of
 Wicket's own keys — the css class of a form's hidden fields, the starting text of
 an upload progress bar — does not get to choose the context. So the code that
 writes a bundle value escapes it for the context it writes it into,
-`Strings#escapeMarkup` for markup and `JavaScriptUtils#escapeQuotes` for a
-JavaScript literal, and a framework component that writes one as it stands is a
+`Strings#escapeMarkup` for markup and, for a JavaScript literal,
+`JavaScriptUtils#format` or `#toLiteral` from Wicket 12 on and `#escapeQuotes`
+in Wicket 10 and 11, and a framework component that writes one as it stands is a
 bug in the framework. The one place Wicket itself renders a bundle value as markup
 is `<wicket:message key="…"/>`, and there it is the markup author's choice: the tag
 renders its property value as markup by default, and `escape="true"` opts in to

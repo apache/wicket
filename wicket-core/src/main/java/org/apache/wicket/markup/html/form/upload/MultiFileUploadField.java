@@ -250,11 +250,11 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 	{
 		// initialize the javascript library
 		response.render(JavaScriptHeaderItem.forReference(JS));
-		response.render(OnDomReadyHeaderItem.forScript("new MultiSelector('" + getInputName() +
-			"', document.getElementById('" + container.getMarkupId() + "'), " + max + ", " +
-			useMultipleAttr + ", '" +
-			JavaScriptUtils.escapeQuotes(getString("org.apache.wicket.mfu.delete")) +
-			"').addElement(document.getElementById('" + upload.getMarkupId() + "'));"));
+		response.render(OnDomReadyHeaderItem.forScript(JavaScriptUtils.format(
+			"new MultiSelector(%s, document.getElementById(%s), %s, %s, %s)" +
+				".addElement(document.getElementById(%s));",
+			getInputName(), container.getMarkupId(), max, useMultipleAttr,
+			getString("org.apache.wicket.mfu.delete"), upload.getMarkupId())));
 	}
 
 	/**

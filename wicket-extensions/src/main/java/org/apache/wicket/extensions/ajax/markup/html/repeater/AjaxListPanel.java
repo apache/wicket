@@ -96,8 +96,9 @@ public class AjaxListPanel extends Panel
 			tag.getXmlTag().setType(TagType.OPEN_CLOSE);
 			tag.getXmlTag().put("id", component.getMarkupId());
 
-			target.prependJavaScript(String.format("Wicket.DOM.add(Wicket.DOM.get('%s'), '%s');",
-				container.getMarkupId(), JavaScriptUtils.escapeQuotes(tag.toString())));
+			target.prependJavaScript(JavaScriptUtils.format(
+				"Wicket.DOM.add(Wicket.DOM.get(%s), %s);", container.getMarkupId(),
+				tag.toString()));
 			
 			// ... then update the appended component 
 			target.add(component);
@@ -121,7 +122,8 @@ public class AjaxListPanel extends Panel
 		this.repeater.remove(component);
 		if (target != null)
 		{
-			target.appendJavaScript(String.format("Wicket.DOM.remove(Wicket.DOM.get('%s'));", component.getMarkupId()));
+			target.appendJavaScript(JavaScriptUtils.format(
+				"Wicket.DOM.remove(Wicket.DOM.get(%s));", component.getMarkupId()));
 		}
 		
 		return (T)component;

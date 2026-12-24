@@ -27,8 +27,6 @@ import org.apache.wicket.request.UrlUtils;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.flow.RedirectToUrlException;
 
-import static org.apache.wicket.core.util.string.JavaScriptUtils.escapeQuotes;
-
 /**
  * <p>
  * A simple anchor link (&lt;a href="http://url"&gt;) pointing to any URL. Usually this is used for
@@ -191,7 +189,7 @@ public class ExternalLink extends AbstractLink
 		{
 			if (popupSettings != null)
 			{
-				popupSettings.setTarget("'" + escapeQuotes(url) + "'");
+				popupSettings.setTarget(JavaScriptUtils.toLiteral(url));
 				response.render(OnEventHeaderItem.forComponent(this, "click",
 					popupSettings.getPopupJavaScript()));
 				return;
@@ -208,10 +206,11 @@ public class ExternalLink extends AbstractLink
 				// in firefox when the element is quickly clicked 3 times a second request is
 				// generated during page load. This check ensures that the click is ignored
 				response.render(OnEventHeaderItem.forComponent(this, "click",
-					"var win = this.ownerDocument.defaultView || this.ownerDocument.parentWindow; " //
-						+ "if (win == window) { window.location.href='" //
-						+ escapeQuotes(url) //
-						+ "'; } ;return false"));
+					JavaScriptUtils.format(
+						"var win = this.ownerDocument.defaultView || "
+							+ "this.ownerDocument.parentWindow; "
+							+ "if (win == window) { window.location.href=%s; } ;return false",
+						url)));
 				return;
 			}
 		}

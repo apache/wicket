@@ -308,11 +308,11 @@ With the help of JQuery we can code a couple of JavaScript functions that can be
 
    protected void updateNodeOnClientSide(AjaxRequestTarget target,
 			boolean nodeChecked) {
-      target.appendJavaScript(";CheckAncestorsAndChildren.checkChildren('" + getMarkupId() +
-                              "'," + nodeChecked + ");");
+      target.appendJavaScript(JavaScriptUtils.format(
+            ";CheckAncestorsAndChildren.checkChildren(%s, %s);", getMarkupId(), nodeChecked));
 
-      target.appendJavaScript(";CheckAncestorsAndChildren.checkAncestors('" + getMarkupId() +
-                              "'," + nodeChecked + ");");
+      target.appendJavaScript(JavaScriptUtils.format(
+            ";CheckAncestorsAndChildren.checkAncestors(%s, %s);", getMarkupId(), nodeChecked));
    }
 ----
 

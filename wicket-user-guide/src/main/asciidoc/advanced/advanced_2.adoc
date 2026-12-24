@@ -97,14 +97,15 @@ public void onComponentTag(Component component, ComponentTag tag) {
 	CharSequence callBackURL = getCallbackUrl();
 	String separatorChar = (callBackURL.toString().indexOf('?') > -1 ? "&" : "?");
 
-	String finalScript = "var isSelect = $(this).is('select');\n" +
+	String finalScript = JavaScriptUtils.format(
+				 "var isSelect = $(this).is('select');\n" +
 				 "var component;\n" +
 				 "if(isSelect)\n" +
 				 "	component = $(this);\n" +
 				 "else \n" +
 				 "	component = $(this).find('input:radio:checked');\n" +
-				 "window.location.href='" + callBackURL +  separatorChar +
-				 "choiceId=' + " + "component.val()";
+				 "window.location.href=%s + component.val()",
+				 callBackURL + separatorChar + "choiceId=");
 
 	tag.put("onchange", finalScript);
 }
