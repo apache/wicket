@@ -17,6 +17,8 @@
 package org.apache.wicket.extensions.markup.html.repeater.data.table;
 
 import org.apache.wicket.Component;
+import org.apache.wicket.markup.html.basic.Label;
+import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
 
 /**
@@ -42,7 +44,11 @@ public abstract class HeaderlessColumn<T, S> extends AbstractColumn<T, S>
 	@Override
 	public Component getHeader(final String componentId)
 	{
-		Component header = super.getHeader(componentId);
-		return header.setEscapeModelStrings(false);
+		IModel<String> displayModel = getDisplayModel();
+		if (displayModel != null && "&nbsp;".equals(displayModel.getObject()))
+		{
+			return new Label(componentId, Model.of("&nbsp;")).setEscapeModelStrings(false);
+		}
+		return new Label(componentId, displayModel);
 	}
 }
