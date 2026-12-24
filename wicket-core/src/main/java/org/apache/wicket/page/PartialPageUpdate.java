@@ -376,6 +376,12 @@ public abstract class PartialPageUpdate
 							component.toString());
 		}
 
+		if (!isRenderAllowedInHierarchy(component))
+		{
+			LOG.info("Component '{}' is not authorized to render; ignoring partial update.", component);
+			return false;
+		}
+
 		component.setOutputMarkupId(true);
 
 		// Initialize temporary variables
@@ -398,6 +404,30 @@ public abstract class PartialPageUpdate
 			throw e;
 		}
 		
+		return true;
+	}
+
+	/**
+	 * Checks the current {@link Component#RENDER} authorization of the component and all of its
+	 * parents. The authorization decision is made again for a partial update, because a page that
+	 * was rendered earlier may have stored a stale decision when the answer of the
+	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} has changed since then. A
+	 * component below a parent that may not be rendered must not be written into the response on
+	 * its own, just as the parent would hide it in a full page render.
+	 *
+	 * @param component
+	 *            the component that is about to be rendered in the partial update
+	 * @return whether rendering the component and all of its parents is currently authorized
+	 */
+	private static boolean isRenderAllowedInHierarchy(Component component)
+	{
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			if (!current.isActionAuthorized(Component.RENDER))
+			{
+				return false;
+			}
+		}
 		return true;
 	}
 
