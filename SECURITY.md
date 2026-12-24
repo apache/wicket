@@ -547,6 +547,20 @@ the listener its URL was issued for. The listener decides on the request
 handler the URL was mapped to, which holds regardless of which mappers are
 installed and how they encode their URLs.
 
+### Restrictions follow the component hierarchy, not the markup
+
+A client cannot invoke a listener of a component, or submit a value for it, when that
+component or one of its parents is hidden, disabled, or denied by the
+`IAuthorizationStrategy`. The parents are those in the component hierarchy, as
+`Component#getParent()` returns them.
+
+A `TransparentWebMarkupContainer` and a `wicket:enclosure` can have components in their
+markup that are not their children. When such a container is hidden, these components
+are not rendered, but they are not restricted either: their listeners can still be
+invoked. This is documented on both classes and is not treated as a vulnerability. An
+application has to restrict the components themselves, or make them children of the
+container.
+
 ### `CryptoMapper` is not an authorization mechanism
 
 `CryptoMapper` only keeps the contents of a URL confidential, such as page
