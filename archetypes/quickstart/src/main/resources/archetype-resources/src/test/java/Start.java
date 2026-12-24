@@ -59,6 +59,8 @@ public class Start
 		http_config.setOutputBufferSize(32768);
 
 		ServerConnector http = new ServerConnector(server, new HttpConnectionFactory(http_config));
+		// reachable from this machine only, as Wicket runs in development mode
+		http.setHost("localhost");
 		http.setPort(8080);
 		http.setIdleTimeout(Duration.ofHours(1).toMillis());
 
@@ -86,6 +88,7 @@ public class Start
 
 			ServerConnector https = new ServerConnector(server, new SslConnectionFactory(
 				sslContextFactory, "http/1.1"), new HttpConnectionFactory(https_config));
+			https.setHost("localhost");
 			https.setPort(8443);
 			https.setIdleTimeout(500000);
 
@@ -104,8 +107,8 @@ public class Start
 		ServletContextHandler contextHandler = ServletContextHandler.getServletContextHandler(bb.getServletContext());
 		JakartaWebSocketServletContainerInitializer.configure(contextHandler,
 				(servletContext, container) -> container.addEndpoint(new WicketServerEndpointConfig()));
-		// uncomment next line if you want to test with JSESSIONID encoded in the urls
-		// bb.getSessionHandler().setUsingCookies(false);
+		// change the tracking-mode in web.xml to URL if you want to test with JSESSIONID encoded in
+		// the urls
 
 		server.setHandler(bb);
 
