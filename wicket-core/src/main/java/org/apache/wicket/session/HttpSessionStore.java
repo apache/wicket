@@ -434,7 +434,10 @@ public class HttpSessionStore implements ISessionStore
 		{
 			String sessionId = evt.getSession().getId();
 
-			log.debug("Session unbound: {}", sessionId);
+			if (log.isDebugEnabled())
+			{
+				log.debug("Session unbound: {}", SessionIdFingerprint.of(sessionId));
+			}
 
 			if (wicketSession != null)
 			{
@@ -476,7 +479,11 @@ public class HttpSessionStore implements ISessionStore
 		}
 		catch (IllegalStateException isx)
 		{
-			log.debug("HTTP session {} is no more valid!", sessionId, isx);
+			if (log.isDebugEnabled())
+			{
+				log.debug("HTTP session {} is no more valid!", SessionIdFingerprint.of(sessionId),
+					isx);
+			}
 		} catch (Exception e) {
 			throw new RuntimeException(e);
 		}

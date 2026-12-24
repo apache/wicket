@@ -283,6 +283,12 @@ The settings of the Content Security Policy of the pages are now reached with `g
 
 `ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.
 
+## Session ids are logged as a fingerprint
+
+`RequestLogger`, `RequestData#toString()`, the page stores, `HttpSessionStore` and the WebSocket support no longer write the id of an HTTP session to the log, because whoever can read the log could take the session over. They write a fingerprint of 16 hexadecimal digits instead, which is the same for all requests of a session.
+
+A tool that reads the `sessionid` of the request log can still group the requests of a session by this value, but no longer compare it with the ids in other logs, such as the access log of the servlet container. `SessionIdFingerprint#of(String)` calculates the fingerprint of an id.
+
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.

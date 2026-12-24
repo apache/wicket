@@ -21,6 +21,7 @@ import org.apache.wicket.request.ILoggableRequestHandler;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.handler.logger.NoLogData;
 import org.apache.wicket.session.ISessionStore;
+import org.apache.wicket.session.SessionIdFingerprint;
 import org.apache.wicket.util.io.IClusterable;
 import org.apache.wicket.util.string.Strings;
 
@@ -548,9 +549,9 @@ public interface IRequestLogger
 		public String toString()
 		{
 			return "Request[timetaken=" + getTimeTaken() + ",sessioninfo=" + sessionInfo +
-				",sessionid=" + sessionId + ",sessionsize=" + totalSessionSize + ",request=" +
-				eventTarget + ",response=" + responseTarget + ",alteredobjects=" +
-				getAlteredObjects() + ",activerequest=" + activeRequest + "]";
+				",sessionid=" + SessionIdFingerprint.of(sessionId) + ",sessionsize=" +
+				totalSessionSize + ",request=" + eventTarget + ",response=" + responseTarget +
+				",alteredobjects=" + getAlteredObjects() + ",activerequest=" + activeRequest + "]";
 		}
 	}
 

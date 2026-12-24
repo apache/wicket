@@ -44,6 +44,7 @@ import org.apache.wicket.pageStore.disk.NestedFolders;
 import org.apache.wicket.pageStore.disk.PageWindowManager;
 import org.apache.wicket.pageStore.disk.PageWindowManager.FileWindow;
 import org.apache.wicket.protocol.http.PageExpiredException;
+import org.apache.wicket.session.SessionIdFingerprint;
 import org.apache.wicket.util.file.Files;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.lang.Args;
@@ -160,7 +161,8 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 			{
 				if (log.isDebugEnabled())
 				{
-					log.debug("Returning page with id '{}' in session with id '{}'", id, sessionIdentifier);
+					log.debug("Returning page with id '{}' in session '{}'", id,
+						SessionIdFingerprint.of(sessionIdentifier));
 				}
 				
 				return new SerializedPage(id, "unknown", data);
@@ -178,7 +180,8 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 		{
 			if (log.isDebugEnabled())
 			{
-				log.debug("Removing page with id '{}' in session with id '{}'", page.getPageId(), sessionIdentifier);
+				log.debug("Removing page with id '{}' in session '{}'", page.getPageId(),
+					SessionIdFingerprint.of(sessionIdentifier));
 			}
 			
 			diskData.removeData(page.getPageId());
@@ -210,7 +213,11 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 
 		DiskData diskData = getDiskData(sessionIdentifier, true);
 
-		log.debug("Storing data for page with id '{}' in session with id '{}'", serializedPage.getPageId(), sessionIdentifier);
+		if (log.isDebugEnabled())
+		{
+			log.debug("Storing data for page with id '{}' in session '{}'",
+				serializedPage.getPageId(), SessionIdFingerprint.of(sessionIdentifier));
+		}
 
 		byte[] data = serializedPage.getData();
 		String type = serializedPage.getPageType();

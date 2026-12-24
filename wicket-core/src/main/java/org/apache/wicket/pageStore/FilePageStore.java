@@ -35,6 +35,7 @@ import java.util.Set;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.page.IManageablePage;
 import org.apache.wicket.pageStore.disk.NestedFolders;
+import org.apache.wicket.session.SessionIdFingerprint;
 import org.apache.wicket.util.file.Files;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.lang.Args;
@@ -115,7 +116,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		}
 		catch (IOException ex)
 		{
-			log.warn("cannot read page data for session {} page {}", sessionIdentifier, id, ex);
+			log.warn("cannot read page data for session {} page {}",
+				SessionIdFingerprint.of(sessionIdentifier), id, ex);
 			return null;
 		}
 
@@ -159,7 +161,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		{
 			if (!file.delete())
 			{
-				log.warn("cannot remove page data for session {} page {}", sessionIdentifier, page.getPageId());
+				log.warn("cannot remove page data for session {} page {}",
+					SessionIdFingerprint.of(sessionIdentifier), page.getPageId());
 			}
 		}
 	}
@@ -188,8 +191,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		}
 		catch (IOException ex)
 		{
-			log.warn("cannot store page data for session {} page {}", sessionIdentifier,
-				serializedPage.getPageId(), ex);
+			log.warn("cannot store page data for session {} page {}",
+				SessionIdFingerprint.of(sessionIdentifier), serializedPage.getPageId(), ex);
 		}
 
 		setPageType(file, serializedPage.getPageType());
@@ -241,7 +244,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 			{
 				if (!Files.remove(candidate))
 				{
-					log.warn("cannot remove page data for session {} page {}", sessionIdentifier, candidate.getName());
+					log.warn("cannot remove page data for session {} page {}",
+						SessionIdFingerprint.of(sessionIdentifier), candidate.getName());
 				}
 			}
 		}

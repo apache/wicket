@@ -70,6 +70,7 @@ import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.SharedResourceReference;
 import org.apache.wicket.session.ISessionStore;
+import org.apache.wicket.session.SessionIdFingerprint;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Checks;
 import org.apache.wicket.util.resource.IResourceStream;
@@ -456,7 +457,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 				if (session == null)
 				{
 					connectionRegistry.removeConnection(application, sessionId, connection.getKey(), connection);
-					LOG.debug("No Session could be found for session id '{}' and key '{}'!", sessionId, connection.getKey());
+					if (LOG.isDebugEnabled())
+					{
+						LOG.debug("No Session could be found for session '{}' and key '{}'!",
+							SessionIdFingerprint.of(sessionId), connection.getKey());
+					}
 					if (isSpecialMessage(message) == false)
 					{
 						connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, SESSION_ENDED);

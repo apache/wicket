@@ -18,6 +18,7 @@ package org.apache.wicket.protocol.http;
 
 import org.apache.wicket.request.ILoggableRequestHandler;
 import org.apache.wicket.request.IRequestHandler;
+import org.apache.wicket.session.SessionIdFingerprint;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
@@ -56,7 +57,7 @@ public class RequestLogger extends AbstractRequestLogger
 		}
 	}
 
-	private String createRequestData(RequestData rd, SessionData sd)
+	String createRequestData(RequestData rd, SessionData sd)
 	{
 		StringBuilder sb = new StringBuilder(768);
 
@@ -72,7 +73,7 @@ public class RequestLogger extends AbstractRequestLogger
 		sb.append("},response={");
 		appendRequestHandlerString(sb, rd.getResponseTarget());
 		sb.append("},sessionid=\"");
-		sb.append(rd.getSessionId());
+		sb.append(SessionIdFingerprint.of(rd.getSessionId()));
 		sb.append('"');
 		sb.append(",sessionsize=");
 		sb.append(rd.getSessionSize());
