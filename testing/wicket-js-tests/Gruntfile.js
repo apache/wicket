@@ -82,6 +82,9 @@ module.exports = function(grunt) {
 		experimentalTestsJs = [
 			"../../wicket-experimental/wicket-resumable-upload/src/test/js/resumable-upload-test.js"
 		],
+		nativeWebSocketTestsJs = [
+			"../../wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket-test.js"
+		],
 		gymTestsJs = [
 			"../../wicket-examples/src/main/webapp/js-test/tests/ajax/form.js",
 			"../../wicket-examples/src/main/webapp/js-test/tests/bean-validation/birthdate.js",
@@ -112,6 +115,7 @@ module.exports = function(grunt) {
 			testsJs: testsJs,
 			extensionsTestsJs: extensionsTestsJs,
 			experimentalTestsJs: experimentalTestsJs,
+			nativeWebSocketTestsJs: nativeWebSocketTestsJs,
 			gymTestsJs: gymTestsJs,
 			grunt: gruntJs,
 
@@ -153,6 +157,7 @@ module.exports = function(grunt) {
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0',
 						'http://localhost:38888/wicket-experimental/wicket-resumable-upload/src/test/js/resumable-upload.html?4.0.0',
+						'http://localhost:38888/wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket.html?4.0.0',
 						'http://localhost:38888/wicket-core/src/test/js/trusted-types.html?4.0.0',
 						'http://localhost:38888/wicket-core/src/test/js/trusted-types-off.html?4.0.0'
 					],
@@ -177,6 +182,7 @@ module.exports = function(grunt) {
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla',
 						'http://localhost:38888/wicket-experimental/wicket-resumable-upload/src/test/js/resumable-upload.html?vanilla',
+						'http://localhost:38888/wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket.html?vanilla',
 						'http://localhost:38888/wicket-core/src/test/js/trusted-types.html?vanilla',
 						'http://localhost:38888/wicket-core/src/test/js/trusted-types-off.html?vanilla'
 					],

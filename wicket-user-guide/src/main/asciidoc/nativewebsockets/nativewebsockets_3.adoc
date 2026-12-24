@@ -27,6 +27,12 @@ To close the default connection:
 Wicket.WebSocket.close()
 ----
 
+Like _close()_ of the browser's WebSocket, it takes an optional status code and reason, which are sent to the server in the close frame:
+[source,javascript]
+----
+Wicket.WebSocket.close(4001, 'logged out')
+----
+
 Wicket.WebSocket is a simple wrapper around the native window.WebSocket API which is used to intercept the calls and to fire special JavaScript events (Wicket.Event PubSub).
 Once a page that contributes _(Base)WebSocketBehavior_ is rendered the client may react on messages pushed by the server by subscribing to the _'/websocket/message'_ event:
 
@@ -46,5 +52,25 @@ Here is a table of all events that the application can subscribe to:
 |/websocket/closed | jqEvent | A WebSocket connection has been closed
 |/websocket/error | jqEvent | An error occurred in the communication. The connection will be closed
 |===
+
+A message can only be sent over an open connection. Before _'/websocket/open'_ is published, and once the connection is closing or closed, _Wicket.WebSocket.send()_ sends nothing and logs an error instead. To send a message as soon as the page is connected, send it from a subscriber:
+
+[source,javascript]
+----
+Wicket.Event.subscribe("/websocket/open", function(jqEvent) {
+  Wicket.WebSocket.send('{msg: "hello"}');
+});
+----
+
+When the default connection closes, because the server closed it or the network failed, it is dropped before _'/websocket/closed'_ is published, so a subscriber can open a new one:
+
+[source,javascript]
+----
+Wicket.Event.subscribe("/websocket/closed", function(jqEvent) {
+  setTimeout(Wicket.WebSocket.createDefaultConnection, 5000);
+});
+----
+
+The subscriber waits before reconnecting, so that a server that is down does not receive a stream of handshakes. _'/websocket/closed'_ is published as well when the page closes the connection itself with _Wicket.WebSocket.close()_, and a page that does so has to skip reconnecting then.
 
 
