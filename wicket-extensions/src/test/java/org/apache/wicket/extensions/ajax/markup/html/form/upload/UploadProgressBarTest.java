@@ -16,6 +16,7 @@
  */
 package org.apache.wicket.extensions.ajax.markup.html.form.upload;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Locale;
@@ -42,6 +43,32 @@ class UploadProgressBarTest extends WicketTestCase
 	@Test
 	void startingTextIsEscapedForJavaScript()
 	{
+		addStartingText("l'\\envoi");
+
+		tester.startPage(new TestPage());
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains("'l&#039;\\\\envoi'"), response);
+	}
+
+	/**
+	 * The progress bar writes the starting text into an element with innerHTML, so markup in the
+	 * resource bundle must be escaped before it is embedded into the JavaScript string literal.
+	 */
+	@Test
+	void startingTextIsEscapedForHtml()
+	{
+		addStartingText("<img src=x onerror=alert(1)>");
+
+		tester.startPage(new TestPage());
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains("'&lt;img src=x onerror=alert(1)&gt;'"), response);
+		assertFalse(response.contains("<img src=x onerror=alert(1)>"), response);
+	}
+
+	private void addStartingText(final String startingText)
+	{
 		tester.getApplication().getResourceSettings().getStringResourceLoaders().add(0,
 			new IStringResourceLoader()
 			{
@@ -49,7 +76,7 @@ class UploadProgressBarTest extends WicketTestCase
 				public String loadStringResource(Class<?> clazz, String key, Locale locale,
 					String style, String variation)
 				{
-					return UploadProgressBar.RESOURCE_STARTING.equals(key) ? "l'\\envoi" : null;
+					return UploadProgressBar.RESOURCE_STARTING.equals(key) ? startingText : null;
 				}
 
 				@Override
@@ -59,11 +86,6 @@ class UploadProgressBarTest extends WicketTestCase
 					return loadStringResource((Class<?>)null, key, locale, style, variation);
 				}
 			});
-
-		tester.startPage(new TestPage());
-
-		String response = tester.getLastResponseAsString();
-		assertTrue(response.contains("'l\\'\\\\envoi'"), response);
 	}
 
 	/**
