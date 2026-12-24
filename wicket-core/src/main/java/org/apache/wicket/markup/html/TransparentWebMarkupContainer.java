@@ -31,6 +31,14 @@ import org.apache.wicket.request.http.WebRequest;
 
 /**
  * A simple "transparent" markup container.
+ * <p>
+ * The components in its markup can be children of its parent instead of its own. Hiding or
+ * disabling the container does not protect those: they are not rendered in a hidden container, but
+ * a client can still invoke their listeners, and submit a value for a form component. The same goes
+ * for denying the container the {@link Component#RENDER} or {@link Component#ENABLE} action.
+ * Restrict the components themselves, or make them children of the container, which
+ * {@link MarkupContainer#queue(Component...)} does as well.
+ * </p>
  * 
  * @author Juergen Donnerstag
  */
