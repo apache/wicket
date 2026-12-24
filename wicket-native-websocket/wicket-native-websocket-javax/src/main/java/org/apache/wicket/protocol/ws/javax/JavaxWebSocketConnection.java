@@ -18,10 +18,16 @@ package org.apache.wicket.protocol.ws.javax;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
+import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 
 import jakarta.websocket.CloseReason;
 import jakarta.websocket.RemoteEndpoint;
+import jakarta.websocket.SendHandler;
 import jakarta.websocket.Session;
 
 import org.apache.wicket.protocol.ws.api.AbstractWebSocketConnection;
@@ -33,6 +39,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * A wrapper around JSR 356's native Session.
+ * <p>
+ * Messages are sent one at a time, in the order they were given: an asynchronous send waits in a
+ * queue until the sends before it have completed, and a blocking send waits for them before it
+ * starts.
  *
  * @since 7.0.0
  */
@@ -41,6 +51,10 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 	private static final Logger LOG = LoggerFactory.getLogger(JavaxWebSocketConnection.class);
 
 	private final Session session;
+
+	private final Queue<Send> sends = new ArrayDeque<>();
+
+	private Long containerSendTimeout;
 
 	/**
 	 * Constructor.
@@ -76,69 +90,205 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 	}
 
 	@Override
-	public synchronized IWebSocketConnection sendMessage(String message) throws IOException
+	public IWebSocketConnection sendMessage(String message) throws IOException
 	{
 		checkClosed();
 
-		session.getBasicRemote().sendText(message);
+		Send turn = awaitTurn();
+		try
+		{
+			session.getBasicRemote().sendText(message);
+		}
+		finally
+		{
+			turn.end();
+		}
 		return this;
 	}
 
-    @Override
-    public Future<Void> sendMessageAsync(String message)
-    {
-        checkClosed();
+	@Override
+	public Future<Void> sendMessageAsync(String message)
+	{
+		return sendMessageAsync(message, -1);
+	}
 
-        return session.getAsyncRemote().sendText(message);
-    }
+	@Override
+	public Future<Void> sendMessageAsync(String message, long timeout)
+	{
+		return sendAsync(timeout, (remote, handler) -> remote.sendText(message, handler));
+	}
 
-    @Override
-    public Future<Void> sendMessageAsync(String message, long timeOut)
-    {
-        checkClosed();
-
-        RemoteEndpoint.Async remoteEndpoint  = session.getAsyncRemote();
-        remoteEndpoint.setSendTimeout(timeOut);
-        return remoteEndpoint.sendText(message);
-    }
-
-    @Override
-	public synchronized IWebSocketConnection sendMessage(byte[] message, int offset, int length)
+	@Override
+	public IWebSocketConnection sendMessage(byte[] message, int offset, int length)
 		throws IOException
 	{
 		checkClosed();
 
 		ByteBuffer buf = ByteBuffer.wrap(message, offset, length);
-		session.getBasicRemote().sendBinary(buf);
+		Send turn = awaitTurn();
+		try
+		{
+			session.getBasicRemote().sendBinary(buf);
+		}
+		finally
+		{
+			turn.end();
+		}
 		return this;
 	}
 
-    @Override
-    public Future<Void> sendMessageAsync(byte[] message, int offset, int length)
-    {
-        checkClosed();
+	@Override
+	public Future<Void> sendMessageAsync(byte[] message, int offset, int length)
+	{
+		return sendMessageAsync(message, offset, length, -1);
+	}
 
-        ByteBuffer buf = ByteBuffer.wrap(message, offset, length);
-        return session.getAsyncRemote().sendBinary(buf);
-    }
+	@Override
+	public Future<Void> sendMessageAsync(byte[] message, int offset, int length, long timeout)
+	{
+		ByteBuffer buf = ByteBuffer.wrap(message, offset, length);
+		return sendAsync(timeout, (remote, handler) -> remote.sendBinary(buf, handler));
+	}
 
-    @Override
+	private Future<Void> sendAsync(long timeout,
+		BiConsumer<RemoteEndpoint.Async, SendHandler> sender)
+	{
+		checkClosed();
 
-    public Future<Void> sendMessageAsync(byte[] message, int offset, int length, long timeOut)
-    {
-        checkClosed();
+		AsyncSend send = new AsyncSend(timeout, sender);
+		enqueue(send);
+		return send.future;
+	}
 
-        RemoteEndpoint.Async remoteEndpoint  = session.getAsyncRemote();
-        remoteEndpoint.setSendTimeout(timeOut);
-        ByteBuffer buf = ByteBuffer.wrap(message, offset, length);
-        return remoteEndpoint.sendBinary(buf);
-    }
+	private Send awaitTurn()
+	{
+		Turn turn = new Turn();
+		enqueue(turn);
+		turn.started.join();
+		return turn;
+	}
 
-    private void checkClosed()
+	private void enqueue(Send send)
+	{
+		boolean idle;
+		synchronized (sends)
+		{
+			idle = sends.isEmpty();
+			sends.add(send);
+		}
+		if (idle)
+		{
+			startFrom(send);
+		}
+	}
+
+	private void startFrom(Send send)
+	{
+		while (send != null && send.start())
+		{
+			send = next();
+		}
+	}
+
+	private Send next()
+	{
+		synchronized (sends)
+		{
+			sends.remove();
+			return sends.peek();
+		}
+	}
+
+	private void checkClosed()
 	{
 		if (!isOpen())
 		{
 			throw new IllegalStateException("The connection is closed.");
+		}
+	}
+
+	private abstract class Send
+	{
+		private final AtomicBoolean handedOver = new AtomicBoolean();
+
+		/**
+		 * @return {@code true} when the send has already ended, so that the caller starts the next
+		 */
+		final boolean start()
+		{
+			begin();
+			// whichever of start and end comes second starts the next send, so none recurses
+			return handedOver.compareAndSet(false, true) == false;
+		}
+
+		final void end()
+		{
+			if (handedOver.compareAndSet(false, true) == false)
+			{
+				startFrom(next());
+			}
+		}
+
+		protected abstract void begin();
+	}
+
+	private class Turn extends Send
+	{
+		private final CompletableFuture<Void> started = new CompletableFuture<>();
+
+		@Override
+		protected void begin()
+		{
+			started.complete(null);
+		}
+	}
+
+	private class AsyncSend extends Send
+	{
+		private final CompletableFuture<Void> future = new CompletableFuture<>();
+
+		private final long timeout;
+
+		private final BiConsumer<RemoteEndpoint.Async, SendHandler> sender;
+
+		private AsyncSend(long timeout, BiConsumer<RemoteEndpoint.Async, SendHandler> sender)
+		{
+			this.timeout = timeout;
+			this.sender = sender;
+		}
+
+		@Override
+		protected void begin()
+		{
+			try
+			{
+				RemoteEndpoint.Async remote = session.getAsyncRemote();
+				if (containerSendTimeout == null)
+				{
+					containerSendTimeout = remote.getSendTimeout();
+				}
+				remote.setSendTimeout(timeout >= 0 ? timeout : containerSendTimeout);
+				sender.accept(remote, result -> ended(result.getException()));
+			}
+			catch (RuntimeException e)
+			{
+				ended(e);
+			}
+		}
+
+		private void ended(Throwable failure)
+		{
+			end();
+			if (failure == null)
+			{
+				future.complete(null);
+			}
+			else
+			{
+				LOG.error("An error occurred while sending a message to the WebSocket client",
+					failure);
+				future.completeExceptionally(failure);
+			}
 		}
 	}
 

@@ -72,7 +72,8 @@ public interface IWebSocketConnection
      * @param message
      *      the text message
      * @param timeout
-     *      the timeout for operation
+     *      the timeout for the send in milliseconds: zero for none, a negative value for the
+     *      timeout the container uses by default
      * @return a {@link java.util.concurrent.Future} representing the send operation
      */
     Future<Void> sendMessageAsync(String message, long timeout);
@@ -114,7 +115,8 @@ public interface IWebSocketConnection
      * @param length
      *      how much data to read
      * @param timeout
-     *      the timeout for operation
+     *      the timeout for the send in milliseconds: zero for none, a negative value for the
+     *      timeout the container uses by default
      * @return a {@link java.util.concurrent.Future} representing the send operation
      */
     Future<Void> sendMessageAsync(byte[] message, int offset, int length, long timeout);
@@ -150,7 +152,8 @@ public interface IWebSocketConnection
 	 * @param message
 	 *     the push message to send
 	 * @param timeout
-	 *     the timeout in milliseconds
+	 *     the timeout for the send in milliseconds: zero for none, a negative value for the
+	 *     timeout the container uses by default
 	 *
 	 */
 	void sendMessageAsync(IWebSocketPushMessage message, long timeout);
