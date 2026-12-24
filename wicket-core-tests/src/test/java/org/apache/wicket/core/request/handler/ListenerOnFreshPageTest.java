@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import org.apache.wicket.Component;
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.Page;
@@ -299,6 +301,34 @@ class ListenerOnFreshPageTest extends WicketTestCase
 		request(freshPageUrl(StatelessTestPage.class, "ordinary"));
 
 		assertTrue(StatelessTestPage.ordinaryClicked, "StatelessLink#onClick() should be invoked");
+	}
+
+	/**
+	 * A page that was rendered while the strategy allowed the link must not keep honoring that
+	 * decision after the strategy's answer changes.
+	 */
+	@Test
+	void renderDeniedAfterThePageWasRenderedIsNotInvoked()
+	{
+		AtomicBoolean allow = new AtomicBoolean(true);
+		tester.getApplication().getSecuritySettings()
+			.setAuthorizationStrategy(new IAuthorizationStrategy.AllowAllAuthorizationStrategy()
+			{
+				@Override
+				public boolean isActionAuthorized(Component component, Action action)
+				{
+					return !(Component.RENDER.equals(action) && "restricted".equals(component.getId()))
+						|| allow.get();
+				}
+			});
+		tester.startPage(StatefulTestPage.class);
+		allow.set(false);
+
+		assertThrows(ListenerInvocationNotAllowedException.class,
+			() -> request(renderedPageUrl("restricted")));
+
+		assertFalse(StatefulTestPage.restrictedClicked,
+			"Link#onClick() was invoked although IAuthorizationStrategy now denies RENDER for the link");
 	}
 
 	/** A stateful page with one link the application may restrict. */
