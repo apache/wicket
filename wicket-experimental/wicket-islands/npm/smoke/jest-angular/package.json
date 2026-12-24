@@ -1,0 +1,5 @@
+{
+  "name": "wicket-islands-jest-smoke",
+  "private": true,
+  "description": "Runs a spec under Jest with jest-preset-angular against the packed Wicket Islands packages"
+}
