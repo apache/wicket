@@ -1559,15 +1559,9 @@ public class MockHttpServletRequest implements HttpServletRequest
 						if (uf.getFile() != null)
 						{
 							// Load the file and put it into the the inputstream
-							FileInputStream fis = new FileInputStream(uf.getFile());
-
-							try
+							try (FileInputStream fis = new FileInputStream(uf.getFile()))
 							{
 								IOUtils.copy(fis, out);
-							}
-							finally
-							{
-								fis.close();
 							}
 						}
 						out.write(crlf.getBytes());

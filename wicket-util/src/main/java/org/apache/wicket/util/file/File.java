@@ -204,14 +204,9 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public String readString() throws IOException
 	{
-		final InputStream in = new FileInputStream(this);
-		try
+		try (InputStream in = new FileInputStream(this))
 		{
 			return Streams.readString(in);
-		}
-		finally
-		{
-			in.close();
 		}
 	}
 
@@ -251,14 +246,9 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public void sync() throws IOException
 	{
-		final FileInputStream in = new FileInputStream(this);
-		try
+		try (FileInputStream in = new FileInputStream(this))
 		{
 			in.getFD().sync();
-		}
-		finally
-		{
-			in.close();
 		}
 	}
 
@@ -281,14 +271,9 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public int write(final File file) throws IOException
 	{
-		final InputStream in = new BufferedInputStream(new FileInputStream(file));
-		try
+		try (InputStream in = new BufferedInputStream(new FileInputStream(file)))
 		{
 			return write(in);
-		}
-		finally
-		{
-			in.close();
 		}
 	}
 
@@ -314,14 +299,9 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public void write(final String string) throws IOException
 	{
-		final FileWriter out = new FileWriter(this);
-		try
+		try (FileWriter out = new FileWriter(this))
 		{
 			out.write(string);
-		}
-		finally
-		{
-			out.close();
 		}
 	}
 }
