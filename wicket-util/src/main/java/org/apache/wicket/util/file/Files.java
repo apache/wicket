@@ -321,15 +321,9 @@ public class Files
 	 */
 	public static byte[] readBytes(final File file) throws IOException
 	{
-		FileInputStream stream = new FileInputStream(file);
-
-		try
+		try (FileInputStream stream = new FileInputStream(file))
 		{
 			return IOUtils.toByteArray(stream);
-		}
-		finally
-		{
-			stream.close();
 		}
 	}
 
@@ -348,14 +342,9 @@ public class Files
 	public static int writeTo(final java.io.File file, final InputStream input,
 		final int bufSize) throws IOException
 	{
-		final FileOutputStream out = new FileOutputStream(file);
-		try
+		try (FileOutputStream out = new FileOutputStream(file))
 		{
 			return Streams.copy(input, out, bufSize);
-		}
-		finally
-		{
-			out.close();
 		}
 	}
 

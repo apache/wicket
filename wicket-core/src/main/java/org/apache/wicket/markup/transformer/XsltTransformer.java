@@ -95,7 +95,7 @@ public class XsltTransformer implements ITransformer
 				component.toString());
 		}
 
-		try
+		try (resourceStream)
 		{
 			// 1. Instantiate a TransformerFactory.
 			TransformerFactory tFactory = TransformerFactory.newInstance();
@@ -117,10 +117,6 @@ public class XsltTransformer implements ITransformer
 				new StreamResult(writer));
 
 			return writer.getBuffer();
-		}
-		finally
-		{
-			resourceStream.close();
 		}
 	}
 
