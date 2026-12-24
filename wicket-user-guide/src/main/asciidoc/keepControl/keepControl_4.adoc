@@ -76,5 +76,6 @@ A few things to keep in mind:
 
 * A child added to the container itself is used before a component of the parent with the same id.
 * Hiding the container hides everything in its markup, including the parent's components.
+* Hiding or disabling the container does not protect the parent's components. They are not its children, so a client can still invoke their listeners, and submit a value for a form component. The same goes for denying the container the _RENDER_ or _ENABLE_ action. Restrict the components themselves, or make them children of the container, which _queue()_ does as well.
 * During an AJAX request we can add a component inside the container's markup to _AjaxRequestTarget_ on its own. Adding the container re-renders all the components in its markup, together with their header contributions.
 * The container looks only in its parent. Inside the body of a _Border_ (see <<_surrounding_existing_markup_with_border,Surrounding existing markup with Border>>) its parent is the border, so the components must be added to the border and not to the page.
