@@ -123,6 +123,29 @@ class FormSubmitterNotAllowedTest extends WicketTestCase
 	}
 
 	/**
+	 * The submitting component's render decision is taken when the page was rendered. If the
+	 * authorization strategy starts denying the button after that, submitting the form with the
+	 * button named must not invoke it even though the stored page still allows rendering it.
+	 */
+	@Test
+	void renderDeniedSubmitterAfterPageWasRenderedIsNotInvoked()
+	{
+		TestPage page = new TestPage();
+		tester.startPage(page);
+		tester.assertRenderedPage(TestPage.class);
+
+		deny(Component.RENDER, "restricted");
+
+		nameAsSubmitter(page.restricted);
+		WicketRuntimeException e = assertThrows(WicketRuntimeException.class,
+			() -> tester.submitForm(page.form));
+
+		assertTrue(e.getMessage().contains("is not visible"), e.getMessage());
+		assertFalse(page.restrictedSubmitted);
+		assertFalse(page.formSubmitted);
+	}
+
+	/**
 	 * The same guard protects a plainly invisible submitter, with no authorization strategy
 	 * involved at all.
 	 */
