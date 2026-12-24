@@ -41,7 +41,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -515,17 +515,23 @@ public class WebSocketSettings
 
 		/**
 		 * For non-http worker threads pushes the WebSocket runnable in the same request.
-		 * For http worker threads uses an elastic thread pool of 1-8 threads.
+		 * For http worker threads uses an elastic thread pool of up to 8 threads, where a runnable
+		 * that finds all of them busy waits in a queue for its turn.
 		 *
 		 * Use {@link WebSocketPushMessageExecutor#WebSocketPushMessageExecutor(java.util.concurrent.Executor, java.util.concurrent.Executor)}
 		 * for custom behavior and/or settings
 		 */
 		public WebSocketPushMessageExecutor()
 		{
-			this(Runnable::run, new ThreadPoolExecutor(1, 8,
-			                                           60L, TimeUnit.SECONDS,
-			                                           new SynchronousQueue<>(),
-			                                           new ThreadFactory()));
+			this(Runnable::run, newHttpRequestExecutor());
+		}
+
+		private static ThreadPoolExecutor newHttpRequestExecutor()
+		{
+			ThreadPoolExecutor executor = new ThreadPoolExecutor(8, 8, 60L, TimeUnit.SECONDS,
+				new LinkedBlockingQueue<>(), new ThreadFactory());
+			executor.allowCoreThreadTimeOut(true);
+			return executor;
 		}
 
 		public WebSocketPushMessageExecutor(java.util.concurrent.Executor nonHttpRequestExecutor, java.util.concurrent.Executor httpRequestExecutor)
