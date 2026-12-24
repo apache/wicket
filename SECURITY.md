@@ -403,21 +403,25 @@ serialized page or session data.
 The partial exception is a page store configured with encryption
 (`StoreSettings#setEncrypted(true)`). Every `ICryptScheme` Wicket ships is
 authenticated (AEAD), so encrypted pages are tamper-evident as well as
-confidential: modified or substituted bytes fail to decrypt and the page is
-treated as absent instead of being handed to the deserializer. Each page is
-additionally bound to the page id it was stored under, so a stored page cannot
-be replayed as a different one. The scheme marker prefixing each ciphertext is
-authenticated too, and is refused unless it is one of the schemes accepted by
-`SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot force
-decryption with a weaker scheme.
+confidential: modified bytes, and bytes from another session, fail to decrypt
+and the page is treated as absent instead of being handed to the deserializer.
+Each page is additionally bound to the page id it was stored under, so a stored
+page cannot be replayed as a different one. The scheme marker prefixing each
+ciphertext is authenticated too, and is refused unless it is one of the schemes
+accepted by `SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot
+force decryption with a weaker scheme.
 
-Three limits on that exception are worth stating. The key lives in the user's
+Five limits on that exception are worth stating. The key lives in the user's
 session, so this protects the stored pages against a party who can read or
 write the store, not against one who already controls the session. It covers
 the page store only — the container's session store, and anything else holding
-serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
+serialized Wicket data, remains trusted storage. A custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
+Encryption also does not detect that a stored page was replaced by an older
+version of the same page from the same session, so a party who can write to the
+store can return a page to an earlier state. And it covers the contents of a
+page only: its id, size and class name can remain readable in the store.
 
 For defence in depth on the deserialization path itself, applications using
 `JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
