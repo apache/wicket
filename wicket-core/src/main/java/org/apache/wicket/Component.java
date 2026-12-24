@@ -2286,10 +2286,11 @@ public abstract class Component
 	{
 		String name = Strings.isEmpty(tag.getNamespace()) ? tag.getName()
 			: tag.getNamespace() + ':' + tag.getName();
-		
+		String id = Strings.escapeMarkup(getAjaxRegionMarkupId()).toString();
+
 		// prefer concatenation over String#format() for performance 
 		response.write(
-			"<" + name + " id=\"" + getAjaxRegionMarkupId() +
+			"<" + name + " id=\"" + id +
 				"\" hidden=\"\" data-wicket-placeholder=\"\"></" + name + ">");
 	}
 
