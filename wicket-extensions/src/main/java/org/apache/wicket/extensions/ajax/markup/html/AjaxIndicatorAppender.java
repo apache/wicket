@@ -21,12 +21,14 @@ import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
 import org.apache.wicket.ajax.IAjaxIndicatorAware;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandler;
 import org.apache.wicket.request.resource.ResourceReference;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * A behavior that adds a span with wicket's default indicator gif to the end of the component's
@@ -78,7 +80,8 @@ public class AjaxIndicatorAppender extends Behavior
 		super.renderHead(component, response);
 
 		component.getRequestCycle().find(IPartialPageRequestHandler.class).ifPresent(target -> {
-			final String javascript = "var e = Wicket.$('" + getMarkupId() +
+			final String javascript = "var e = Wicket.$('" +
+				JavaScriptUtils.escapeQuotes(getMarkupId()) +
 				"'); if (e != null && typeof(e.parentNode) != 'undefined') e.parentNode.removeChild(e);";
 
 			target.prependJavaScript(javascript);
@@ -93,13 +96,13 @@ public class AjaxIndicatorAppender extends Behavior
 		final Response r = component.getResponse();
 
 		r.write("<span hidden=\"\" class=\"");
-		r.write(getSpanClass());
+		r.write(Strings.escapeMarkup(getSpanClass()));
 		r.write("\" ");
 		r.write("id=\"");
-		r.write(getMarkupId());
+		r.write(Strings.escapeMarkup(getMarkupId()));
 		r.write("\">");
 		r.write("<img src=\"");
-		r.write(getIndicatorUrl());
+		r.write(Strings.escapeMarkup(getIndicatorUrl()));
 		r.write("\" alt=\"\"/></span>");
 
 	}
