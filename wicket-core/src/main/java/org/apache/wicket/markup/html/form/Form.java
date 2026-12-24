@@ -583,7 +583,7 @@ public class Form<T> extends WebMarkupContainer
 	private boolean isTrustedTypesEnabled()
 	{
 		return getApplication() instanceof WebApplication application
-			&& application.getPageCspSettings().isTrustedTypesEnabled();
+			&& application.getCspSettings().isTrustedTypesEnabled();
 	}
 
 	/**
@@ -1021,7 +1021,7 @@ public class Form<T> extends WebMarkupContainer
 					component.getPageRelativePath() + ") is not part of the page");
 			}
 
-			if (!component.isVisibleInHierarchy())
+			if (!isRenderAllowedInHierarchy(component) || !component.isVisibleInHierarchy())
 			{
 				throw new WicketRuntimeException("Submit Button " +
 					submittingComponent.getInputName() + " (path=" +
@@ -1035,6 +1035,27 @@ public class Form<T> extends WebMarkupContainer
 					component.getPageRelativePath() + ") is not enabled");
 			}
 		}
+	}
+
+	/**
+	 * Checks the current {@link Component#RENDER} authorization of the component and its parents.
+	 * The render decision stored on a page that was rendered earlier can be stale when the
+	 * authorization strategy's answer changes, so form submission cannot rely on it alone.
+	 *
+	 * @param component
+	 *            the submitting component
+	 * @return whether rendering the component and all of its parents is currently authorized
+	 */
+	private static boolean isRenderAllowedInHierarchy(final Component component)
+	{
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			if (!current.isActionAuthorized(Component.RENDER))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**
