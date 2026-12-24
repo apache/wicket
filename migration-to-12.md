@@ -286,3 +286,7 @@ The settings of the Content Security Policy of the pages are now reached with `g
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
+
+## `FolderUploadsFileManager` keeps uploads private to their owner
+
+On a POSIX file system, `FolderUploadsFileManager` now creates files with the permissions `rw-------` and folders with `rwx------`, where the umask used to decide. If another user of the machine reads the uploads, such as a web server that serves them, grant that access in the application after the upload. Files and folders that already exist keep their permissions.

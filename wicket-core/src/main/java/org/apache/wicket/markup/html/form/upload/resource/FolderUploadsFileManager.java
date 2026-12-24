@@ -16,12 +16,17 @@
  */
 package org.apache.wicket.markup.html.form.upload.resource;
 
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.Channels;
+import java.nio.channels.WritableByteChannel;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Set;
 import java.util.UUID;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.markup.html.form.upload.FileUpload;
@@ -33,7 +38,8 @@ import org.apache.wicket.util.lang.Args;
  * Implementation of {@link IUploadsFileManager} that stores files in sub-folders of a given folder.
  * Sub-folders are named using the input field ID (and those are unique per application). Thus, there
  * is no possibility that uploads get mixed up. In its sub-folder, each file gets a random name of its
- * own, so files of the same client file name do not replace each other.
+ * own, so files of the same client file name do not replace each other. On a POSIX file system the
+ * files and folders it creates are accessible to their owner only.
  */
 public class FolderUploadsFileManager implements IUploadsFileManager
 {
@@ -47,7 +53,7 @@ public class FolderUploadsFileManager implements IUploadsFileManager
         {
             try
             {
-                Files.createDirectories(folder.toPath());
+                Files.createDirectories(folder.toPath(), ownerOnly(folder.toPath(), "rwx------"));
             }
             catch (IOException e)
             {
@@ -133,18 +139,31 @@ public class FolderUploadsFileManager implements IUploadsFileManager
     {
         try
         {
-            java.io.File target = resolveTargetFile(uploadFieldId, fileName);
-            Files.createDirectories(target.toPath().getParent());
+            Path target = resolveTargetFile(uploadFieldId, fileName).toPath();
+            Files.createDirectories(target.getParent(), ownerOnly(target, "rwx------"));
             try (InputStream in = fileItem.getInputStream();
-                 FileOutputStream out = new FileOutputStream(target))
+                 WritableByteChannel out = Files.newByteChannel(target,
+                     Set.of(StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
+                         StandardOpenOption.WRITE),
+                     ownerOnly(target, "rw-------")))
             {
-                IOUtils.copy(in, out);
+                IOUtils.copy(in, Channels.newOutputStream(out));
             }
         }
         catch (IOException e)
         {
             throw new WicketRuntimeException(e);
         }
+    }
+
+    private static FileAttribute<?>[] ownerOnly(Path path, String permissions)
+    {
+        if (!path.getFileSystem().supportedFileAttributeViews().contains("posix"))
+        {
+            return new FileAttribute<?>[0];
+        }
+        return new FileAttribute<?>[] {
+            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
     }
 
     @Override
