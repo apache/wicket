@@ -791,6 +791,99 @@ Wicket.Event.add(window, 'domready', function() {
 			Wicket.Event.remove(window, "event1");
 		});
 
+		test('dynamic parameters that are not functions are not sent.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			const attrs = {
+				u: 'data/ajax/nonExisting.json',
+				e: 'event1',
+				m: 'get',
+				dt: 'json', // datatype
+				wr: false, // not Wicket's <ajax-response>
+				dep: [
+					'return { "one": 1 };',
+					function() {return { "two": 2 }; }
+				]
+			};
+
+			Wicket.Event.subscribe('/ajax/call/beforeSend', function(jqEvent, attributes, jqXHR, settings) {
+				assert.equal(settings.url.indexOf('one=1'), -1, 'Parameter "one" is not sent');
+				assert.ok(settings.url.indexOf('two=2') > 0, 'Parameter "two" with value "2" is found');
+				done();
+
+				Wicket.Event.unsubscribe();
+			});
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('call listeners that are not functions are ignored.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			const logError = Wicket.Log.error;
+			const ignored = [];
+			Wicket.Log.error = function(message, listener) {
+				// a call of an earlier test may still fail here
+				if (message.indexOf('Ajax call listener') === 0) {
+					ignored.push(listener);
+				}
+			};
+			window.compiledListeners = [];
+
+			const attrs = {
+				u: 'data/ajax/emptyAjaxResponse.xml',
+				e: 'event1',
+				bh: ['window.compiledListeners.push("before");'],
+				bsh: ['window.compiledListeners.push("beforeSend");'],
+				ah: ['window.compiledListeners.push("after");'],
+				sh: ['window.compiledListeners.push("success");'],
+				coh: ['window.compiledListeners.push("complete");'],
+				dh: [
+					'window.compiledListeners.push("done");',
+					function() {
+						Wicket.Log.error = logError;
+
+						assert.deepEqual(window.compiledListeners, [], 'No string is executed');
+						assert.deepEqual(ignored, [].concat(attrs.bh, attrs.bsh, attrs.ah, attrs.sh, attrs.coh, attrs.dh[0]), 'Every string is reported');
+						delete window.compiledListeners;
+						done();
+					}
+				]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('a precondition that is not a function stops the call.', assert => {
+			const done = assert.async();
+			assert.expect(1);
+
+			const attrs = {
+				u: 'data/ajax/nonExisting.json',
+				e: 'event1',
+				dt: 'json', // datatype
+				wr: false, // not Wicket's <ajax-response>
+				pre: ['return true;'],
+				bsh: [function() {
+					assert.ok(false, 'beforeSend handlers should not be called');
+				}],
+				dh: [function() {
+					assert.ok(true, 'Done handler is called');
+					done();
+				}]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
 		/**
 		 * 'before' handlers are called even before preconditions
 		 * WICKET-4649
