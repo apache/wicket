@@ -29,4 +29,13 @@
 		<filter-name>wicket.${artifactId}</filter-name>
 		<url-pattern>/*</url-pattern>
 	</filter-mapping>
+
+	<session-config>
+		<cookie-config>
+			<http-only>true</http-only>
+			<!-- Add <secure>true</secure> when the application is only used over HTTPS. -->
+		</cookie-config>
+		<!-- Keeps the session id out of the urls, and so out of logs and bookmarks. -->
+		<tracking-mode>COOKIE</tracking-mode>
+	</session-config>
 </web-app>
