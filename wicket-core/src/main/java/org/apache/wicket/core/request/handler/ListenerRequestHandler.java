@@ -341,11 +341,12 @@ public class ListenerRequestHandler
 		// we are in Wicket core land
 		final Component component = (Component)rcomponent;
 
-		if (!component.canCallListener())
+		if (!component.canCallListener() || !isRenderAllowedInHierarchy(component))
 		{
 			// just return so that we have a silent fail and just re-render the
 			// page
-			LOG.info("component not enabled or visible; ignoring call. Component: " + component);
+			LOG.info("component not enabled, visible or allowed to render; ignoring call. Component: {}",
+				component);
 			throw new ListenerInvocationNotAllowedException(component, null,
 				"Component rejected interface invocation");
 		}
@@ -367,15 +368,36 @@ public class ListenerRequestHandler
 		// we are in Wicket core land
 		final Component component = (Component)rcomponent;
 
-		if (!behavior.canCallListener(component))
+		if (!behavior.canCallListener(component) || !isRenderAllowedInHierarchy(component))
 		{
-			LOG.warn("behavior not enabled; ignore call. Behavior {} at component {}", behavior,
-				component);
+			LOG.warn("behavior not enabled or component not allowed to render; ignore call. " +
+				"Behavior {} at component {}", behavior, component);
 			throw new ListenerInvocationNotAllowedException(component, behavior,
 				"Behavior rejected interface invocation. ");
 		}
 
 		internalInvoke(requestCycle, policy, ajax, component, behavior);
+	}
+
+	/**
+	 * Checks the current {@link Component#RENDER} authorization of the component and its parents.
+	 * The render decision stored on a page that was rendered earlier can be stale when the
+	 * authorization strategy's answer changes, so listener invocation cannot rely on it alone.
+	 *
+	 * @param component
+	 *            the component whose listener is about to be invoked
+	 * @return whether rendering the component and all of its parents is currently authorized
+	 */
+	private static boolean isRenderAllowedInHierarchy(final Component component)
+	{
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			if (!current.isActionAuthorized(Component.RENDER))
+			{
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private void internalInvoke(final IRequestCycle requestCycle, RedirectPolicy policy, boolean ajax, final Component component, final Object target)
