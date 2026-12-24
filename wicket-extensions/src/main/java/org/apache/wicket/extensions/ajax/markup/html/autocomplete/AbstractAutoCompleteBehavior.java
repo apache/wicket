@@ -180,17 +180,82 @@ public abstract class AbstractAutoCompleteBehavior extends AbstractDefaultAjaxBe
 		sb.append(",showListOnFocusGain: ").append(settings.getShowListOnFocusGain());
 		sb.append(",throttleDelay: ").append(settings.getThrottleDelay());
 		sb.append(",minInputLength: ").append(settings.getMinInputLength());
-		sb.append(",parameterName: '").append(settings.getParameterName()).append('\'');
+		sb.append(",parameterName: ");
+		appendJavaScriptStringLiteral(sb, settings.getParameterName());
 		sb.append(",showCompleteListOnFocusGain: ").append(
 			settings.getShowCompleteListOnFocusGain());
 		if (settings.getCssClassName() != null)
 		{
-			sb.append(",className: '").append(settings.getCssClassName()).append('\'');
+			sb.append(",className: ");
+			appendJavaScriptStringLiteral(sb, settings.getCssClassName());
 		}
 		sb.append(",keyTabBehavior: '").append(
 			settings.getKeyTabBehavior().getValue()).append('\'');
 		sb.append('}');
 		return sb.toString();
+	}
+
+	/**
+	 * Appends {@code value} as a single-quoted JavaScript string literal. Besides quotes, backslash
+	 * and line terminators, the characters that can end the inline script element or start an HTML
+	 * comment inside it are escaped as Unicode escapes, so the value cannot break out of the
+	 * literal or the script context.
+	 *
+	 * @param sb
+	 *            the buffer to append the literal to
+	 * @param value
+	 *            the string value to write, may be {@code null}
+	 */
+	private static void appendJavaScriptStringLiteral(final StringBuilder sb, final String value)
+	{
+		sb.append('\'');
+		if (value != null)
+		{
+			for (int i = 0; i < value.length(); i++)
+			{
+				char c = value.charAt(i);
+				switch (c)
+				{
+					case '\\':
+						sb.append("\\\\");
+						break;
+					case '\'':
+						sb.append("\\'");
+						break;
+					case '\n':
+						sb.append("\\n");
+						break;
+					case '\r':
+						sb.append("\\r");
+						break;
+					case '\u2028':
+						sb.append("\\u2028");
+						break;
+					case '\u2029':
+						sb.append("\\u2029");
+						break;
+					case '<':
+						sb.append("\\u003c");
+						break;
+					case '>':
+						sb.append("\\u003e");
+						break;
+					case '&':
+						sb.append("\\u0026");
+						break;
+					default:
+						if (c < 0x20 || (c >= 0x7f && c <= 0x9f))
+						{
+							sb.append(String.format("\\u%04x", (int)c));
+						}
+						else
+						{
+							sb.append(c);
+						}
+				}
+			}
+		}
+		sb.append('\'');
 	}
 
 	/**
