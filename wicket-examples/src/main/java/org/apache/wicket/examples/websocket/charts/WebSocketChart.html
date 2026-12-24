@@ -18,6 +18,37 @@
 <!DOCTYPE html>
 <html xmlns:wicket="http://wicket.apache.org">
 <wicket:panel>
-	<div id="chart_div"></div>
+	<svg class="stock-chart" viewBox="0 0 640 280" role="img" aria-label="Line chart of the stock prices of two companies">
+		<text class="title" x="45" y="14">Stock prices</text>
+		<line x1="45" y1="30" x2="630" y2="30"/>
+		<line x1="45" y1="96.7" x2="630" y2="96.7"/>
+		<line x1="45" y1="163.3" x2="630" y2="163.3"/>
+		<line class="axis" x1="45" y1="230" x2="630" y2="230"/>
+		<text class="price" x="38" y="34">1500</text>
+		<text class="price" x="38" y="100.7">1000</text>
+		<text class="price" x="38" y="167.3">500</text>
+		<text class="price" x="38" y="234">0</text>
+		<text id="chart_first_year" x="45" y="248"></text>
+		<text id="chart_last_year" class="last-year" x="630" y="248"></text>
+		<polyline id="chart_line_1" class="company-1"/>
+		<polyline id="chart_line_2" class="company-2"/>
+		<line class="company-1" x1="220" y1="266" x2="250" y2="266"/>
+		<text x="256" y="270">Company 1</text>
+		<line class="company-2" x1="350" y1="266" x2="380" y2="266"/>
+		<text x="386" y="270">Company 2</text>
+	</svg>
+	<details class="stock-prices">
+		<summary>Stock prices as a table</summary>
+		<table>
+			<thead>
+				<tr>
+					<th scope="col">Year</th>
+					<th scope="col">Company 1</th>
+					<th scope="col">Company 2</th>
+				</tr>
+			</thead>
+			<tbody id="chart_records"></tbody>
+		</table>
+	</details>
 </wicket:panel>
 </html>
