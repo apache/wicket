@@ -38,6 +38,7 @@ import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.request.resource.SharedResourceReference;
 import org.apache.wicket.resource.CoreLibrariesContributor;
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * A panel to show the progress of an HTTP upload.
@@ -258,7 +259,8 @@ public class UploadProgressBar extends Panel
 
 		final String uploadFieldId = (uploadField == null) ? "null" : ("'" + uploadField.getMarkupId() + "'");
 
-		final String status = new StringResourceModel(RESOURCE_STARTING, this, null).getString();
+		final String status = Strings.escapeMarkup(
+			new StringResourceModel(RESOURCE_STARTING, this, null).getString()).toString();
 
 		CharSequence url = form != null ? urlFor(ref, UploadStatusResource.newParameter(getPage().getId())) :
 				urlFor(ref, UploadStatusResource.newParameter(uploadField.getMarkupId()));
