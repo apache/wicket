@@ -468,18 +468,21 @@ JavaScript literal, and a framework component that writes one as it stands is a
 bug in the framework. The one place Wicket itself renders a bundle value as markup
 is `<wicket:message key="…"/>`, and there it is the markup author's choice: the tag
 renders its property value as markup by default, and `escape="true"` opts in to
-escaping. Markup in a bundle is therefore a supported way to format a message
+escaping all of it. Markup in a bundle is therefore a supported way to format a message
 there, and only there.
 
 The value a bundle string interpolates is a different matter. `${name}` in a
 message resolves first to a child component with `wicket:id="name"`, whose
 rendered markup carries that component's own escaping. Only when there is no
 such child does Wicket fall back to reading `name` from the surrounding
-component's model, and that value is written as it came — so a static bundle can
-still place model data in the markup unescaped. Prefer the child component.
-Where the fallback is unavoidable and the data is not trusted, the message needs
-`escape="true"`, which escapes the whole message and therefore any markup the
-bundle itself contains.
+component's model, or from a property of that component. From Wicket 12 on, such a
+value is escaped with `Strings#escapeMarkup` by default, and `escape="false"` on
+the tag is the application saying the value is markup and taking responsibility
+for it. In Wicket 10 and 11 the value is written as it came, so there a static
+bundle can place model data in the markup unescaped. Prefer the child component on
+those lines. Where the fallback is unavoidable and the data is not trusted, the
+message needs `escape="true"`, which escapes the whole message and therefore any
+markup the bundle itself contains.
 
 Finally, `Strings#escapeMarkup` escapes `<`, `>`, `&`, `"` and `'`. That is
 enough for element text and for a quoted attribute value, and it is not enough

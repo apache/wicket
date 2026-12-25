@@ -283,6 +283,17 @@ The settings of the Content Security Policy of the pages are now reached with `g
 
 `ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.
 
+## `<wicket:message>` escapes the values it takes from the model
+
+A `${name}` in the bundle value of a `<wicket:message>` is replaced by the child component with `wicket:id="name"`. Without such a child, Wicket reads `name` from the model of the surrounding component, or from a property of that component. That value is now escaped with `Strings#escapeMarkup`. Before, it was written to the page as is, so user input in the model could end up as markup. The markup in the bundle itself and the output of child components are not changed.
+
+This affects a message whose value from the model:
+
+- holds markup that has to be rendered. Set `escape="false"` on the tag to insert it as is, and only when the markup comes from a source you trust;
+- is already escaped by the application, and is now escaped twice. Remove the escaping in the application.
+
+A tag that already has `escape="true"` or `escape="false"` renders as before.
+
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.

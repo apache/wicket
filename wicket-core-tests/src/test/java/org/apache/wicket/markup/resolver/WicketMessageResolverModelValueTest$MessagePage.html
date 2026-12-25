@@ -1,0 +1,10 @@
+<html xmlns:wicket>
+<body>
+<p id="model"><wicket:message key="modelMessage"/></p>
+<p id="component"><wicket:message key="componentMessage"/></p>
+<p id="blank"><wicket:message key="modelMessage" escape=""/></p>
+<p id="escapeFalse"><wicket:message key="modelMessage" escape="false"/></p>
+<p id="escapeTrue"><wicket:message key="modelMessage" escape="true"/></p>
+<p id="children"><wicket:message key="childMessage"><wicket:container wicket:id="escapingChild"/><wicket:container wicket:id="markupChild"/></wicket:message></p>
+</body>
+</html>

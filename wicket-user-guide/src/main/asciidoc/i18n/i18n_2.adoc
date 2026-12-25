@@ -144,7 +144,7 @@ String resources can be also retrieved directly from markup code using tag <wick
 <wicket:message key="greetingMessage">message goes here</wicket:message>
 ----
 
-By default the resource value is not escaped for HTML entities. To do that use the _escape_ attribute:
+By default the resource value is written as markup, without escaping. To escape the whole message use the _escape_ attribute:
 
 [source,xml]
 ----
@@ -197,3 +197,12 @@ Results in:
 ----
 Your balance is $5.00. Click <a href="...">here</a> to view the details.
 ----
+
+A variable that has no child component is looked up in the model of the component that surrounds _wicket:message_, and then among the properties of that component. Such a value is escaped, while the markup in the bundle is still rendered as markup. If the value is markup itself and comes from a source you trust, set _escape_ to _false_ to insert it as is:
+
+[source,xml]
+----
+<wicket:message key="myKey" escape="false"/>
+----
+
+WARNING: With `escape="false"` nothing the message takes from the model is escaped. Do not use it for a value that contains user input.

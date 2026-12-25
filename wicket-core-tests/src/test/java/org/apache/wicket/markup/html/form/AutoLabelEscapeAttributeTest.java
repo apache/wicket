@@ -132,11 +132,9 @@ class AutoLabelEscapeAttributeTest extends WicketTestCase
 	}
 
 	/**
-	 * An empty value is not a request to stop escaping. This is where the attribute deliberately
-	 * differs from {@literal <wicket:message>}: that tag reads it with
-	 * {@link org.apache.wicket.util.value.IValueMap#getBoolean(String)}, which resolves an empty
-	 * value to false, and there false means the default. Here false is the opt-out, so an empty
-	 * value has to keep the escaping rather than silently drop it.
+	 * An empty value is not a request to stop escaping: it keeps the default, as it does on
+	 * {@literal <wicket:message>}. {@link org.apache.wicket.util.value.IValueMap#getBoolean(String)}
+	 * resolves an empty value to false, which is the opt-out here.
 	 */
 	@Test
 	void blankEscapeAttributeStillEscapes()
