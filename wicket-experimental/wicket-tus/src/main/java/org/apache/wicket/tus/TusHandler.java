@@ -92,6 +92,12 @@ public class TusHandler
 	/** The error of an owner whose uploads would hold more bytes than it may. */
 	public static final String TOO_MUCH = "resumableUploadTooMuch";
 
+	/**
+	 * The error of an owner that stored as many files, or as many bytes, as it may in a period of
+	 * time.
+	 */
+	public static final String STORED_LIMIT = "resumableUploadStoredLimit";
+
 	/** The error of a file, or a chunk, the server has no room for. */
 	public static final String NO_ROOM = "resumableUploadNoRoom";
 

@@ -144,6 +144,24 @@ class TusHandlerTest
 			TusHandler.CHUNK_TYPE), bytes);
 	}
 
+	/**
+	 * Creates an upload and sends its whole file, which goes to the receiver.
+	 */
+	private String store(int length, String name)
+	{
+		String id = create(length, name);
+		assertEquals(204, patch(id, 0, bytes(length, 0)));
+		assertTrue(find(id).isStored());
+		return id;
+	}
+
+	private void assertStoredLimit(long length, String message)
+	{
+		assertEquals(429, send("POST", null, Map.of("Upload-Length", String.valueOf(length)),
+			null), message);
+		assertEquals(TusHandler.STORED_LIMIT, answer.getHeader(TusHandler.ERROR_HEADER));
+	}
+
 	private ResumableUpload find(String id)
 	{
 		return registry.find(id, owner);
@@ -456,6 +474,112 @@ class TusHandlerTest
 		create(1, "b.txt");
 		assertEquals(403, send("POST", null, Map.of("Upload-Length", "1"), null));
 		assertEquals(TusHandler.TOO_MANY_UPLOADS, answer.getHeader(TusHandler.ERROR_HEADER));
+	}
+
+	@Test
+	void limitsTheNumberOfFilesAnOwnerStores()
+	{
+		registry.setMaxStoredFilesPerOwner(2);
+		String id = store(10, "a.txt");
+		assertEquals(201, send("POST", null, Map.of("Upload-Length", "0"), null));
+		assertStoredLimit(0, "an empty file counts too");
+		assertEquals(204, send("DELETE", id, Map.of(), null));
+		assertStoredLimit(10, "a file stays with the receiver though its upload is deleted");
+		assertEquals(2, stored.size());
+
+		owner = "user-1";
+		query = registry.newQuery("field", null, 100, owner);
+		store(10, "b.txt");
+	}
+
+	@Test
+	void limitsTheSizeOfTheFilesAnOwnerStores()
+	{
+		registry.setMaxStoredBytesPerOwner(50L);
+		store(40, "a.txt");
+		assertStoredLimit(11, "more than is left");
+		store(10, "b.txt");
+		assertStoredLimit(1, "nothing left");
+
+		registry.setMaxStoredBytesPerOwner(null);
+		assertEquals(UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER,
+			registry.getMaxStoredBytesPerOwner());
+		registry.setMaxFileSize(UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER);
+		assertEquals(4 * registry.getMaxBytesPerOwner(), registry.getMaxStoredBytesPerOwner(),
+			"four times what the unfinished uploads may have");
+	}
+
+	@Test
+	void countsTheFilesStoredTogetherWithTheUnfinishedUploads()
+	{
+		registry.setMaxStoredFilesPerOwner(3).setMaxStoredBytesPerOwner(60L);
+		store(20, "a.txt");
+		String id = create(20, "b.txt");
+		assertStoredLimit(21, "the length of an unfinished upload counts");
+		String other = create(20, "c.txt");
+		assertStoredLimit(0, "and so does its number");
+		assertEquals(204, send("DELETE", other, Map.of(), null));
+		other = create(20, "d.txt");
+		assertEquals(204, patch(id, 0, bytes(20, 0)), "an upload created is never refused");
+		assertEquals(204, patch(other, 0, bytes(20, 0)));
+		assertEquals(3, stored.size());
+		assertStoredLimit(0, "counted on, now as stored");
+	}
+
+	@Test
+	void countsTheFilesStoredForAPeriod()
+	{
+		registry.setMaxStoredFilesPerOwner(2).setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		clock.add(Duration.ofMinutes(6));
+		store(10, "b.txt");
+		clock.add(Duration.ofMinutes(4).minusMillis(1));
+		assertStoredLimit(10, "both stored less than ten minutes ago");
+		clock.add(Duration.ofMillis(1));
+		store(10, "c.txt");
+		assertStoredLimit(10, "only the first no longer counts");
+
+		clock.add(Duration.ofMinutes(10));
+		registry.deleteExpired();
+		registry.setStoredLimitPeriod(Duration.ofHours(1));
+		store(10, "d.txt");
+		store(10, "e.txt");
+		assertStoredLimit(10, "those before were forgotten, not only passed over");
+	}
+
+	@Test
+	void countsTheFilesOfASessionUntilItEnds()
+	{
+		registry.setMaxStoredFilesPerOwner(1);
+		store(10, "a.txt");
+		assertStoredLimit(10, "the session goes on");
+		registry.endSession(SESSION);
+		store(10, "b.txt");
+
+		owner = "user-1";
+		query = registry.newQuery("field", null, 100, owner);
+		store(10, "c.txt");
+		registry.endSession(SESSION);
+		assertStoredLimit(10, "the user outlives the session");
+	}
+
+	@Test
+	void countsNoFileStoredAsItsSessionEnds()
+	{
+		registry.setMaxStoredFilesPerOwner(1).setUploadsTracker(new EventsTracker()
+		{
+			@Override
+			public void onProgress(String context, TrackedUpload upload)
+			{
+				// the session ends, in another request, before the file goes to the receiver
+				Thread ending = new Thread(() -> registry.endSession(SESSION));
+				ending.start();
+				joinQuietly(ending);
+			}
+		});
+		assertEquals(204, patch(create(10, "a.txt"), 0, bytes(10, 0)));
+		assertEquals(1, stored.size());
+		create(10, "b.txt");
 	}
 
 	@Test
