@@ -59,14 +59,41 @@ public class AbstractUpgradeFilter extends WicketFilter
 		throws IOException, ServletException
 	{
 		ThreadContext.setRequestCycle(requestCycle);
-		if (acceptWebSocket(httpServletRequest, httpServletResponse) || httpServletResponse.isCommitted())
+		boolean handshake = acceptWebSocket(httpServletRequest, httpServletResponse);
+		if (httpServletResponse.isCommitted() ||
+			httpServletResponse.getStatus() == HttpServletResponse.SC_SWITCHING_PROTOCOLS)
 		{
 			return true;
 		}
-		
+
+		if (handshake)
+		{
+			if (chain != null)
+			{
+				chain.doFilter(httpServletRequest, httpServletResponse);
+			}
+			return false;
+		}
+
 		return super.processRequestCycle(requestCycle, webResponse, httpServletRequest, httpServletResponse, chain);
 	}
 
+	/**
+	 * Checks whether the request is a WebSocket handshake and answers an invalid one with an
+	 * HTTP error.
+	 * <p>
+	 * A valid handshake is passed on down the filter chain, to the endpoint it is meant for,
+	 * unless this method upgrades the connection itself: commits the response or sets its status
+	 * to 101 Switching Protocols.
+	 *
+	 * @param req
+	 *            the request
+	 * @param resp
+	 *            the response, which gets the error of an invalid handshake
+	 * @return {@code true} if the request is a valid WebSocket handshake
+	 * @throws ServletException
+	 * @throws IOException
+	 */
 	protected boolean acceptWebSocket(HttpServletRequest req, HttpServletResponse resp)
 			throws ServletException, IOException
 	{
@@ -87,8 +114,8 @@ public class AbstractUpgradeFilter extends WicketFilter
 
 		if (!headerContainsToken(req, "Sec-websocket-version", "13"))
 		{
-			resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // http://tools.ietf.org/html/rfc6455#section-4.4
 			resp.setHeader("Sec-WebSocket-Version", "13");
+			resp.sendError(HttpServletResponse.SC_BAD_REQUEST); // http://tools.ietf.org/html/rfc6455#section-4.4
 			return false;
 		}
 
@@ -106,7 +133,7 @@ public class AbstractUpgradeFilter extends WicketFilter
 			return false;
 		}
 
-		List<String> subProtocols = getTokensFromHeader(req, "Sec-WebSocket-Protocol-Client");
+		List<String> subProtocols = getTokensFromHeader(req, "Sec-WebSocket-Protocol");
 		if (!subProtocols.isEmpty())
 		{
 			subProtocol = selectSubProtocol(subProtocols);
