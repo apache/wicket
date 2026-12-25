@@ -18,6 +18,7 @@ package org.apache.wicket.pageStore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
@@ -407,6 +409,7 @@ public class AsynchronousPageStoreTest
 					// can read session data 
 					assertEquals("value1", context.getSessionData(KEY1, () -> "value2"));
 					assertEquals(null, context.getSessionData(KEY2, () -> null));
+					assertNull(context.getSessionData(KEY2, null));
 					// .. but cannot set
 					assertThrows(WicketRuntimeException.class,
 						() -> context.getSessionData(KEY2, () -> "value2"));
@@ -414,6 +417,7 @@ public class AsynchronousPageStoreTest
 					// can read session attribute already read
 					assertEquals("value1", context.getSessionAttribute("key1", () -> null));
 					assertNull(context.getSessionAttribute("key2", () -> null));
+					assertNull(context.getSessionAttribute("key2", null));
 					// .. but cannot set
 					assertThrows(WicketRuntimeException.class,
 						() -> context.getSessionAttribute("key2", () -> "value2"));
@@ -446,6 +450,283 @@ public class AsynchronousPageStoreTest
 		}
 	}
 	
+	/**
+	 * Holds back the given pages when they are saved, until the test lets them through.
+	 */
+	private static class SteppedPageStore extends MockPageStore
+	{
+		private final Set<IManageablePage> held;
+		private final Semaphore saving = new Semaphore(0);
+		private final Semaphore proceed = new Semaphore(0);
+
+		private SteppedPageStore(IManageablePage... held)
+		{
+			this.held = Set.of(held);
+		}
+
+		@Override
+		public void addPage(IPageContext context, IManageablePage page)
+		{
+			if (held.contains(page))
+			{
+				saving.release();
+				proceed.acquireUninterruptibly();
+			}
+			super.addPage(context, page);
+		}
+
+		private void awaitSaving() throws InterruptedException
+		{
+			assertTrue(saving.tryAcquire(30, TimeUnit.SECONDS), "page was never saved");
+		}
+	}
+
+	private static SerializedPage page(int id, String type)
+	{
+		return new SerializedPage(id, type, new byte[0]);
+	}
+
+	@Test
+	void versionQueuedWhileOlderOneIsSavedIsStillFound() throws InterruptedException
+	{
+		SerializedPage older = page(1, "older");
+		SerializedPage newer = page(1, "newer");
+		SteppedPageStore store = new SteppedPageStore(older, newer);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, older);
+		store.awaitSaving();
+		asyncPageStore.addPage(context, newer);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertSame(newer, asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void removedPageIsNotSavedFromTheQueue() throws InterruptedException
+	{
+		SerializedPage first = page(1, "first");
+		SerializedPage older = page(2, "older");
+		SerializedPage newer = page(2, "newer");
+		SerializedPage last = page(3, "last");
+		SteppedPageStore store = new SteppedPageStore(first, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, first);
+		store.awaitSaving();
+		asyncPageStore.addPage(context, older);
+		asyncPageStore.addPage(context, newer);
+		asyncPageStore.removePage(context, newer);
+		asyncPageStore.addPage(context, last);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertNull(asyncPageStore.getPage(context, 2));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void pageRemovedWhileItIsSavedIsRemovedAfterwards() throws InterruptedException
+	{
+		SerializedPage removed = page(1, "removed");
+		SerializedPage last = page(2, "last");
+		SteppedPageStore store = new SteppedPageStore(removed, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, removed);
+		store.awaitSaving();
+		asyncPageStore.removePage(context, removed);
+		asyncPageStore.addPage(context, last);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertNull(asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void removingAllPagesIncludesTheOneBeingSaved() throws InterruptedException
+	{
+		SerializedPage removed = page(1, "removed");
+		SerializedPage last = page(2, "last");
+		SteppedPageStore store = new SteppedPageStore(removed, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, removed);
+		store.awaitSaving();
+		asyncPageStore.removeAllPages(context);
+
+		assertNull(asyncPageStore.getPage(context, 1));
+
+		asyncPageStore.addPage(context, last);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertNull(asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void queuedVersionDoesNotReplaceTheOneSavedSynchronously() throws InterruptedException
+	{
+		SerializedPage first = page(1, "first");
+		SerializedPage older = page(2, "older");
+		SerializedPage newer = page(2, "newer");
+		SerializedPage last = page(3, "last");
+		SteppedPageStore store = new SteppedPageStore(first, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, first);
+		store.awaitSaving();
+		asyncPageStore.addPage(context, older);
+		addSynchronously(asyncPageStore, context, newer);
+		asyncPageStore.addPage(context, last);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertSame(newer, asyncPageStore.getPage(context, 2));
+
+		store.removePage(context, newer);
+		assertNull(asyncPageStore.getPage(context, 2), "page is still kept in memory");
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void versionBeingSavedDoesNotReplaceTheOneSavedSynchronously() throws InterruptedException
+	{
+		SerializedPage older = page(1, "older");
+		SerializedPage newer = page(1, "newer");
+		SerializedPage last = page(2, "last");
+		SteppedPageStore store = new SteppedPageStore(older, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, older);
+		store.awaitSaving();
+		Thread request = new Thread(() -> addSynchronously(asyncPageStore, context, newer));
+		request.start();
+		awaitBlockedOrDone(request);
+		store.proceed.release();
+		request.join();
+		asyncPageStore.addPage(context, last);
+		store.awaitSaving();
+
+		assertSame(newer, asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void replacedVersionIsNotSavedFromTheQueue() throws InterruptedException
+	{
+		SerializedPage first = page(1, "first");
+		SerializedPage older = page(2, "older");
+		SerializedPage newer = page(2, "newer");
+		SteppedPageStore store = new SteppedPageStore(first, newer);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, first);
+		store.awaitSaving();
+		asyncPageStore.addPage(context, older);
+		asyncPageStore.addPage(context, newer);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertNull(store.getPage(context, 2));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void pageRemovedWhileItIsSavedCanBeSavedAgainSynchronously() throws InterruptedException
+	{
+		SerializedPage removed = page(1, "removed");
+		SerializedPage newer = page(1, "newer");
+		SerializedPage last = page(2, "last");
+		SteppedPageStore store = new SteppedPageStore(removed, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, removed);
+		store.awaitSaving();
+		asyncPageStore.removePage(context, removed);
+		Thread request = new Thread(() -> addSynchronously(asyncPageStore, context, newer));
+		request.start();
+		awaitBlockedOrDone(request);
+		store.proceed.release();
+		request.join();
+		asyncPageStore.addPage(context, last);
+		store.awaitSaving();
+
+		assertSame(newer, asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	@Test
+	void removingThePageBeingSavedKeepsTheOthers() throws InterruptedException
+	{
+		SerializedPage other = page(1, "other");
+		SerializedPage removed = page(2, "removed");
+		SerializedPage last = page(3, "last");
+		SteppedPageStore store = new SteppedPageStore(removed, last);
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+		IPageContext context = new MockPageContext("sessionId");
+
+		asyncPageStore.addPage(context, other);
+		asyncPageStore.addPage(context, removed);
+		store.awaitSaving();
+		asyncPageStore.removePage(context, removed);
+		asyncPageStore.addPage(context, last);
+		store.proceed.release();
+		store.awaitSaving();
+
+		assertNull(asyncPageStore.getPage(context, 2));
+		assertSame(other, asyncPageStore.getPage(context, 1));
+
+		store.proceed.release();
+		asyncPageStore.destroy();
+	}
+
+	/**
+	 * An interrupted request can't wait for the queue, so it saves the page itself.
+	 */
+	private static void addSynchronously(IPageStore store, IPageContext context,
+		IManageablePage page)
+	{
+		Thread.currentThread().interrupt();
+		store.addPage(context, page);
+	}
+
+	private static void awaitBlockedOrDone(Thread thread) throws InterruptedException
+	{
+		while (thread.getState() == Thread.State.NEW || thread.getState() == Thread.State.RUNNABLE)
+		{
+			Thread.sleep(1);
+		}
+	}
+
 	// test run
 
 	private class Metrics
