@@ -266,6 +266,20 @@ A deployment that sets the header itself, in a filter or a proxy, can turn Wicke
 getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
 ```
 
+## `CookieUtils` saves cookies as `HttpOnly` by default
+
+`CookieDefaults#isHttpOnly()` is now `true` by default, so the scripts of a page can no longer read a cookie that is saved with `CookieUtils`. Before, a script that is injected into a page could read the value and send it away.
+
+An application that reads such a cookie in its own JavaScript turns it off for that cookie:
+
+```java
+CookieDefaults defaults = new CookieDefaults();
+defaults.setHttpOnly(false);
+new CookieUtils(defaults).save("theme", "dark");
+```
+
+A cookie that the application creates itself and adds to the response is not changed.
+
 ## The strict Content Security Policy has the embedding protection
 
 `CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.
