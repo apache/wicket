@@ -584,6 +584,39 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void boundCookieIsAcceptedAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().addCookie(cookie);
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void boundCookieIsAcceptedWhenTheContainerReportsAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().setHeader("Cookie", cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
 	void newlyBoundSessionWaitsForTheFirstBoundCookieUntilTheGracePeriodEnds() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -1075,6 +1108,23 @@ class DeviceBoundSessionsTest
 		assertTrue(socket.isOpen());
 		assertEquals(1, SocketPage.RECEIVED.size());
 		assertEquals("hello", SocketPage.RECEIVED.get(0));
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void webSocketAcceptsTheBoundCookieAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		socket.onOpen(null);
+
+		socket.onMessage("hello");
+
+		assertTrue(socket.isOpen());
+		assertEquals(List.of("hello"), SocketPage.RECEIVED);
 		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
 	}
 
