@@ -41,6 +41,7 @@ public class WebSocketMessageBroadcastHandler implements IRequestHandler, IResou
 	private final int pageId;
 	private final String resourceName;
 	private final WebSocketPayload<?> payload;
+	private final Runnable beforeDelivery;
 
 	/**
 	 * Constructor.
@@ -52,17 +53,23 @@ public class WebSocketMessageBroadcastHandler implements IRequestHandler, IResou
 	 *          The name of the shared {@link org.apache.wicket.protocol.ws.api.WebSocketResource}
 	 * @param payload
 	 *          The payload to broadcast
+	 * @param beforeDelivery
+	 *          Runs just before the payload is broadcast, which does not happen if it throws
 	 */
-	WebSocketMessageBroadcastHandler(int pageId, String resourceName, WebSocketPayload<?> payload)
+	WebSocketMessageBroadcastHandler(int pageId, String resourceName, WebSocketPayload<?> payload,
+		Runnable beforeDelivery)
 	{
 		this.pageId = pageId;
 		this.resourceName = resourceName;
 		this.payload = Args.notNull(payload, "payload");
+		this.beforeDelivery = Args.notNull(beforeDelivery, "beforeDelivery");
 	}
 
 	@Override
 	public void respond(IRequestCycle requestCycle)
 	{
+		beforeDelivery.run();
+
 		final Application application = Application.get();
 
 		final Runnable action = new Runnable()
