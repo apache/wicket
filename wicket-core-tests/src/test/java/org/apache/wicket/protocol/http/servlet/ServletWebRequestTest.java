@@ -18,6 +18,7 @@ package org.apache.wicket.protocol.http.servlet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -182,6 +183,46 @@ class ServletWebRequestTest
 			tester.getRequest().setHeader(WebRequest.HEADER_AJAX, "true");
 			tester.processRequest();
 
+			assertEquals(HttpServletResponse.SC_BAD_REQUEST, tester.getLastResponse().getStatus());
+		}
+		finally
+		{
+			tester.destroy();
+		}
+	}
+
+	/**
+	 * Assert that ServletWebRequest#getClientUrl() will throw an AbortWithHttpErrorCodeException
+	 * with error code 400 (Bad Request) when an Ajax request provides a base url whose port is
+	 * not a number.
+	 */
+	@Test
+	void getClientUrlAjaxWithMalformedBaseUrl()
+	{
+		MockHttpServletRequest httpRequest = new MockHttpServletRequest(null, null, null);
+		httpRequest.setHeader(ServletWebRequest.HEADER_AJAX, "true");
+		httpRequest.setHeader(ServletWebRequest.HEADER_AJAX_BASE_URL, "http://localhost:80x/page");
+		ServletWebRequest webRequest = new ServletWebRequest(httpRequest, "");
+
+		AbortWithHttpErrorCodeException e = assertThrows(AbortWithHttpErrorCodeException.class,
+			webRequest::getClientUrl);
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, e.getErrorCode());
+	}
+
+	/**
+	 * A request whose ajax base url cannot be parsed goes through the cycle and, with #1696,
+	 * the client gets the same 400 a missing base url already answers, not a 500.
+	 */
+	@Test
+	void ajaxRequestWithMalformedBaseUrlAnswersBadRequest()
+	{
+		WicketTester tester = new WicketTester();
+		try
+		{
+			tester.setExposeExceptions(false);
+			tester.startPage(AjaxLinkPage.class);
+			tester.getRequest().setHeader(WebRequest.HEADER_AJAX_BASE_URL, "http://localhost:80x/page");
+			tester.clickLink("ajaxLink", true);
 			assertEquals(HttpServletResponse.SC_BAD_REQUEST, tester.getLastResponse().getStatus());
 		}
 		finally
