@@ -217,9 +217,13 @@ public class CSVDataExporter extends AbstractDataExporter
 			for (IExportableColumn<T, ?> col : columns)
 			{
 				IModel<?> dataModel = col.getDataModel(dataProvider.model(row));
-				
+
 				Object value = wrapModel(dataModel).getObject();
-				if (value != null)
+				if (value == null)
+				{
+					grid.cell("");
+				}
+				else
 				{
 					Class<?> c = value.getClass();
 
