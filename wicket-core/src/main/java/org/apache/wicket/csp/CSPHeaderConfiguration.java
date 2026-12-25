@@ -21,6 +21,7 @@ import static org.apache.wicket.csp.CSPDirective.CHILD_SRC;
 import static org.apache.wicket.csp.CSPDirective.CONNECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.DEFAULT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FONT_SRC;
+import static org.apache.wicket.csp.CSPDirective.FORM_ACTION;
 import static org.apache.wicket.csp.CSPDirective.FRAME_ANCESTORS;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
@@ -129,7 +130,7 @@ public class CSPHeaderConfiguration
 	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
-	 * {@code frame-src 'self'} {@code base-uri 'self'}, and those of
+	 * {@code frame-src 'self'} {@code base-uri 'self'} {@code form-action 'self'}, and those of
 	 * {@link #enableStrictEmbeddingProtection()}: {@code frame-ancestors 'self'}
 	 * {@code object-src 'none'}. This will allow most resources to be loaded from {@code 'self'}
 	 * (the current host). Scripts and styles are only allowed when rendered with the correct
@@ -142,6 +143,10 @@ public class CSPHeaderConfiguration
 	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
 	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
 	 * before a value is added to it.
+	 * <p>
+	 * With {@code form-action 'self'} a form is only submitted to the current host. An application
+	 * whose forms are submitted to another host, or redirect to one after a submit that is not an
+	 * Ajax request, adds that host to {@link CSPDirective#FORM_ACTION}, or removes the directive.
 	 * <p>
 	 * A {@code report-uri} that is already configured is kept.
 	 *
@@ -158,6 +163,7 @@ public class CSPHeaderConfiguration
 			.add(MANIFEST_SRC, SELF)
 			.add(CHILD_SRC, SELF)
 			.add(BASE_URI, SELF)
+			.add(FORM_ACTION, SELF)
 			.enableStrictEmbeddingProtection();
 	}
 

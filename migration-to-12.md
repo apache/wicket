@@ -275,6 +275,18 @@ This affects:
 - an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
 - an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
 
+## The strict Content Security Policy submits forms to the current host only
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes `form-action 'self'`. Before, the browser submitted a form to any host, because `form-action` does not fall back to `default-src`. `unsafeInline()` is not changed.
+
+This affects an application where a form ends up at another origin. The browser no longer submits it, and reports the violation in its console:
+
+- a form with an `action` on another host, such as a search engine or a SAML identity provider that is reached with a POST;
+- a form that is submitted to Wicket, without Ajax, and redirects to another host from `onSubmit()`, with a `RedirectToUrlException` to a payment provider for example. Chromium also applies the directive to the redirect. An Ajax submit is not affected;
+- a form on a page with `@RequireHttps` that redirects to a page that `HttpsMapper` serves over HTTP: `'self'` of an HTTPS page does not match the same host over HTTP.
+
+Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again.
+
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 
 The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.

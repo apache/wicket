@@ -17,10 +17,10 @@
 
 In Wicket 9 support for a Content Security Policy (or CSP) has been added. CSP is an added layer of security that helps to detect and mitigate certain types of attacks, including Cross Site Scripting (XSS) and data injection attacks. These attacks are used for everything from data theft to site defacement to distribution of malware. See https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP[MDN] for more information on CSP.
 
-The default CSP set by Wicket is very strict. It requires all scripts and stylesheets to be rendered with a nonce. Wicket will automatically attach the nonce to all header contributions that support this (i.e. subclasses of the _AbstractCspHeaderItem_ class). Images, fonts and (i)frames are allowed from _self_, the current host, and only pages of the current host can show a page of the application in a frame. All other resources are blocked. This includes any inline styling or Javascript (such as an _onclick_ attribute). The exact CSP is:
+The default CSP set by Wicket is very strict. It requires all scripts and stylesheets to be rendered with a nonce. Wicket will automatically attach the nonce to all header contributions that support this (i.e. subclasses of the _AbstractCspHeaderItem_ class). Images, fonts and (i)frames are allowed from _self_, the current host, only pages of the current host can show a page of the application in a frame, and forms are only submitted to the current host. All other resources are blocked. This includes any inline styling or Javascript (such as an _onclick_ attribute). The exact CSP is:
 
 ----
-Content-Security-Policy: default-src 'none'; script-src 'strict-dynamic' 'nonce-XYZ'; style-src 'nonce-XYZ'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; child-src 'self'; frame-src 'self'; base-uri 'self'; frame-ancestors 'self'; object-src 'none';
+Content-Security-Policy: default-src 'none'; script-src 'strict-dynamic' 'nonce-XYZ'; style-src 'nonce-XYZ'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; child-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none';
 ----
 
 In developer mode, the CSP is extended with a reporting directive that reports violations at a special endpoint in the application that logs the violation. This is convenient while developing an application, but care should be taken when this is enabled on production. The _cspviolation_ endpoint must be an open endpoint and all data sent to that URL will end up in the logs. To prevent the server log from filling the disk, make sure the _org.apache.wicket.csp.ReportCSPViolationMapper_ logger has a limit on its disk usage. The presets described below keep this directive when they are selected, while _disabled()_ removes it.
@@ -55,6 +55,13 @@ An application that is shown in a frame by another host on purpose adds that hos
   getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example");
   // or
   getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS);
+----
+
+The _form-action_ directive of the strict preset keeps a form that is injected into a page from sending what the user enters to another host. Browsers also apply it to the redirect after a submit, so an application that redirects to another host after a submit that is not an Ajax request, to a login or a payment provider for example, adds that host as well:
+
+[source,java]
+----
+  getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example");
 ----
 
 The strict preset also sets _object-src_ to _'none'_, which blocks the content of _object_ and _embed_ elements. A directive that holds _'none'_ accepts no other value, so remove it before allowing a source:
