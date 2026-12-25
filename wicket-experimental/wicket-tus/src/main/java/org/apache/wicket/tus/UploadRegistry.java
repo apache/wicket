@@ -129,6 +129,9 @@ public class UploadRegistry
 	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
 	private final AtomicLong heldBytes = new AtomicLong();
 
+	/** The bytes reserved for the chunks arriving and not written to the disk yet. */
+	private final AtomicLong unwrittenBytes = new AtomicLong();
+
 	/**
 	 * Held, shared, to tell the tracker of an event, and alone to mark it destroyed, once every
 	 * request telling it something is done.
@@ -940,16 +943,17 @@ public class UploadRegistry
 	}
 
 	/**
-	 * @return whether the disk of the folder has room for more bytes, leaving free the space it
-	 *         has to
+	 * @return whether the disk of the folder has room for more bytes beside those reserved, leaving
+	 *         free the space it has to
 	 */
 	private boolean hasRoom(long bytes)
 	{
 		try
 		{
 			Files.createDirectories(folder);
-			long usable = Files.getFileStore(folder).getUsableSpace();
-			return usable - bytes >= getMinFreeSpace();
+			// read first: bytes written meanwhile are counted twice, never missed
+			long unwritten = unwrittenBytes.get();
+			return usableSpace() - unwritten - bytes >= getMinFreeSpace();
 		}
 		catch (IOException e)
 		{
@@ -958,21 +962,43 @@ public class UploadRegistry
 	}
 
 	/**
+	 * @return the space on the disk of the folder the uploads could take, in bytes
+	 */
+	long usableSpace() throws IOException
+	{
+		return Files.getFileStore(folder).getUsableSpace();
+	}
+
+	/**
 	 * Reserves room for bytes of an upload about to arrive, unless they would break the limit of
-	 * all owners together or leave too little space on the disk.
+	 * all owners together or leave too little space on the disk. As they arrive, they are
+	 * {@link #written(long) written}, and the rest is {@link #release(long) released}.
 	 *
 	 * @param bytes
 	 *            the number of bytes
 	 * @return whether there is room for them
 	 */
-	boolean reserve(long bytes)
+	synchronized boolean reserve(long bytes)
 	{
 		if (heldBytes.addAndGet(bytes) > getMaxTotalBytes() || !hasRoom(bytes))
 		{
 			heldBytes.addAndGet(-bytes);
 			return false;
 		}
+		unwrittenBytes.addAndGet(bytes);
 		return true;
+	}
+
+	/**
+	 * Takes note that reserved bytes are on the disk now, where the usable space no longer includes
+	 * them.
+	 *
+	 * @param bytes
+	 *            the number of bytes
+	 */
+	void written(long bytes)
+	{
+		unwrittenBytes.addAndGet(-bytes);
 	}
 
 	/**
@@ -983,6 +1009,7 @@ public class UploadRegistry
 	 */
 	void release(long bytes)
 	{
+		unwrittenBytes.addAndGet(-bytes);
 		heldBytes.addAndGet(-bytes);
 	}
 
