@@ -38,12 +38,12 @@ public class TextMessage extends AbstractClientMessage
 	 * @param key
 	 *      the page id or resource name
 	 * @param text
-	 *      the message sent from the client
+	 *      the message sent from the client, which may be empty or blank
 	 */
 	public TextMessage(Application application, String sessionId, IKey key, CharSequence text)
 	{
 		super(application, sessionId, key);
-		this.text = Args.notEmpty(text, "text");
+		this.text = Args.notNull(text, "text");
 	}
 
 	public final String getText()
