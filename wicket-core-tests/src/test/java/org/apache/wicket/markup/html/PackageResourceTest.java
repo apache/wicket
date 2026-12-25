@@ -26,14 +26,21 @@ import org.apache.wicket.request.resource.PackageResource;
 import org.apache.wicket.request.resource.PackageResourceReference;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.util.io.IOUtils;
+import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.lang.Packages;
+import org.apache.wicket.util.resource.AbstractResourceStream;
+import org.apache.wicket.util.resource.IResourceStream;
+import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -399,6 +406,143 @@ public class PackageResourceTest extends WicketTestCase
 		PackageResource resource = new PackageResourceReference(PackageResourceTest.class,
 			"nonComponent_snippet.html").getResource();
 		assertThat(resource.getResourceStream()).isNotNull();
+	}
+
+	@Test
+	void unbufferedResourceClosesStreamWhenLengthFails()
+	{
+		AtomicBoolean streamClosed = new AtomicBoolean(false);
+		IResourceStream failingStream = new AbstractResourceStream()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public InputStream getInputStream()
+			{
+				return new ByteArrayInputStream("data".getBytes(StandardCharsets.US_ASCII));
+			}
+
+			@Override
+			public Bytes length()
+			{
+				throw new IllegalStateException("length unavailable");
+			}
+
+			@Override
+			public void close()
+			{
+				streamClosed.set(true);
+			}
+		};
+		PackageResource resource = new PackageResource(PackageResourceTest.class, "packaged1.txt",
+			null, null, null)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResourceStream getResourceStream()
+			{
+				return failingStream;
+			}
+		};
+		resource.readBuffered(false);
+
+		assertThrows(IllegalStateException.class, () -> tester.startResource(resource));
+		assertTrue(streamClosed.get());
+	}
+
+	@Test
+	void unbufferedResourceClosesStreamWhenGetInputStreamFails()
+	{
+		AtomicBoolean streamClosed = new AtomicBoolean(false);
+		IResourceStream missingStream = new AbstractResourceStream()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public InputStream getInputStream() throws ResourceStreamNotFoundException
+			{
+				throw new ResourceStreamNotFoundException("missing");
+			}
+
+			@Override
+			public void close()
+			{
+				streamClosed.set(true);
+			}
+		};
+		PackageResource resource = new PackageResource(PackageResourceTest.class, "packaged1.txt",
+			null, null, null)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResourceStream getResourceStream()
+			{
+				return missingStream;
+			}
+		};
+		resource.readBuffered(false);
+
+		tester.startResource(resource);
+		assertEquals(500, tester.getLastResponse().getStatus());
+		assertTrue(streamClosed.get());
+	}
+
+	@Test
+	void unbufferedResourceStreamsContentAndClosesInputStream()
+	{
+		AtomicBoolean inputClosed = new AtomicBoolean(false);
+		AtomicBoolean resourceStreamClosed = new AtomicBoolean(false);
+		byte[] bytes = "unbuffered".getBytes(StandardCharsets.US_ASCII);
+		IResourceStream stream = new AbstractResourceStream()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public InputStream getInputStream()
+			{
+				return new ByteArrayInputStream(bytes)
+				{
+					@Override
+					public void close() throws IOException
+					{
+						inputClosed.set(true);
+						super.close();
+					}
+				};
+			}
+
+			@Override
+			public Bytes length()
+			{
+				return Bytes.bytes(bytes.length);
+			}
+
+			@Override
+			public void close()
+			{
+				resourceStreamClosed.set(true);
+			}
+		};
+		PackageResource resource = new PackageResource(PackageResourceTest.class, "packaged1.txt",
+			null, null, null)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResourceStream getResourceStream()
+			{
+				return stream;
+			}
+		};
+		resource.readBuffered(false);
+		resource.setCachingEnabled(false);
+
+		tester.startResource(resource);
+		assertEquals("unbuffered", tester.getLastResponseAsString());
+		assertTrue(inputClosed.get());
+		assertFalse(resourceStreamClosed.get());
 	}
 
 }

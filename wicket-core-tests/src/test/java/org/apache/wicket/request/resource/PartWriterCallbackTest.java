@@ -17,18 +17,30 @@
 package org.apache.wicket.request.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.wicket.ThreadContext;
+import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.protocol.http.servlet.ResponseIOException;
 import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
 import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
+import org.apache.wicket.request.Response;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.AbstractResource.ContentRangeType;
 import org.apache.wicket.request.resource.IResource.Attributes;
@@ -168,6 +180,310 @@ class PartWriterCallbackTest extends WicketTestCase
 		assertEquals("789", new String(response.getBytes(), StandardCharsets.US_ASCII));
 	}
 
+	@Test
+	void ioExceptionClosesTheStreamWhenCloseIsEnabled()
+	{
+		FailingInputStream stream = new FailingInputStream(new IOException("read failed"), null);
+		ByteArrayResponse response = new ByteArrayResponse();
+
+		IOException thrown = assertThrows(IOException.class,
+			() -> new PartWriterCallback(stream, 10L, null, null).setClose(true)
+				.writeData(new Attributes(tester.getRequestCycle().getRequest(), response)));
+
+		assertEquals("read failed", thrown.getMessage());
+		assertEquals(0, thrown.getSuppressed().length);
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void closeExceptionIsSuppressedWhenWriteFails()
+	{
+		FailingInputStream stream = new FailingInputStream(new IOException("read failed"),
+			new IOException("close failed"));
+		ByteArrayResponse response = new ByteArrayResponse();
+
+		IOException thrown = assertThrows(IOException.class,
+			() -> new PartWriterCallback(stream, 10L, null, null).setClose(true)
+				.writeData(new Attributes(tester.getRequestCycle().getRequest(), response)));
+
+		assertEquals("read failed", thrown.getMessage());
+		assertEquals(1, thrown.getSuppressed().length);
+		assertEquals("close failed", thrown.getSuppressed()[0].getMessage());
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void sameExceptionInstanceOnReadAndCloseIsNotSelfSuppressed()
+	{
+		IOException shared = new IOException("shared failure");
+		FailingInputStream stream = new FailingInputStream(shared, shared);
+		ByteArrayResponse response = new ByteArrayResponse();
+
+		IOException thrown = assertThrows(IOException.class,
+			() -> new PartWriterCallback(stream, 10L, null, null).setClose(true)
+				.writeData(new Attributes(tester.getRequestCycle().getRequest(), response)));
+
+		assertSame(shared, thrown);
+		assertEquals(0, thrown.getSuppressed().length);
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void ioExceptionThroughRespondClosesStreamOnce()
+	{
+		FailingInputStream stream = new FailingInputStream(new IOException("read failed"), null);
+
+		WicketRuntimeException thrown = assertThrows(WicketRuntimeException.class,
+			() -> respond(partResource(stream, 10), null));
+
+		assertEquals("read failed", thrown.getCause().getMessage());
+		assertTrue(stream.closed);
+		assertEquals(1, stream.closeCount);
+	}
+
+	@Test
+	void ioExceptionLeavesStreamOpenWhenCloseIsDisabled()
+	{
+		FailingInputStream stream = new FailingInputStream(new IOException("read failed"), null);
+		ByteArrayResponse response = new ByteArrayResponse();
+
+		assertThrows(IOException.class,
+			() -> new PartWriterCallback(stream, 10L, null, null).setClose(false)
+				.writeData(new Attributes(tester.getRequestCycle().getRequest(), response)));
+
+		assertFalse(stream.closed);
+	}
+
+	@Test
+	void responseIoExceptionIsIgnoredAndClosesStream() throws IOException
+	{
+		TrackingInputStream stream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		Response abortingResponse = new ByteArrayResponse()
+		{
+			@Override
+			public OutputStream getOutputStream()
+			{
+				return new OutputStream()
+				{
+					@Override
+					public void write(int b)
+					{
+						throw new ResponseIOException(new IOException("client aborted"));
+					}
+
+					@Override
+					public void write(byte[] b, int off, int len)
+					{
+						throw new ResponseIOException(new IOException("client aborted"));
+					}
+				};
+			}
+		};
+
+		new PartWriterCallback(stream, 10L, null, null).setClose(true)
+			.writeData(new Attributes(tester.getRequestCycle().getRequest(), abortingResponse));
+
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void notModifiedResponseClosesTheStream()
+	{
+		TrackingInputStream stream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		Instant lastModified = Instant.ofEpochSecond(1_700_000_000L);
+		AbstractResource resource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse response = new ResourceResponse();
+				response.setLastModified(lastModified);
+				response.setContentLength(CONTENT.length());
+				response.setAcceptRange(ContentRangeType.BYTES);
+				response.setWriteCallback(
+					new PartWriterCallback(stream, (long)CONTENT.length(), null, null)
+						.setClose(true));
+				return response;
+			}
+		};
+
+		ServletWebRequest request = (ServletWebRequest)tester.getRequestCycle().getRequest();
+		MockHttpServletRequest httpRequest = (MockHttpServletRequest)request.getContainerRequest();
+		httpRequest.addDateHeader("If-Modified-Since",
+			lastModified.plusSeconds(86_400).toEpochMilli());
+		MockHttpServletResponse httpResponse = new MockHttpServletResponse(httpRequest);
+
+		resource.respond(new Attributes(request, new ServletWebResponse(request, httpResponse)));
+
+		assertEquals(HttpServletResponse.SC_NOT_MODIFIED, httpResponse.getStatus());
+		assertEquals("", httpResponse.getDocument());
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void errorResponseClosesTheStream()
+	{
+		TrackingInputStream stream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		AbstractResource resource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse response = new ResourceResponse();
+				response.setError(HttpServletResponse.SC_FORBIDDEN, "Forbidden");
+				response.setWriteCallback(
+					new PartWriterCallback(stream, (long)CONTENT.length(), null, null)
+						.setClose(true));
+				return response;
+			}
+		};
+
+		MockHttpServletResponse response = respond(resource, null);
+
+		assertEquals(HttpServletResponse.SC_FORBIDDEN, response.getStatus());
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void noContentStatusClosesTheStream()
+	{
+		TrackingInputStream stream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		AbstractResource resource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse response = new ResourceResponse();
+				response.setStatusCode(HttpServletResponse.SC_NO_CONTENT);
+				response.setWriteCallback(
+					new PartWriterCallback(stream, (long)CONTENT.length(), null, null)
+						.setClose(true));
+				return response;
+			}
+		};
+
+		MockHttpServletResponse response = respond(resource, null);
+
+		assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
+		assertEquals("", response.getDocument());
+		assertTrue(stream.closed);
+	}
+
+	@Test
+	void headerFailureClosesTheStreamAndClearsUnsatisfiableMark()
+	{
+		TrackingInputStream failingStream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		AbstractResource failingResource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				RequestCycle cycle = RequestCycle.get();
+				ResourceResponse response = new ResourceResponse();
+				response.setContentLength(CONTENT.length());
+				response.setAcceptRange(ContentRangeType.BYTES);
+				response.getHeaders().addHeader("server", "forbidden");
+				response.setWriteCallback(new PartWriterCallback(failingStream,
+					(long)CONTENT.length(), cycle.getMetaData(CONTENT_RANGE_STARTBYTE),
+					cycle.getMetaData(CONTENT_RANGE_ENDBYTE)).setClose(true));
+				return response;
+			}
+		};
+
+		assertThrows(IllegalArgumentException.class,
+			() -> respond(failingResource, "bytes=30-"));
+		assertTrue(failingStream.closed);
+
+		// A subsequent resource in the same RequestCycle without a Range header must still write
+		// its full body instead of inheriting the 416 mark or range metadata.
+		TrackingInputStream nextStream = new TrackingInputStream(CONTENT, Integer.MAX_VALUE);
+		MockHttpServletResponse nextResponse = respond(partResource(nextStream, 10), null);
+
+		assertEquals(HttpServletResponse.SC_OK, nextResponse.getStatus());
+		assertNull(nextResponse.getHeader("Content-Range"));
+		assertEquals(CONTENT, nextResponse.getDocument());
+		assertTrue(nextStream.closed);
+	}
+
+	@Test
+	void missingRangeHeaderClearsPreviousRangeMetaData()
+	{
+		MockHttpServletResponse ranged = respond(partResource(stream(CONTENT), 10), "bytes=0-4");
+		assertEquals(HttpServletResponse.SC_PARTIAL_CONTENT, ranged.getStatus());
+		assertEquals("01234", ranged.getDocument());
+
+		MockHttpServletResponse fullAfterNull = respond(partResource(stream(CONTENT), 10), null);
+		assertEquals(HttpServletResponse.SC_OK, fullAfterNull.getStatus());
+		assertNull(fullAfterNull.getHeader("Content-Range"));
+		assertEquals(CONTENT, fullAfterNull.getDocument());
+		assertNull(tester.getRequestCycle().getMetaData(AbstractResource.CONTENT_RANGE_STARTBYTE));
+		assertNull(tester.getRequestCycle().getMetaData(AbstractResource.CONTENT_RANGE_ENDBYTE));
+
+		respond(partResource(stream(CONTENT), 10), "bytes=0-4,5-9");
+		MockHttpServletResponse fullAfterEmpty = respond(partResource(stream(CONTENT), 10), "");
+		assertEquals(HttpServletResponse.SC_OK, fullAfterEmpty.getStatus());
+		assertNull(fullAfterEmpty.getHeader("Content-Range"));
+		assertEquals(CONTENT, fullAfterEmpty.getDocument());
+	}
+
+	@Test
+	void respondWithoutRequestCycleDoesNotFail()
+	{
+		ServletWebRequest request = (ServletWebRequest)tester.getRequestCycle().getRequest();
+		MockHttpServletRequest httpRequest = (MockHttpServletRequest)request.getContainerRequest();
+		httpRequest.setHeader("range", null);
+		MockHttpServletResponse httpResponse = new MockHttpServletResponse(httpRequest);
+		AtomicBoolean written = new AtomicBoolean(false);
+		AbstractResource resource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse response = new ResourceResponse();
+				response.setWriteCallback(new WriteCallback()
+				{
+					@Override
+					public void writeData(Attributes attributes)
+					{
+						written.set(true);
+						attributes.getResponse().write(CONTENT);
+					}
+				});
+				return response;
+			}
+		};
+
+		RequestCycle previousCycle = RequestCycle.get();
+		ThreadContext.setRequestCycle(null);
+		try
+		{
+			resource.respond(
+				new Attributes(request, new ServletWebResponse(request, httpResponse)));
+		}
+		finally
+		{
+			ThreadContext.setRequestCycle(previousCycle);
+		}
+
+		assertTrue(written.get());
+		assertEquals(CONTENT, httpResponse.getDocument());
+	}
+
+	@Test
+	void missingWriteCallbackThrowsIllegalStateException()
+	{
+		AbstractResource resource = new AbstractResource()
+		{
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				return new ResourceResponse();
+			}
+		};
+
+		assertThrows(IllegalStateException.class, () -> respond(resource, null));
+	}
+
 	private MockHttpServletResponse respond(AbstractResource resource, String range)
 	{
 		ServletWebRequest request = (ServletWebRequest)tester.getRequestCycle().getRequest();
@@ -231,6 +547,43 @@ class PartWriterCallbackTest extends WicketTestCase
 		public void close()
 		{
 			closed = true;
+		}
+	}
+
+	private static class FailingInputStream extends InputStream
+	{
+		private final IOException readException;
+		private final IOException closeException;
+		private boolean closed;
+		private int closeCount;
+
+		private FailingInputStream(IOException readException, IOException closeException)
+		{
+			this.readException = readException;
+			this.closeException = closeException;
+		}
+
+		@Override
+		public int read() throws IOException
+		{
+			throw readException;
+		}
+
+		@Override
+		public int read(byte[] b, int off, int len) throws IOException
+		{
+			throw readException;
+		}
+
+		@Override
+		public void close() throws IOException
+		{
+			closed = true;
+			closeCount++;
+			if (closeException != null)
+			{
+				throw closeException;
+			}
 		}
 	}
 }
