@@ -35,6 +35,12 @@
 				Wicket.Ajax.ajax(settings.attributes);
 			};
 
+			const startTime = performance.now();
+			const warningDeadline = startTime + 30000;
+			const pollingDeadline = settings.pollingTimeoutMillis > 0 ?
+				startTime + settings.pollingTimeoutMillis : undefined;
+			let warnedAboutMissingResult = false;
+
 			const checkComplete = function(watcher) {
 				let result;
 
@@ -52,9 +58,21 @@
 					
 					notifyServer(result);
 				} else {
-					setTimeout(function() {
-						checkComplete(watcher);
-					}, 100);
+					const now = performance.now();
+					const expired = pollingDeadline !== undefined && now >= pollingDeadline;
+
+					if (!expired) {
+						setTimeout(function() {
+							checkComplete(watcher);
+						}, 100);
+					}
+
+					if (!warnedAboutMissingResult && (expired || now >= warningDeadline)) {
+						warnedAboutMissingResult = true;
+						Wicket.Log.warn("Wicket Ajax download has not reported a result. " +
+							"If you use a ResourceReference, check that its resource calls " +
+							"AjaxDownloadBehavior.markCompleted().");
+					}
 				}
 			};
 
