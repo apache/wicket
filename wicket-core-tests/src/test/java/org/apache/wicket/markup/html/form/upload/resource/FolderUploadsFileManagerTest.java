@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import org.apache.wicket.markup.html.form.upload.FileUpload;
 import org.apache.wicket.util.file.File;
@@ -79,6 +81,43 @@ class FolderUploadsFileManagerTest
 			Files.readString(manager.getFile("uploadField", second).toPath(), StandardCharsets.UTF_8));
 	}
 
+	@Test
+	void storeCreatesFilesAndFoldersAccessibleToTheirOwnerOnly() throws IOException
+	{
+		assumeTrue(tempDir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+		Path uploads = tempDir.resolve("parent").resolve("uploads");
+		FolderUploadsFileManager manager = new FolderUploadsFileManager(new File(uploads.toFile()));
+
+		String name = manager.store(newFileUpload("safe.txt", "content"), "uploadField");
+
+		Path field = uploads.resolve("uploadField");
+		assertEquals("rwx------ rwx------ rw-------", permissions(uploads) + " " +
+			permissions(field) + " " + permissions(field.resolve(name)));
+		assertEquals(permissions(Files.createDirectory(tempDir.resolve("default"))),
+			permissions(uploads.getParent()));
+	}
+
+	@Test
+	void storeIsNotBrokenOffByAnInterrupt() throws IOException
+	{
+		FolderUploadsFileManager manager = new FolderUploadsFileManager(new File(tempDir.toFile()));
+		FileUpload fileUpload = newFileUpload("safe.txt", "content");
+
+		String name;
+		Thread.currentThread().interrupt();
+		try
+		{
+			name = manager.store(fileUpload, "uploadField");
+		}
+		finally
+		{
+			Thread.interrupted();
+		}
+
+		assertEquals("content",
+			Files.readString(manager.getFile("uploadField", name).toPath(), StandardCharsets.UTF_8));
+	}
+
 	@SuppressWarnings("removal")
 	@Test
 	void saveRejectsTraversalInUploadFieldId() throws IOException
@@ -120,6 +159,11 @@ class FolderUploadsFileManagerTest
 		Path savedFile = tempDir.resolve("uploadField").resolve("safe.txt");
 		assertTrue(Files.exists(savedFile));
 		assertEquals("content", Files.readString(savedFile, StandardCharsets.UTF_8));
+	}
+
+	private static String permissions(Path path) throws IOException
+	{
+		return PosixFilePermissions.toString(Files.getPosixFilePermissions(path));
 	}
 
 	private static FileUpload newFileUpload(String clientFileName, String content)
