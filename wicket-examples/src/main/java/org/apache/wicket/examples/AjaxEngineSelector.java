@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.examples;
 
+import java.util.Locale;
+
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.Session;
 import org.apache.wicket.ajax.WicketAjaxJQueryResourceReference;
@@ -149,7 +151,7 @@ public final class AjaxEngineSelector
 	{
 		try
 		{
-			return Engine.valueOf(value.trim().toUpperCase());
+			return Engine.valueOf(value.trim().toUpperCase(Locale.ROOT));
 		}
 		catch (IllegalArgumentException notRecognized)
 		{
