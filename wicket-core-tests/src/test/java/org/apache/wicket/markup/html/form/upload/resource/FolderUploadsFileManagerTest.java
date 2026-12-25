@@ -85,7 +85,7 @@ class FolderUploadsFileManagerTest
 	void storeCreatesFilesAndFoldersAccessibleToTheirOwnerOnly() throws IOException
 	{
 		assumeTrue(tempDir.getFileSystem().supportedFileAttributeViews().contains("posix"));
-		Path uploads = tempDir.resolve("uploads");
+		Path uploads = tempDir.resolve("parent").resolve("uploads");
 		FolderUploadsFileManager manager = new FolderUploadsFileManager(new File(uploads.toFile()));
 
 		String name = manager.store(newFileUpload("safe.txt", "content"), "uploadField");
@@ -93,6 +93,29 @@ class FolderUploadsFileManagerTest
 		Path field = uploads.resolve("uploadField");
 		assertEquals("rwx------ rwx------ rw-------", permissions(uploads) + " " +
 			permissions(field) + " " + permissions(field.resolve(name)));
+		assertEquals(permissions(Files.createDirectory(tempDir.resolve("default"))),
+			permissions(uploads.getParent()));
+	}
+
+	@Test
+	void storeIsNotBrokenOffByAnInterrupt() throws IOException
+	{
+		FolderUploadsFileManager manager = new FolderUploadsFileManager(new File(tempDir.toFile()));
+		FileUpload fileUpload = newFileUpload("safe.txt", "content");
+
+		String name;
+		Thread.currentThread().interrupt();
+		try
+		{
+			name = manager.store(fileUpload, "uploadField");
+		}
+		finally
+		{
+			Thread.interrupted();
+		}
+
+		assertEquals("content",
+			Files.readString(manager.getFile("uploadField", name).toPath(), StandardCharsets.UTF_8));
 	}
 
 	@SuppressWarnings("removal")

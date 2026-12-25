@@ -18,8 +18,7 @@ package org.apache.wicket.markup.html.form.upload.resource;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.channels.Channels;
-import java.nio.channels.WritableByteChannel;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -39,7 +38,8 @@ import org.apache.wicket.util.lang.Args;
  * Sub-folders are named using the input field ID (and those are unique per application). Thus, there
  * is no possibility that uploads get mixed up. In its sub-folder, each file gets a random name of its
  * own, so files of the same client file name do not replace each other. On a POSIX file system the
- * files and folders it creates are accessible to their owner only.
+ * given folder, if it does not exist yet, and all files and folders created in it are accessible to
+ * their owner only.
  */
 public class FolderUploadsFileManager implements IUploadsFileManager
 {
@@ -53,6 +53,7 @@ public class FolderUploadsFileManager implements IUploadsFileManager
         {
             try
             {
+                Files.createDirectories(folder.toPath().toAbsolutePath().normalize().getParent());
                 Files.createDirectories(folder.toPath(), ownerOnly(folder.toPath(), "rwx------"));
             }
             catch (IOException e)
@@ -141,13 +142,17 @@ public class FolderUploadsFileManager implements IUploadsFileManager
         {
             Path target = resolveTargetFile(uploadFieldId, fileName).toPath();
             Files.createDirectories(target.getParent(), ownerOnly(target, "rwx------"));
-            try (InputStream in = fileItem.getInputStream();
-                 WritableByteChannel out = Files.newByteChannel(target,
-                     Set.of(StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
-                         StandardOpenOption.WRITE),
-                     ownerOnly(target, "rw-------")))
+            try (InputStream in = fileItem.getInputStream())
             {
-                IOUtils.copy(in, Channels.newOutputStream(out));
+                // only creates the file: an interrupt of the thread would close this channel
+                Files.newByteChannel(target,
+                    Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
+                    ownerOnly(target, "rw-------")).close();
+                try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.WRITE,
+                    StandardOpenOption.TRUNCATE_EXISTING))
+                {
+                    IOUtils.copy(in, out);
+                }
             }
         }
         catch (IOException e)
