@@ -28,7 +28,9 @@ import org.apache.wicket.util.resource.StringResourceStream;
  * A page with islands in the markup a test gives.
  */
 public class MarkupIslandPage extends WebPage
-	implements IMarkupResourceStreamProvider, IMarkupCacheKeyProvider
+	implements
+		IMarkupResourceStreamProvider,
+		IMarkupCacheKeyProvider
 {
 	private static final long serialVersionUID = 1L;
 

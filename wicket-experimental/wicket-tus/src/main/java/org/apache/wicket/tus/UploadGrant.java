@@ -40,8 +40,7 @@ import java.util.function.UnaryOperator;
  *            when the grant expires, in milliseconds since the epoch, {@link #NEVER} for never
  * @since 12.0.0
  */
-public record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires)
-{
+public record UploadGrant(String uploadFieldId, String context, long fileMaxSize, long expires) {
 	/** The query parameter of the id of the field. */
 	public static final String UPLOAD_ID = "uploadId";
 

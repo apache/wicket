@@ -35,8 +35,7 @@ public class BoardRepository
 	/**
 	 * What became of a move.
 	 */
-	public enum MoveResult
-	{
+	public enum MoveResult {
 		MOVED,
 
 		/** The move was made on an older version of the board. */

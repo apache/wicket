@@ -68,8 +68,8 @@ public abstract class BookingPanel extends Panel
 			}).setRequired(true).setLabel(Model.of("Room")));
 		form.add(new DateRangeField("dates",
 			LambdaModel.of(form.getModel(), BookingForm::getDates, BookingForm::setDates))
-			.setRequired(true)
-			.setLabel(Model.of("Dates")));
+				.setRequired(true)
+				.setLabel(Model.of("Dates")));
 
 		form.add(new AjaxButton("book")
 		{

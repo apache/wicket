@@ -26,8 +26,7 @@ import java.io.Serializable;
  * @param y
  *            the row
  */
-public record Cell(int x, int y) implements Serializable
-{
+public record Cell(int x, int y) implements Serializable {
 	int distanceTo(Cell other)
 	{
 		return Math.abs(x - other.x) + Math.abs(y - other.y);

@@ -1397,8 +1397,7 @@ public class UploadRegistry
 	/**
 	 * A file that went to the receiver: its length and when it did.
 	 */
-	private record StoredFile(long length, Instant stored)
-	{
+	private record StoredFile(long length, Instant stored) {
 	}
 
 	/**

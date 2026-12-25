@@ -110,8 +110,7 @@ public abstract class AbstractResource implements IResource
 	 * All available content range types. The type name represents the name used in header
 	 * information.
 	 */
-	public enum ContentRangeType
-	{
+	public enum ContentRangeType {
 		BYTES("bytes"), NONE("none");
 
 		private final String typeName;
@@ -740,9 +739,9 @@ public abstract class AbstractResource implements IResource
 	private boolean needsBody(Integer statusCode)
 	{
 		return statusCode == null ||
-								(statusCode < 300 &&
-								statusCode != HttpServletResponse.SC_NO_CONTENT &&
-								statusCode != HttpServletResponse.SC_RESET_CONTENT);
+			(statusCode < 300 &&
+				statusCode != HttpServletResponse.SC_NO_CONTENT &&
+				statusCode != HttpServletResponse.SC_RESET_CONTENT);
 	}
 
 	/**
@@ -762,7 +761,7 @@ public abstract class AbstractResource implements IResource
 		{
 			throw new IllegalArgumentException("you are not allowed to directly access header [" +
 				name + "], " + "use one of the other specialized methods of " +
-						Classes.simpleName(getClass()) + " to get or modify its value");
+				Classes.simpleName(getClass()) + " to get or modify its value");
 		}
 	}
 

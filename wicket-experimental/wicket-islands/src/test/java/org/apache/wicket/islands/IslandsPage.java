@@ -29,7 +29,9 @@ import org.apache.wicket.util.resource.StringResourceStream;
  * it gives. Any other child a test adds is rendered as a link.
  */
 public class IslandsPage extends WebPage
-	implements IMarkupResourceStreamProvider, IMarkupCacheKeyProvider
+	implements
+		IMarkupResourceStreamProvider,
+		IMarkupCacheKeyProvider
 {
 	private static final long serialVersionUID = 1L;
 

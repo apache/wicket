@@ -29,8 +29,7 @@ import java.util.List;
  * @param colour
  *            the player's colour, one of {@link #PALETTE}
  */
-public record PlayerEntry(String name, String colour) implements Serializable
-{
+public record PlayerEntry(String name, String colour) implements Serializable {
 	/**
 	 * The colours a player can choose from.
 	 */

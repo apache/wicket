@@ -42,8 +42,7 @@ public final class BeanManagerLookup
 {
 	private static final Logger log = LoggerFactory.getLogger(BeanManagerLookup.class);
 
-	private enum BeanManagerLookupStrategy
-	{
+	private enum BeanManagerLookupStrategy {
 		JNDI {
 			@Override
 			public BeanManager lookup()

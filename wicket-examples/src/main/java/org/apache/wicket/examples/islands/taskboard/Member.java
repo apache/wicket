@@ -26,6 +26,5 @@ import java.io.Serializable;
  * @param name
  *            the name
  */
-public record Member(String id, String name) implements Serializable
-{
+public record Member(String id, String name) implements Serializable {
 }

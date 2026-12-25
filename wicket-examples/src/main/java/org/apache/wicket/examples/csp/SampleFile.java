@@ -36,8 +36,7 @@ import java.util.List;
  * @param content
  *            the file itself
  */
-record SampleFile(String name, List<String> contentTypes, byte[] content) implements Serializable
-{
+record SampleFile(String name, List<String> contentTypes, byte[] content) implements Serializable {
 	/** Stands for a response without a {@code Content-Type} header. */
 	static final String NO_CONTENT_TYPE = "";
 

@@ -31,8 +31,7 @@ public class ScoresEndpoint implements IPagelessEndpoint<ScoresEndpoint.ScoreQue
 	 * @param size
 	 *            the board size to list the scores of
 	 */
-	public record ScoreQuery(BoardSize size)
-	{
+	public record ScoreQuery(BoardSize size) {
 	}
 
 	private final HighScores highScores;

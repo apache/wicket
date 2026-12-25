@@ -28,6 +28,5 @@ import java.time.LocalDate;
  * @param end
  *            the last day
  */
-public record DateRange(LocalDate start, LocalDate end) implements Serializable
-{
+public record DateRange(LocalDate start, LocalDate end) implements Serializable {
 }

@@ -58,7 +58,7 @@ class WicketObjectsResolveClassTest extends WicketTestCase
 
 	@ParameterizedTest
 	@ValueSource(strings = { "com.example.Missing", "", "a\u202eb",
-		"com.example.Größe $1 \\n" })
+			"com.example.Größe $1 \\n" })
 	void nameWithoutControlCharactersIsLoggedWithTheException(String name)
 	{
 		assertThat(logOfResolveClass(name)).contains(ENTRY + "Could not resolve class [" + name + "]"

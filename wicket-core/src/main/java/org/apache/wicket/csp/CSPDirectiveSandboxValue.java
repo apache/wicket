@@ -25,8 +25,7 @@ import org.apache.wicket.request.cycle.RequestCycle;
  *
  * @see CSPHeaderConfiguration#sandbox(CSPDirectiveSandboxValue...)
  */
-public enum CSPDirectiveSandboxValue implements CSPRenderable
-{
+public enum CSPDirectiveSandboxValue implements CSPRenderable {
 	/** @since 12.0.0 */
 	ALLOW_DOWNLOADS("allow-downloads"),
 	ALLOW_FORMS("allow-forms"),

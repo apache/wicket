@@ -43,8 +43,7 @@ class IslandPagePropertiesTest extends IslandTestCase
 	private static final Pattern META = Pattern
 		.compile("<meta name=\"wicket-islands-page\" content=\"([^\"]*)\"");
 
-	public record Api(String url)
-	{
+	public record Api(String url) {
 	}
 
 	public static class Bean

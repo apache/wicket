@@ -46,7 +46,8 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	 * @param endpointConfig
 	 *            the {@link jakarta.websocket.EndpointConfig}
 	 */
-	public JavaxWebSocketProcessor(final Session session, final WebApplication application, EndpointConfig endpointConfig)
+	public JavaxWebSocketProcessor(final Session session, final WebApplication application,
+		EndpointConfig endpointConfig)
 	{
 		this(new JavaxUpgradeHttpRequest(session, endpointConfig), session, application);
 	}

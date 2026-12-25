@@ -28,6 +28,5 @@ import java.io.Serializable;
  * @param capacity
  *            the number of seats
  */
-public record Room(int id, String name, int capacity) implements Serializable
-{
+public record Room(int id, String name, int capacity) implements Serializable {
 }
