@@ -426,6 +426,7 @@ public class TusHandler
 					}
 					left -= read;
 					upload.setOffset(position, registry.now());
+					registry.written(read);
 				}
 				return true;
 			}
