@@ -189,6 +189,19 @@ class TusHandlerTest
 		assertEquals(TusHandler.STORED_LIMIT, answer.getHeader(TusHandler.ERROR_HEADER));
 	}
 
+	private void assertNoRoom(long length, String message)
+	{
+		assertEquals(507, send("POST", null, Map.of("Upload-Length", String.valueOf(length)),
+			null), message);
+		assertEquals(TusHandler.NO_ROOM, answer.getHeader(TusHandler.ERROR_HEADER));
+	}
+
+	private void useOwner(String other)
+	{
+		owner = other;
+		query = registry.newQuery("field", null, 100, owner);
+	}
+
 	private ResumableUpload find(String id)
 	{
 		return registry.find(id, owner);
@@ -606,7 +619,83 @@ class TusHandlerTest
 		});
 		assertEquals(204, patch(create(10, "a.txt"), 0, bytes(10, 0)));
 		assertEquals(1, stored.size());
+		registry.setMaxTotalStoredFiles(1);
+		assertNoRoom(0, "it counts for all owners together");
+		registry.setMaxTotalStoredFiles(null);
 		create(10, "b.txt");
+	}
+
+	@Test
+	void limitsTheNumberOfFilesAllOwnersStore()
+	{
+		registry.setMaxTotalStoredFiles(3)
+			.setStoredLimitPeriod(Duration.ofMinutes(10))
+			.setExpiryCheckInterval(Duration.ofHours(1));
+		store(10, "a.txt");
+		registry.endSession(SESSION);
+		useOwner("user-1");
+		store(10, "b.txt");
+		String id = create(10, "c.txt");
+		useOwner("user-2");
+		assertNoRoom(0, "the file of a session that ended counts, and an unfinished upload does");
+		useOwner("user-1");
+		assertEquals(204, patch(id, 0, bytes(10, 0)), "an upload created is not refused later");
+		assertNoRoom(0, "counted on, now as stored");
+
+		clock.add(Duration.ofMinutes(10));
+		store(10, "d.txt");
+
+		registry.setMaxTotalStoredFiles(null).setMaxStoredFilesPerOwner(7000);
+		assertEquals(70_000, registry.getMaxTotalStoredFiles(), "ten times that of an owner");
+		registry.setMaxStoredFilesPerOwner(7);
+		assertEquals(10_000, registry.getMaxTotalStoredFiles(),
+			"not lowered with that of an owner");
+		registry.setMaxStoredFilesPerOwner(Integer.MAX_VALUE);
+		assertTrue(registry.getMaxTotalStoredFiles() > Integer.MAX_VALUE - 10, "no limit either");
+	}
+
+	@Test
+	void filesStopCountingForAllOwnersAlsoWhenTheClockWasSetBack()
+	{
+		registry.setMaxTotalStoredFiles(2).setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		clock.add(Duration.ofHours(-1));
+		store(10, "b.txt");
+		assertNoRoom(0, "both count");
+		clock.add(Duration.ofMinutes(10));
+		store(10, "c.txt");
+	}
+
+	@Test
+	void limitsTheSizeOfTheFilesAllOwnersStore()
+	{
+		registry.setMaxTotalStoredBytes(50L)
+			.setStoredLimitPeriod(Duration.ofMinutes(10))
+			.setExpiryCheckInterval(Duration.ofHours(1));
+		String id = create(30, "a.txt");
+		useOwner("user-1");
+		store(30, "b.txt");
+		assertNoRoom(21, "more than is left");
+		useOwner(SESSION);
+		assertEquals(204, patch(id, 0, bytes(20, 0)), "the bytes counted as they arrive");
+		assertNoRoom(1, "the bytes of an unfinished upload count for a new one too");
+		assertEquals(507, patch(id, 20, bytes(10, 20)));
+		assertEquals(TusHandler.NO_ROOM, answer.getHeader(TusHandler.ERROR_HEADER));
+		assertEquals("20", answer.getHeader("Upload-Offset"));
+
+		clock.add(Duration.ofMinutes(10));
+		assertEquals(204, patch(id, 20, bytes(10, 20)), "goes on once the other file is past");
+		assertArrayEquals(bytes(30, 0), stored.get("field/a.txt"));
+		assertNoRoom(21, "its bytes counted once, now as stored");
+		store(20, "c.txt");
+
+		registry.setMaxTotalStoredBytes(null).setMaxStoredBytesPerOwner(17L << 30);
+		assertEquals(170L << 30, registry.getMaxTotalStoredBytes(), "ten times that of an owner");
+		registry.setMaxStoredBytesPerOwner(7L);
+		assertEquals(160L << 30, registry.getMaxTotalStoredBytes(),
+			"not lowered with that of an owner");
+		registry.setMaxStoredBytesPerOwner(Long.MAX_VALUE);
+		assertTrue(registry.getMaxTotalStoredBytes() > Long.MAX_VALUE - 10, "no limit either");
 	}
 
 	@Test
