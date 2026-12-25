@@ -65,7 +65,8 @@ public class CookieDefaults implements IClusterable
 	/** Cookie version. */
 	private int version;
 
-	private boolean httpOnly;
+	/** Whether scripts can not read the cookie. */
+	private boolean httpOnly = true;
 
 	private SameSite sameSite = SameSite.Lax;
 
@@ -207,7 +208,8 @@ public class CookieDefaults implements IClusterable
 	 *
 	 * <p><i>HttpOnly</i> cookies are not supposed to be exposed to
 	 * client-side scripting code, and may therefore help mitigate certain
-	 * kinds of cross-site scripting attacks.
+	 * kinds of cross-site scripting attacks. The default is {@code true}: turn it off for a cookie
+	 * that a script of the application reads.
 	 *
 	 * @param httpOnly true if this cookie is to be marked as <i>HttpOnly</i>, false otherwise
 	 */

@@ -49,7 +49,7 @@ public class StoreSettings
 
 	private boolean asynchronous = true;
 
-	private boolean encrypted = false;
+	private boolean encrypted = true;
 
 	/**
 	 * Construct.
@@ -184,7 +184,7 @@ public class StoreSettings
 
 	/**
 	 * Sets a flag whether to wrap the configured {@link org.apache.wicket.pageStore.IPageStore} with
-	 * {@link org.apache.wicket.pageStore.CryptingPageStore}.
+	 * {@link org.apache.wicket.pageStore.CryptingPageStore}, which it is by default.
 	 * <p>
 	 * Pages are encrypted with a random 256 bit key per session, using the authenticated scheme
 	 * configured on
@@ -196,6 +196,9 @@ public class StoreSettings
 	 * read or write the underlying store, not against one who already controls the session. The
 	 * store should therefore still be treated as trusted, private storage - see {@code SECURITY.md}
 	 * for the trust assumptions Wicket makes about it.
+	 * <p>
+	 * Without encryption the pages, and the model values they hold, are readable in the store, and
+	 * whatever is read back from it is deserialized.
 	 *
 	 * @param encrypted
 	 *            {@code true} to encrypt, {@code false} - otherwise
@@ -208,7 +211,7 @@ public class StoreSettings
 	}
 
 	/**
-	 * @return {@code true} if the storing of page is encrypted
+	 * @return {@code true} if the storing of page is encrypted, which is the default
 	 */
 	public boolean isEncrypted()
 	{
