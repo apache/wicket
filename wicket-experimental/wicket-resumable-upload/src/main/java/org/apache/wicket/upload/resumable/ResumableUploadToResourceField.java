@@ -157,6 +157,9 @@ public abstract class ResumableUploadToResourceField extends FileUploadToResourc
 	/** The resource key of the text of an owner whose uploads together are too large. */
 	public static final String TOO_MUCH_RESOURCE_KEY = TusHandler.TOO_MUCH;
 
+	/** The resource key of the text of an owner that stored as much as it may in a while. */
+	public static final String STORED_LIMIT_RESOURCE_KEY = TusHandler.STORED_LIMIT;
+
 	/** The resource key of the text of a server that has no room for a file now. */
 	public static final String NO_ROOM_RESOURCE_KEY = TusHandler.NO_ROOM;
 
@@ -171,8 +174,8 @@ public abstract class ResumableUploadToResourceField extends FileUploadToResourc
 	public static final String GRANT_REFUSED_RESOURCE_KEY = TusHandler.GRANT_REFUSED;
 
 	private static final Set<String> RESUMABLE_ERROR_KEYS = Set.of(UPLOAD_TOO_LARGE_RESOURCE_KEY,
-		TOO_MANY_UPLOADS_RESOURCE_KEY, TOO_MUCH_RESOURCE_KEY, NO_ROOM_RESOURCE_KEY,
-		UPLOAD_LOST_RESOURCE_KEY, GRANT_REFUSED_RESOURCE_KEY);
+		TOO_MANY_UPLOADS_RESOURCE_KEY, TOO_MUCH_RESOURCE_KEY, STORED_LIMIT_RESOURCE_KEY,
+		NO_ROOM_RESOURCE_KEY, UPLOAD_LOST_RESOURCE_KEY, GRANT_REFUSED_RESOURCE_KEY);
 
 	/** The keys of the texts of the script, without their prefix {@code resumableUpload.}. */
 	private static final List<String> TEXTS = List.of("waiting", "paused", "retrying", "offline",
@@ -766,6 +769,11 @@ public abstract class ResumableUploadToResourceField extends FileUploadToResourc
 		model.put("fileMaxSize", getFileMaxSize());
 		model.put("maxUploadsPerOwner", reference.getMaxUploadsPerOwner());
 		model.put("maxBytesPerOwner", reference.getMaxBytesPerOwner());
+		model.put("maxStoredFilesPerOwner", reference.getMaxStoredFilesPerOwner());
+		model.put("maxStoredBytesPerOwner", reference.getMaxStoredBytesPerOwner());
+		// rounded up, so that the user does not try again too early
+		model.put("storedLimitMinutes",
+			reference.getStoredLimitPeriod().plusMinutes(1).minusNanos(1).toMinutes());
 		return getString(errorKey, Model.ofMap(model));
 	}
 

@@ -583,6 +583,30 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	}
 
 	@Test
+	void limitsTheFilesAnOwnerStoresInAPeriod()
+	{
+		reference().setMaxStoredFilesPerOwner(1)
+			.setMaxStoredBytesPerOwner(Bytes.bytes(200))
+			.setStoredLimitPeriod(Duration.ofMinutes(9).plusSeconds(1));
+		assertEquals(201, send("POST", PATH, Map.of("Upload-Length", "0"), null));
+		assertEquals(429, send("POST", PATH, Map.of("Upload-Length", "0"), null));
+		assertEquals(ResumableUploadToResourceField.STORED_LIMIT_RESOURCE_KEY,
+			header(ResumableUploadResourceReference.ERROR_HEADER));
+		report("error", "true", "errorMessage",
+			ResumableUploadToResourceField.STORED_LIMIT_RESOURCE_KEY);
+		assertEquals(List.of("The file exceeds the upload limit: at most 1 files, 200 bytes " +
+			"together, in 10 minutes. Try again later."), field.failures);
+
+		reference().setMaxStoredBytesPerOwner(null);
+		assertEquals(ResumableUploadResourceReference.DEFAULT_MAX_STORED_BYTES_PER_OWNER,
+			reference().getMaxStoredBytesPerOwner());
+		assertThrows(IllegalArgumentException.class,
+			() -> reference().setMaxStoredFilesPerOwner(0));
+		assertThrows(IllegalArgumentException.class,
+			() -> reference().setStoredLimitPeriod(Duration.ZERO));
+	}
+
+	@Test
 	void refusesFilesLargerThanTheFieldAllows()
 	{
 		field = new TestField("files");
