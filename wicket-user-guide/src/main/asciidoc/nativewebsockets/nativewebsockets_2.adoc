@@ -135,6 +135,8 @@ getSecuritySettings().getResourceIsolationConfiguration()
 
 A connection the listener refuses is closed with WebSocket close code 1008 before any message reaches the page. The messages sent over an accepted connection are not checked again: they carry no headers of their own. A connection to a page the session does not have is not asked about: it is closed with the reason "Page expired", with or without the listener. A connection to a shared _WebSocketResource_ is not a listener invocation on a page and is not checked.
 
+After the handshake, the opening of the connection goes through a request cycle, so every _IRequestCycleListener_ of the application can refuse it, to a page as well as to a _WebSocketResource_, by throwing an exception in _onBeginRequest()_ or _onRequestHandlerResolved()_. The connection is then closed with WebSocket close code 1008 and the reason "Connection refused", and _onConnect()_ is not called.
+
 * *WebSocket connection registry*
 
 To push data to one or more clients the application can use the _IWebSocketConnectionRegistry_ to find all registered connections and send data to all/any of them:
@@ -147,5 +149,5 @@ IWebSocketConnectionRegistry webSocketConnectionRegistry = webSocketSettings.get
 IWebSocketConnection connection = webSocketConnectionRegistry.getConnection(application, sessionId, key);
 ----
 
-A connection is registered only once it has been accepted - by the connection filter, by the _IAuthorizationStrategy_ for a _WebSocketResource_ and by a _ResourceIsolationRequestCycleListener_ for a page - just before _onConnect()_ is called. A connection that is refused is never registered: a push cannot reach it, and it does not take the place of a connection that is already registered under the same key. When an accepted connection closes, it is removed from the registry only if it is still the one registered under its key, so a newer connection that has taken the key stays registered.
+A connection is registered only once it has been accepted - by the connection filter, by the _IAuthorizationStrategy_ for a _WebSocketResource_, by a _ResourceIsolationRequestCycleListener_ for a page and by the other request cycle listeners - just before _onConnect()_ is called. A connection that is refused is never registered: a push cannot reach it, and it does not take the place of a connection that is already registered under the same key. When an accepted connection closes, it is removed from the registry only if it is still the one registered under its key, so a newer connection that has taken the key stays registered.
 

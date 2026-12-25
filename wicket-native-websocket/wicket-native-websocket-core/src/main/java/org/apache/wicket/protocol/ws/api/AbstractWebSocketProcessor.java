@@ -125,6 +125,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	static final String BLOCKED_BY_RESOURCE_ISOLATION = ResourceIsolationRequestCycleListener.ERROR_MESSAGE;
 
 	/**
+	 * The reason given to a client whose connection an {@link IRequestCycleListener} refused, by
+	 * stopping the request cycle that announces it. It is sent with close code
+	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
+	 * code of RFC 6455, which is the one a rejected connection already uses.
+	 */
+	static final String CONNECTION_REFUSED = "Connection refused";
+
+	/**
 	 * The internal error close code of RFC 6455, sent to a client whose connection could not be
 	 * decided on because processing its {@link ConnectedMessage} failed.
 	 */
@@ -285,8 +293,12 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * connection to a page; a refusal of either closes the connection there too. All of this
 	 * happens before the transport registers its message handlers, so no frame of the client can be
 	 * delivered to a page that has expired, or to a resource or a page that was refused. When
-	 * deciding fails with an exception, the connection is closed with close code
+	 * deciding or registering fails with an exception, the connection is closed with close code
 	 * {@value #INTERNAL_ERROR_CODE} rather than left open without being accepted.
+	 * <p>
+	 * Any other {@link IRequestCycleListener} refuses the connection by throwing before the
+	 * {@link ConnectedMessage} is delivered. It is then closed with the reason "Connection
+	 * refused".
 	 * <p>
 	 * The connection is put into the registry only once all of these have accepted it, just before
 	 * the {@link ConnectedMessage} is delivered. A connection that is refused is therefore never
@@ -390,8 +402,15 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * </p>
 	 * <p>
 	 *     A ConnectedMessage that passes these checks, for a page that the page store still holds,
-	 *     puts the connection into the registry before it is delivered, so that a callback reached
-	 *     by it can already find the connection there.
+	 *     goes through a request cycle like any other message. When an
+	 *     {@link IRequestCycleListener} throws before the message is delivered, the connection is
+	 *     refused: a redirect the exception stands for is sent, and the connection is closed with
+	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} and the reason
+	 *     {@value #CONNECTION_REFUSED}.
+	 * </p>
+	 * <p>
+	 *     Otherwise the connection is put into the registry just before the ConnectedMessage is
+	 *     delivered, so that a callback reached by it can already find the connection there.
 	 * </p>
 	 * <p>
 	 *     The session is resolved again for every message, out of the HTTP session the connection
@@ -486,15 +505,6 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 
 				if (page != null)
 				{
-					if (message instanceof ConnectedMessage)
-					{
-						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
-						if (connection == this.connection)
-						{
-							accepted = true;
-						}
-					}
-
 					WebSocketRequestHandler requestHandler = webSocketSettings.newWebSocketRequestHandler(page, connection);
 
 					WebSocketPayload<?> payload = createEventPayload(message, requestHandler);
@@ -503,9 +513,23 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 						requestCycle.scheduleRequestHandlerAfterCurrent(requestHandler);
 					}
 
-					IRequestHandler broadcastingHandler = new WebSocketMessageBroadcastHandler(pageId, resourceName, payload);
+					IRequestHandler broadcastingHandler = new WebSocketMessageBroadcastHandler(pageId, resourceName, payload, () -> {
+						if (message instanceof ConnectedMessage)
+						{
+							accept(connection);
+						}
+					});
 					requestMapper.setHandler(broadcastingHandler);
 					requestCycle.processRequestAndDetach();
+
+					if (isUndecided(message, connection) && connection.isOpen())
+					{
+						LOG.warn("An IRequestCycleListener refused the WebSocket connection. " +
+								"Closing the connection with key '{}'.", connection.getKey());
+						// sends a redirect of the listener while the connection is open
+						webResponse.close();
+						connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, CONNECTION_REFUSED);
+					}
 				}
 				else
 				{
@@ -521,7 +545,7 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 			catch (Exception x)
 			{
 				LOG.error("An error occurred during processing of a WebSocket message", x);
-				if (message instanceof ConnectedMessage && accepted == false && connection == this.connection)
+				if (isUndecided(message, connection))
 				{
 					closeUndecided(connection);
 				}
@@ -549,6 +573,32 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private static boolean isSpecialMessage(IWebSocketMessage message)
 	{
 		return message instanceof ClosedMessage || message instanceof ErrorMessage || message instanceof AbortedMessage;
+	}
+
+	private void accept(IWebSocketConnection connection)
+	{
+		try
+		{
+			connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
+		}
+		catch (RuntimeException x)
+		{
+			if (accepted == false && connection == this.connection)
+			{
+				closeUndecided(connection);
+			}
+			throw x;
+		}
+		if (connection == this.connection)
+		{
+			accepted = true;
+		}
+	}
+
+	private boolean isUndecided(IWebSocketMessage message, IWebSocketConnection connection)
+	{
+		return message instanceof ConnectedMessage && accepted == false &&
+			connection == this.connection;
 	}
 
 	private static void closeUndecided(IWebSocketConnection connection)

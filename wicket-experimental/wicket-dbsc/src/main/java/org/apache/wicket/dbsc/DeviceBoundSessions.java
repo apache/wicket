@@ -25,12 +25,15 @@ import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.RestartResponseException;
 import org.apache.wicket.Session;
+import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
+import org.apache.wicket.protocol.http.OriginResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Request;
@@ -40,6 +43,7 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.flow.RedirectToUrlException;
+import org.apache.wicket.request.handler.EmptyRequestHandler;
 import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandler;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
@@ -90,9 +94,10 @@ import com.github.openjson.JSONObject;
  * at least as permissive as the session cookie's, or cross-site requests that carry the session
  * cookie miss it.</li>
  * <li>A WebSocket connection is checked once, when it opens, with the bound cookie its handshake
- * carried. Its messages are accepted for as long as it stays open, also after that cookie has
- * expired, and so are the messages of a connection opened while the session was not bound yet or
- * before the binding was enforced, the same exposure as the grace period.</li>
+ * carried. Without a valid one it is closed, and the session is kept. The messages of an accepted
+ * connection are accepted for as long as it stays open, also after that cookie has expired, and so
+ * are the messages of a connection opened while the session was not bound yet or before the
+ * binding was enforced, the same exposure as the grace period.</li>
  * <li>{@link Session#replaceSession()} drops the binding along with the rest of the session's
  * metadata. The browser's next refresh is told to end its DBSC session; call {@link #start()}
  * again to bind the new session.</li>
@@ -275,6 +280,10 @@ public class DeviceBoundSessions
 	 * own origin. Other cross-origin HTTP requests receive 403 without ending the session; in
 	 * particular, a listener invocation must not be replayed as a same-origin request.
 	 * <p>
+	 * A WebSocket connection is closed before any of its messages reaches the page or the resource,
+	 * whatever its origin, and without ending the session: a page of another origin can open one at
+	 * any time.
+	 * <p>
 	 * For other requests, including a reload that still lacks a valid cookie, it invalidates the
 	 * session and redirects the browser to the page the request came from, which then starts
 	 * without a session. The rejected request does not reach its page, behavior or resource.
@@ -286,7 +295,8 @@ public class DeviceBoundSessions
 	 * 403 to reject it and keep the session. A rejected request does not end the session, so its
 	 * browser gets 403 until the session times out, its sign-in page included. An override that
 	 * redirects has to invalidate the session as well: the redirected request is checked like any
-	 * other, and without a bound cookie it is redirected again.
+	 * other, and without a bound cookie it is redirected again. A WebSocket connection is closed
+	 * after either of them.
 	 *
 	 * @param cycle
 	 *            the request cycle
@@ -295,14 +305,22 @@ public class DeviceBoundSessions
 	 */
 	protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
 	{
-		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse response &&
-			response.isHeaderSupported())
+		if (isWebSocket(cycle))
+		{
+			throw new ReplaceHandlerException(new EmptyRequestHandler(), true);
+		}
+		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse)
 		{
 			throw new ReplaceHandlerException(crossOriginResponse(cycle), true);
 		}
 		Session.get().invalidate();
 		UrlRenderer renderer = cycle.getUrlRenderer();
 		throw new RedirectToUrlException(renderer.renderUrl(renderer.getBaseUrl()));
+	}
+
+	private static boolean isWebSocket(RequestCycle cycle)
+	{
+		return cycle.getResponse() instanceof WebResponse response && !response.isHeaderSupported();
 	}
 
 	private static IRequestHandler crossOriginResponse(RequestCycle cycle)
@@ -576,11 +594,31 @@ public class DeviceBoundSessions
 			return;
 		}
 		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
+		boolean crossOrigin = "cross-site".equals(fetchSite) || "same-site".equals(fetchSite);
+		if (fetchSite == null && servletRequest != null && isWebSocket(cycle))
+		{
+			crossOrigin = hasForeignOrigin(servletRequest);
+		}
 		onMissingCredential(cycle,
-			new MissingCredential(value != null,
-				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
+			new MissingCredential(value != null, crossOrigin,
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
+	}
+
+	private static boolean hasForeignOrigin(HttpServletRequest handshake)
+	{
+		// the request of a WebSocket has the scheme ws or wss, its Origin has http or https
+		HttpServletRequest httpHandshake = new HttpServletRequestWrapper(handshake)
+		{
+			@Override
+			public String getScheme()
+			{
+				return super.getScheme().replaceFirst("^ws", "http");
+			}
+		};
+		return handshake.getHeader(WebRequest.HEADER_ORIGIN) != null &&
+			new OriginResourceIsolationPolicy().isRequestAllowed(httpHandshake,
+				null) != ResourceIsolationOutcome.ALLOWED;
 	}
 
 	private static void accept(HttpServletRequest servletRequest, String sessionIdentifier)

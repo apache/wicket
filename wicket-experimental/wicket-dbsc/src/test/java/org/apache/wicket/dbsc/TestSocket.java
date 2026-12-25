@@ -43,6 +43,8 @@ final class TestSocket extends AbstractWebSocketProcessor
 
 	private boolean open;
 
+	private int closeCode;
+
 	private String closeReason;
 
 	/**
@@ -54,8 +56,43 @@ final class TestSocket extends AbstractWebSocketProcessor
 		super(handshake(tester, page, cookieHeader), (WebApplication)page.getApplication());
 	}
 
+	/**
+	 * A connection to a shared resource, whose handshake carries no cookies and, like that of
+	 * Chromium, no {@code Sec-Fetch-Site}.
+	 *
+	 * @param origin
+	 *            the {@code Origin} header of the handshake
+	 */
+	TestSocket(WicketTester tester, String resourceName, String origin)
+	{
+		super(handshake(tester, resourceName, origin), tester.getApplication());
+	}
+
+	private static HttpServletRequest handshake(WicketTester tester, String resourceName,
+		String origin)
+	{
+		MockHttpServletRequest request = handshake(tester);
+		request.addParameter("resourceName", resourceName);
+		request.setHeader(WebRequest.HEADER_ORIGIN, origin);
+		return request;
+	}
+
 	private static HttpServletRequest handshake(WicketTester tester, Page page,
 		String cookieHeader)
+	{
+		MockHttpServletRequest request = handshake(tester);
+		request.addParameter("pageId", String.valueOf(page.getPageId()));
+		request.addParameter("context", page.getClass().getName());
+		request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
+			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
+		if (cookieHeader != null)
+		{
+			request.setHeader("Cookie", cookieHeader);
+		}
+		return request;
+	}
+
+	private static MockHttpServletRequest handshake(WicketTester tester)
 	{
 		if (tester.getApplication().getWicketFilter().getFilterPath() == null)
 		{
@@ -63,15 +100,7 @@ final class TestSocket extends AbstractWebSocketProcessor
 		}
 		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
 			tester.getHttpSession(), tester.getServletContext());
-		request.addParameter("pageId", String.valueOf(page.getPageId()));
-		request.addParameter("context", page.getClass().getName());
 		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
-		request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
-			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
-		if (cookieHeader != null)
-		{
-			request.setHeader("Cookie", cookieHeader);
-		}
 		return request;
 	}
 
@@ -85,6 +114,11 @@ final class TestSocket extends AbstractWebSocketProcessor
 	boolean isOpen()
 	{
 		return open;
+	}
+
+	int getCloseCode()
+	{
+		return closeCode;
 	}
 
 	String getCloseReason()
@@ -109,6 +143,7 @@ final class TestSocket extends AbstractWebSocketProcessor
 		public void close(int code, String reason)
 		{
 			open = false;
+			closeCode = code;
 			closeReason = reason;
 		}
 
