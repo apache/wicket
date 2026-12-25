@@ -19,7 +19,9 @@ package org.apache.wicket.authroles.authorization.strategies.role.metadata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.authorization.Action;
 import org.apache.wicket.authroles.authorization.strategies.role.IRoleCheckingStrategy;
 import org.apache.wicket.authroles.authorization.strategies.role.Roles;
@@ -133,5 +135,20 @@ class ActionPermissionsTest
 		MetaDataRoleAuthorizationStrategy.authorize(label, mambo, "johan");
 		MetaDataRoleAuthorizationStrategy.unauthorize(label, mambo, "johan");
 		assertFalse(strategy.isActionAuthorized(label, mambo));
+	}
+
+	/**
+	 * Unauthorizing a role denies the action also when nothing was authorized on the component
+	 * before.
+	 */
+	@Test
+	void unauthorizeWithoutEarlierPermissions()
+	{
+		Label label = new Label("label", "text");
+		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
+			new Roles("johan")::hasAnyRole);
+		assertTrue(strategy.isActionAuthorized(label, Component.RENDER));
+		MetaDataRoleAuthorizationStrategy.unauthorize(label, Component.RENDER, "johan");
+		assertFalse(strategy.isActionAuthorized(label, Component.RENDER));
 	}
 }
