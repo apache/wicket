@@ -795,6 +795,15 @@ public abstract class WebApplication extends Application
 			getResourceCspSettings().install(this);
 		}
 
+		// enable the referrer policy listener if specified in security settings
+		ReferrerPolicyConfiguration referrerPolicyConfig = getSecuritySettings()
+			.getReferrerPolicyConfiguration();
+		if (referrerPolicyConfig.isEnabled())
+		{
+			getRequestCycleListeners()
+				.add(new ReferrerPolicyRequestCycleListener(referrerPolicyConfig));
+		}
+
 		// enable coop and coep listeners if specified in security settings
 		CrossOriginOpenerPolicyConfiguration coopConfig = getSecuritySettings()
 			.getCrossOriginOpenerPolicyConfiguration();
