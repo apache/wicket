@@ -66,6 +66,14 @@ public class CrossOriginEmbedderPolicyRequestCycleListener implements IRequestCy
 	}
 
 	@Override
+	public void onBeginRequest(RequestCycle cycle)
+	{
+		// Set the header before a handler is resolved, so that responses that never
+		// resolve a handler (for example a 404) carry it as well.
+		protect(cycle, null);
+	}
+
+	@Override
 	public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
 	{
 		// WICKET-7028- this is needed for redirect to buffer use case.

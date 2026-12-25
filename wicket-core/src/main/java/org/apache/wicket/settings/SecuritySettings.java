@@ -27,6 +27,8 @@ import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration.CoepMode;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration.CoopMode;
 import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
+import org.apache.wicket.protocol.http.ReferrerPolicyConfiguration;
+import org.apache.wicket.protocol.http.ReferrerPolicyConfiguration.ReferrerPolicyMode;
 import java.util.Collection;
 import java.util.List;
 
@@ -93,6 +95,12 @@ public class SecuritySettings
 	 */
 	private CrossOriginEmbedderPolicyConfiguration crossOriginEmbedderPolicyConfiguration = new CrossOriginEmbedderPolicyConfiguration(
 		CoepMode.REPORTING);
+
+	/**
+	 * Represents the configuration for Referrer-Policy headers
+	 */
+	private ReferrerPolicyConfiguration referrerPolicyConfiguration =
+		new ReferrerPolicyConfiguration(ReferrerPolicyMode.SAME_ORIGIN);
 
 	private final ResourceIsolationConfiguration resourceIsolationConfiguration =
 		new ResourceIsolationConfiguration();
@@ -381,6 +389,37 @@ public class SecuritySettings
 		return this;
 	}
 
+
+	/**
+	 * @return the configuration of the {@code Referrer-Policy} header, which is set to
+	 *         {@code same-origin} by default
+	 * @see ReferrerPolicyConfiguration
+	 * @since 12.0.0
+	 */
+	public ReferrerPolicyConfiguration getReferrerPolicyConfiguration()
+	{
+		return referrerPolicyConfiguration;
+	}
+
+	/**
+	 * Sets the Referrer Policy's mode and exempted paths. The config values are only read once
+	 * at startup in Application#initApplication(), changing the config at runtime will have no
+	 * effect.
+	 *
+	 * @param mode
+	 *            ReferrerPolicyMode, one of the values of {@link ReferrerPolicyMode}
+	 * @param exemptions
+	 *            exempted paths for which Referrer-Policy will be disabled, in the form
+	 *            described at {@link ReferrerPolicyConfiguration#addExemptedPath(String)}
+	 * @return {@code this} object for chaining
+	 * @since 12.0.0
+	 */
+	public SecuritySettings setReferrerPolicyConfiguration(ReferrerPolicyMode mode,
+		String... exemptions)
+	{
+		referrerPolicyConfiguration = new ReferrerPolicyConfiguration(mode, exemptions);
+		return this;
+	}
 
 	public CrossOriginEmbedderPolicyConfiguration getCrossOriginEmbedderPolicyConfiguration()
 	{
