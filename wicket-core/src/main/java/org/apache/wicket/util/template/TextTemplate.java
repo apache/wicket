@@ -27,8 +27,9 @@ import org.apache.wicket.util.string.interpolator.MapVariableInterpolator;
  * <p>
  * <b>Variables are interpolated as is, without escaping.</b> A template usually holds JavaScript
  * or CSS, so the code that supplies a value must escape it for the context it ends up in, for
- * example with {@link org.apache.wicket.core.util.string.JavaScriptUtils#escapeQuotes(CharSequence)
- * JavaScriptUtils#escapeQuotes(CharSequence)} for a JavaScript string literal.
+ * example with {@link org.apache.wicket.core.util.string.JavaScriptUtils#toLiteral(Object)
+ * JavaScriptUtils#toLiteral(Object)} for a JavaScript literal, which writes the quotes of a text
+ * as well.
  * </p>
  * 
  * @see org.apache.wicket.util.string.interpolator.VariableInterpolator

@@ -46,6 +46,22 @@ class AjaxEditableLabelErrorMessageEscapeTest extends WicketTestCase
 	@Test
 	void errorMessageStaysInsideItsJavaScriptStringLiteral()
 	{
+		String response = submitRejectedValue(BACKSLASH_BEFORE_QUOTE);
+		assertTrue(response.contains("a\\\\\\';b"), "no error message was reported");
+	}
+
+	/**
+	 * A line break may not occur in a string literal, the whole script would fail to parse.
+	 */
+	@Test
+	void lineBreakInErrorMessageStaysInsideItsJavaScriptStringLiteral()
+	{
+		String response = submitRejectedValue("a\nb");
+		assertTrue(response.contains("rejected: a\\nb"), response);
+	}
+
+	private String submitRejectedValue(String value)
+	{
 		AjaxEditableLabel<String> editableLabel = new AjaxEditableLabel<>("editableLabel",
 			new Model<>("initial"));
 		editableLabel.add(new IValidator<String>()
@@ -67,12 +83,11 @@ class AjaxEditableLabelErrorMessageEscapeTest extends WicketTestCase
 
 		// submit a value the validator will reject
 		FormComponent<?> editor = (FormComponent<?>)editableLabel.get("editor");
-		tester.getRequest().setParameter(editor.getInputName(), BACKSLASH_BEFORE_QUOTE);
+		tester.getRequest().setParameter(editor.getInputName(), value);
 		tester.getRequest().setParameter("save", "true");
 		tester.getRequest().setMethod(Form.METHOD_GET);
 		tester.executeBehavior((AbstractAjaxBehavior)editor.getBehaviorById(0));
 
-		String response = tester.getLastResponseAsString();
-		assertTrue(response.contains("a\\\\\\';b"), "no error message was reported");
+		return tester.getLastResponseAsString();
 	}
 }

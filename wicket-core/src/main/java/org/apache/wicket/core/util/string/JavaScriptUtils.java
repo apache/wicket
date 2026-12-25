@@ -16,9 +16,16 @@
  */
 package org.apache.wicket.core.util.string;
 
+import java.math.BigDecimal;
+
+import org.apache.wicket.ajax.json.JSONFunction;
 import org.apache.wicket.request.Response;
+import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.string.Strings;
 import org.apache.wicket.util.value.AttributeMap;
+
+import com.github.openjson.JSONArray;
+import com.github.openjson.JSONObject;
 
 /**
  * Provide some helpers to write javascript related tags to the response object.
@@ -68,6 +75,9 @@ public class JavaScriptUtils
 	 * itself before calling this method now escapes it twice, and has to drop its own replacement.
 	 * <p>
 	 * Note: JSON values need to escape only the double quote, so this method wont help.
+	 * <p>
+	 * Prefer {@link #format(String, Object...)} or {@link #toLiteral(Object)}, which write the
+	 * quotes around the value as well.
 	 *
 	 * @param input
 	 *            the value which needs to be escaped
@@ -98,6 +108,202 @@ public class JavaScriptUtils
 	public static CharSequence escapeQuotesAndBackslash(final CharSequence input)
 	{
 		return escapeQuotes(input);
+	}
+
+	/**
+	 * Fills values into a script, each written as a JavaScript literal by
+	 * {@link #toLiteral(Object)}. Every <code>%s</code> in the script takes the next value, and
+	 * <code>%%</code> writes a percent sign.
+	 * <p>
+	 * The script supplies no quotes around a <code>%s</code>, because a text is written with its
+	 * quotes:
+	 *
+	 * <pre>
+	 * format("Wicket.DOM.toggleClass(%s, %s, %s);", component.getMarkupId(), cssClass, true)
+	 * </pre>
+	 *
+	 * A <code>%s</code> inside a string of the script is refused. So are a template literal, a
+	 * comment, a regular expression and a division anywhere in the script, because a value could
+	 * end up as code in or after them. Such code belongs in a JavaScript file, or in a
+	 * {@link JSONFunction} passed as a value.
+	 * <p>
+	 * <b>The script itself is written as is.</b> It has to be authored by the developer; anything
+	 * that is not a constant is passed as a value.
+	 *
+	 * @param script
+	 *            the script, with a <code>%s</code> for each value
+	 * @param values
+	 *            the values, as many as the script has <code>%s</code>; a single <code>null</code>
+	 *            has to be passed as <code>(Object)null</code>
+	 * @return the script with the values filled in
+	 * @throws IllegalArgumentException
+	 *             when the number of values does not match, when the script has a construct that is
+	 *             refused, or when {@link #toLiteral(Object)} does not support a value
+	 * @since 12.0.0
+	 */
+	public static String format(final String script, final Object... values)
+	{
+		Args.notNull(script, "script");
+		Args.notNull(values, "values");
+
+		StringBuilder result = new StringBuilder(script.length() + 16 * values.length);
+		int next = 0;
+		char openQuote = 0;
+		for (int i = 0; i < script.length(); i++)
+		{
+			char c = script.charAt(i);
+			if (c == '%')
+			{
+				i++;
+				char conversion = i < script.length() ? script.charAt(i) : 0;
+				if (conversion == '%')
+				{
+					result.append('%');
+				}
+				else if (conversion != 's')
+				{
+					throw new IllegalArgumentException(
+						"Only %s and %% are supported in a script: " + script);
+				}
+				else if (openQuote != 0)
+				{
+					throw new IllegalArgumentException(
+						"A text is written with its quotes, %s must not be inside a string: " +
+							script);
+				}
+				else if (next == values.length)
+				{
+					throw new IllegalArgumentException("Too few values for the script: " + script);
+				}
+				else
+				{
+					result.append(toLiteral(values[next++]));
+				}
+				continue;
+			}
+
+			if (openQuote == 0 && (c == '`' || c == '/' || script.startsWith("<!--", i) ||
+				script.startsWith("-->", i) || script.startsWith("#!", i)))
+			{
+				throw new IllegalArgumentException(
+					"Template literals, comments, regular expressions and divisions are not " +
+						"supported in a script: " + script);
+			}
+
+			result.append(c);
+			if (openQuote != 0 && c == '\\' && i + 1 < script.length() &&
+				script.charAt(i + 1) != '%')
+			{
+				result.append(script.charAt(++i));
+			}
+			else if (c == openQuote)
+			{
+				openQuote = 0;
+			}
+			else if (openQuote == 0 && (c == '\'' || c == '"'))
+			{
+				openQuote = c;
+			}
+		}
+		if (openQuote != 0)
+		{
+			throw new IllegalArgumentException("Unbalanced quote in the script: " + script);
+		}
+		if (next != values.length)
+		{
+			throw new IllegalArgumentException("Too many values for the script: " + script);
+		}
+		return result.toString();
+	}
+
+	/**
+	 * Writes a value as a JavaScript literal, to be placed in a script where an expression is
+	 * expected:
+	 * <ul>
+	 * <li>a text becomes a string literal, including its quotes, and is escaped such that it cannot
+	 * end that literal, nor the &lt;script&gt; element or the CDATA section around it</li>
+	 * <li>a number, a boolean and <code>null</code> are written as such</li>
+	 * <li>a {@link JSONObject} and a {@link JSONArray} are written as the JSON they produce. <b>A
+	 * text in it is not escaped for the element or the CDATA section around the script</b>, so a
+	 * <code>&lt;!--</code> or <code>]]&gt;</code> in it can still break the page</li>
+	 * <li>a {@link JSONFunction} is JavaScript already, and <b>is written as is, without
+	 * escaping</b></li>
+	 * </ul>
+	 *
+	 * @param value
+	 *            the value
+	 * @return the JavaScript literal
+	 * @throws IllegalArgumentException
+	 *             when the value is of another type, or is a number that is not written as one
+	 * @since 12.0.0
+	 */
+	public static String toLiteral(final Object value)
+	{
+		if (value == null || value instanceof Boolean || value instanceof Double ||
+			value instanceof Float || value instanceof JSONFunction ||
+			value instanceof JSONObject || value instanceof JSONArray)
+		{
+			return String.valueOf(value);
+		}
+		if (value instanceof Number)
+		{
+			// a Number of a library can return any text, e.g. one that is parsed lazily
+			return new BigDecimal(value.toString()).toString();
+		}
+		if (value instanceof CharSequence || value instanceof Character)
+		{
+			return quote(value.toString());
+		}
+		throw new IllegalArgumentException(
+			"Cannot write a " + value.getClass().getName() + " as a JavaScript literal");
+	}
+
+	private static String quote(final String text)
+	{
+		StringBuilder literal = new StringBuilder(text.length() + 16);
+		literal.append('\'');
+		for (int i = 0; i < text.length();)
+		{
+			int codePoint = text.codePointAt(i);
+			if (codePoint == '\\' || codePoint == '\'' || codePoint == '"')
+			{
+				literal.append('\\').append((char)codePoint);
+			}
+			else if (codePoint == '\n')
+			{
+				literal.append("\\n");
+			}
+			else if (codePoint == '\r')
+			{
+				literal.append("\\r");
+			}
+			else if (isWrittenAsIs(text, i, codePoint))
+			{
+				literal.appendCodePoint(codePoint);
+			}
+			else
+			{
+				literal.append(String.format("\\u%04x", codePoint));
+			}
+			i += Character.charCount(codePoint);
+		}
+		return literal.append('\'').toString();
+	}
+
+	private static boolean isWrittenAsIs(final String text, final int index, final int codePoint)
+	{
+		if (codePoint == '<')
+		{
+			// "</script" ends the element, "<!--" changes how its content is read
+			return !text.startsWith("/", index + 1) && !text.startsWith("!", index + 1);
+		}
+		if (codePoint == '>')
+		{
+			// "]]>" ends a CDATA section
+			return !text.startsWith("]]", index - 2);
+		}
+		// U+2028 and U+2029 are line terminators in older versions of JavaScript
+		return codePoint != 0x2028 && codePoint != 0x2029 && Strings.isValidXmlChar(codePoint);
 	}
 
 	/**

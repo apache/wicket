@@ -73,15 +73,13 @@ public class AjaxNewWindowNotifyingBehavior extends AbstractDefaultAjaxBehavior
 
 		if (boundName != null)
 		{
-			// already bound, send request only when changed; the name was reported by the browser
-			// and is placed inside a string literal, so it is escaped
+			// already bound, send request only when changed
 			attributes.getAjaxCallListeners().add(new AjaxCallListener()
 			{
 				@Override
 				public CharSequence getPrecondition(Component component)
 				{
-					return String.format("return (window.name !== '%s');",
-						JavaScriptUtils.escapeQuotes(boundName));
+					return JavaScriptUtils.format("return (window.name !== %s);", boundName);
 				}
 			});
 		}
@@ -112,8 +110,7 @@ public class AjaxNewWindowNotifyingBehavior extends AbstractDefaultAjaxBehavior
 			{
 				// create new name
 				windowName = newWindowName();
-				target.appendJavaScript(String.format("window.name = '%s';",
-					JavaScriptUtils.escapeQuotes(windowName)));
+				target.appendJavaScript(JavaScriptUtils.format("window.name = %s;", windowName));
 			}
 
 			// now bound to window

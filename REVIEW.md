@@ -53,9 +53,9 @@ changes `SECURITY.md` in the same pull request.
 
 - A component escapes the model data it renders while `escapeModelStrings` is on. A bundle value
   is escaped for the context it is written into: `Strings#escapeMarkup` for markup,
-  `JavaScriptUtils#escapeQuotes` for a JavaScript literal. `escapeMarkup` covers element text and
-  quoted attribute values only; a value inside `<script>` or `<style>`, in an unquoted attribute
-  or in a URL needs an encoding for that context.
+  `JavaScriptUtils#format` or `#toLiteral` for a JavaScript literal. `escapeMarkup` covers element
+  text and quoted attribute values only; a value inside `<script>` or `<style>`, in an unquoted
+  attribute or in a URL needs an encoding for that context.
 - Request parameters, headers, cookies and uploaded file names are untrusted. The host, port and
   scheme come from the container, and `X-Forwarded-*` headers count only through
   `XForwardedRequestWrapperFactory`.

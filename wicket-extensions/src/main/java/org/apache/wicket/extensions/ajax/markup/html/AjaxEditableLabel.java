@@ -516,11 +516,11 @@ public class AjaxEditableLabel<T> extends Panel implements IGenericComponent<T, 
 		if (editor.hasErrorMessage())
 		{
 			Serializable errorMessage = editor.getFeedbackMessages().first(FeedbackMessage.ERROR);
-			target.appendJavaScript("window.status='" +
-				JavaScriptUtils.escapeQuotes(errorMessage.toString()) + "';");
+			target.appendJavaScript(
+				JavaScriptUtils.format("window.status=%s;", errorMessage.toString()));
 		}
-		String selectAndFocusScript = String.format(
-			"(function(){var el=Wicket.$('%s'); if (el.select) el.select(); el.focus();})()",
+		String selectAndFocusScript = JavaScriptUtils.format(
+			"(function(){var el=Wicket.$(%s); if (el.select) el.select(); el.focus();})()",
 			editor.getMarkupId());
 		target.appendJavaScript(selectAndFocusScript);
 	}

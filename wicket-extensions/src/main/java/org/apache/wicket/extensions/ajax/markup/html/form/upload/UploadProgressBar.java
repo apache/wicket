@@ -16,11 +16,10 @@
  */
 package org.apache.wicket.extensions.ajax.markup.html.form.upload;
 
-import java.util.Formatter;
-
 import org.apache.wicket.Application;
 import org.apache.wicket.IInitializer;
 import org.apache.wicket.MarkupContainer;
+import org.apache.wicket.ajax.json.JSONFunction;
 import org.apache.wicket.core.request.handler.IPartialPageRequestHandler;
 import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.head.CssHeaderItem;
@@ -256,22 +255,21 @@ public class UploadProgressBar extends Panel
 
 		ResourceReference ref = new SharedResourceReference(RESOURCE_NAME);
 
-		final String uploadFieldId = (uploadField == null) ? "null" : ("'" + uploadField.getMarkupId() + "'");
+		final String uploadFieldId = (uploadField == null) ? null : uploadField.getMarkupId();
 
 		final String status = new StringResourceModel(RESOURCE_STARTING, this, null).getString();
 
 		CharSequence url = form != null ? urlFor(ref, UploadStatusResource.newParameter(getPage().getId())) :
 				urlFor(ref, UploadStatusResource.newParameter(uploadField.getMarkupId()));
 
-		StringBuilder builder = new StringBuilder(128);
-		Formatter formatter = new Formatter(builder);
-
 		Form<?> form = getCallbackForm();
+		String onProgressUpdated = getOnProgressUpdatedCallBack();
 
-		formatter.format(getVarName() + " = new Wicket.WUPB(%s, '%s', '%s', '%s', %s, '%s', %s);",
-				form != null ? "'" + form.getMarkupId() + "'" : "null", statusDiv.getMarkupId(), barDiv.getMarkupId(), url, uploadFieldId,
-			JavaScriptUtils.escapeQuotes(status), getOnProgressUpdatedCallBack());
-		response.render(OnDomReadyHeaderItem.forScript(builder.toString()));
+		response.render(OnDomReadyHeaderItem.forScript(JavaScriptUtils.format(
+			"%s = new Wicket.WUPB(%s, %s, %s, %s, %s, %s, %s);", new JSONFunction(getVarName()),
+			form != null ? form.getMarkupId() : null, statusDiv.getMarkupId(), barDiv.getMarkupId(),
+			url, uploadFieldId, status,
+			onProgressUpdated != null ? new JSONFunction(onProgressUpdated) : null)));
 	}
 
 	/**

@@ -142,8 +142,8 @@ public void renderHead(IHeaderResponse response) {
 
 	//add the init script for datepicker
 	String jqueryDateFormat = datePattern.replace("yyyy", "yy").toLowerCase();
-	String initScript = ";initJQDatepicker('" + getMarkupId() + "', '" + countryIsoCode +
-                            "', '" + jqueryDateFormat + "', " + "'" + urlForIcon +"');";
+	String initScript = JavaScriptUtils.format(";initJQDatepicker(%s, %s, %s, %s);",
+			getMarkupId(), countryIsoCode, jqueryDateFormat, urlForIcon);
 	response.render(OnLoadHeaderItem.forScript(initScript));
 }
 ----
@@ -152,7 +152,7 @@ If component is disabled the calendar icon must be hidden and no datepicker must
 
 To get a reference to the bundled JQuery library we used the JavaScript setting class _JavaScriptLibrarySettings_ and its method _getJQueryReference_.
 
-In the last part of _renderHead_ we build the string to invoke function _initJQDatepicker_ using the values obtained inside onInitialize. Unfortunately the date format used by JQuery UI is different from the one adopted in Java so we have to convert it before building the JavaScript code. This init script is rendered into header section using a _OnLoadHeaderItem_ to ensure that it will be executed after all the other scripts have been loaded.
+In the last part of _renderHead_ we build the string to invoke function _initJQDatepicker_ using the values obtained inside onInitialize. Unfortunately the date format used by JQuery UI is different from the one adopted in Java so we have to convert it before building the JavaScript code. The values are not concatenated into the script but passed to _JavaScriptUtils.format_, which writes each of them as a JavaScript literal. A text gets its quotes there and is escaped, so that a quote, a backslash or a line break in it cannot end the string: do not put quotes around a _%s_. This init script is rendered into header section using a _OnLoadHeaderItem_ to ensure that it will be executed after all the other scripts have been loaded.
 
 NOTE: If we add more than one instance of our custom component to a single page, static resources are rendered to the header section just once. Wicket automatically checks if a static resource is already referenced by a page and if so, it will not render it again.
 

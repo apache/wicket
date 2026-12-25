@@ -112,14 +112,14 @@ public class DisableComponentListener extends AjaxCallListener {
    @Override
    public CharSequence getBeforeHandler(Component component) {
       CharSequence indicatorUrl = getIndicatorUrl(component);
-      return ";DisableComponentListener.disableElement('" + targetComponent.getMarkupId()
-              + "'," + "'" + indicatorUrl + "');";
+      return JavaScriptUtils.format(";DisableComponentListener.disableElement(%s, %s);",
+            targetComponent.getMarkupId(), indicatorUrl);
    }
 
    @Override
    public CharSequence getCompleteHandler(Component component) {
-      return ";DisableComponentListener.hideComponent('"
-		+ targetComponent.getMarkupId() + "');";
+      return JavaScriptUtils.format(";DisableComponentListener.hideComponent(%s);",
+            targetComponent.getMarkupId());
    }
 
    protected CharSequence getIndicatorUrl(Component component) {

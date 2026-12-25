@@ -105,14 +105,17 @@ public class AjaxFileDropBehavior extends AjaxEventBehavior
 			{
 				String css = getComponent().getString(DRAG_OVER_CLASS_KEY);
 
-				return String.format("document.getElementById(attrs.c).classList.toggle('%s', attrs.event.type === 'dragover'); return (attrs.event.type === 'drop');",
-					JavaScriptUtils.escapeQuotes(css));
+				return JavaScriptUtils.format(
+					"document.getElementById(attrs.c).classList.toggle(%s, "
+						+ "attrs.event.type === 'dragover'); "
+						+ "return (attrs.event.type === 'drop');",
+					css);
 			}
 		});
 
 		attributes.getDynamicExtraParameters()
-			.add(String.format(
-				"return Wicket.DataTransfer.getFilesAsParamArray(attrs.event.originalEvent, '%s');",
+			.add(JavaScriptUtils.format(
+				"return Wicket.DataTransfer.getFilesAsParamArray(attrs.event.originalEvent, %s);",
 				parameterName));
 	}
 

@@ -80,6 +80,36 @@ class UploadProgressBarTest extends WicketTestCase
 			response);
 	}
 
+	/**
+	 * The script only calls the callback when there is one.
+	 */
+	@Test
+	void progressCallbackMayBeNull()
+	{
+		tester.startPage(new TestPage()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			UploadProgressBar newProgressBar(Form<?> form)
+			{
+				return new UploadProgressBar("bar", form)
+				{
+					private static final long serialVersionUID = 1L;
+
+					@Override
+					protected String getOnProgressUpdatedCallBack()
+					{
+						return null;
+					}
+				};
+			}
+		});
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains(", null);"), response);
+	}
+
 	private static class TestPage extends WebPage implements IMarkupResourceStreamProvider
 	{
 		private static final long serialVersionUID = 1L;
@@ -88,7 +118,12 @@ class UploadProgressBarTest extends WicketTestCase
 		{
 			Form<Void> form = new Form<>("form");
 			add(form);
-			form.add(new UploadProgressBar("bar", form));
+			form.add(newProgressBar(form));
+		}
+
+		UploadProgressBar newProgressBar(Form<?> form)
+		{
+			return new UploadProgressBar("bar", form);
 		}
 
 		@Override

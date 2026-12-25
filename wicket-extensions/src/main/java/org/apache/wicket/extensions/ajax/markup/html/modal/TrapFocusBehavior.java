@@ -52,8 +52,8 @@ public class TrapFocusBehavior extends Behavior
 		
 		String styleClass = component.getString(CSS_CURRENT_KEY, null, "current-focus-trap");
 		
-		CharSequence script = String.format("Wicket.trapFocus('%s', '%s');", component.getMarkupId(),
-			JavaScriptUtils.escapeQuotes(styleClass));
+		CharSequence script = JavaScriptUtils.format("Wicket.trapFocus(%s, %s);",
+			component.getMarkupId(), styleClass);
 		
 		response.render(new PriorityHeaderItem(OnDomReadyHeaderItem.forScript(script)));
 	}
