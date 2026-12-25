@@ -40,6 +40,8 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 {
 	private static final Logger LOG = LoggerFactory.getLogger(JavaxWebSocketConnection.class);
 
+	private static final int MAX_REASON_BYTES = 123;
+
 	private final Session session;
 
 	/**
@@ -60,6 +62,14 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		return session.isOpen();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 * <p>
+	 * A code that RFC 6455 does not let an endpoint send - 1004, 1005, 1006, 1015, one that is not
+	 * assigned between 1000 and 2999, or one outside 1000 to 4999 - is logged and replaced by 1011,
+	 * unexpected condition. A reason longer than the 123 bytes of UTF-8 that a close frame has room
+	 * for is cut to them, between two characters.
+	 */
 	@Override
 	public synchronized void close(int code, String reason)
 	{
@@ -67,12 +77,47 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		{
 			try
 			{
-				session.close(new CloseReason(new CloseCode(code), reason));
+				CloseCode closeCode = new CloseCode(sendableCode(code));
+				session.close(new CloseReason(closeCode, fittingReason(reason)));
 			} catch (IOException iox)
 			{
 				LOG.error("An error occurred while closing WebSocket session", iox);
 			}
 		}
+	}
+
+	private static int sendableCode(int code)
+	{
+		if ((code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014) ||
+			(code >= 3000 && code <= 4999))
+		{
+			return code;
+		}
+		int replacement = CloseReason.CloseCodes.UNEXPECTED_CONDITION.getCode();
+		LOG.warn("The close code {} may not be sent, closing the WebSocket connection with {}",
+			code, replacement);
+		return replacement;
+	}
+
+	private static String fittingReason(String reason)
+	{
+		if (reason == null)
+		{
+			return null;
+		}
+		int bytes = 0;
+		int end = 0;
+		while (end < reason.length())
+		{
+			int codePoint = reason.codePointAt(end);
+			bytes += codePoint < 0x80 ? 1 : codePoint < 0x800 ? 2 : codePoint < 0x10000 ? 3 : 4;
+			if (bytes > MAX_REASON_BYTES)
+			{
+				break;
+			}
+			end += Character.charCount(codePoint);
+		}
+		return reason.substring(0, end);
 	}
 
 	@Override
