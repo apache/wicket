@@ -190,29 +190,53 @@ public class ComponentInfo
 	}
 
 	/**
-	 * Method that rigidly checks if the string consists of digits only.
+	 * Parses a number that is spelled the way Wicket writes it into a URL: ASCII digits only,
+	 * without a sign or a leading zero.
 	 * 
 	 * @param string
-	 * @return whether the string consists of digits only
+	 * @return the number or <code>null</code> if the string is spelled in any other way or does not
+	 *         fit an <code>int</code>
 	 */
-	private static boolean isNumber(final String string)
+	static Integer parseNumber(final String string)
 	{
-		if (string == null || string.isEmpty())
+		if (string.length() > 1 && string.charAt(0) == '0')
 		{
-			return false;
+			return null;
 		}
 		for (int i = 0; i < string.length(); ++i)
 		{
-			if (!Character.isDigit(string.charAt(i)))
+			char c = string.charAt(i);
+			if (c < '0' || c > '9')
 			{
-				return false;
+				return null;
 			}
 		}
-		return true;
+		try
+		{
+			return Integer.valueOf(string);
+		}
+		catch (NumberFormatException e)
+		{
+			return null;
+		}
 	}
 
 	/**
-	 * Parses the given string.
+	 * @param string
+	 *            the text in the place of a render count or a behavior index
+	 * @return whether the text is ignored, because it is empty or starts like a Java identifier,
+	 *         such as the name of a listener
+	 */
+	private static boolean isIgnored(final String string)
+	{
+		return string.isEmpty() || Character.isJavaIdentifierStart(string.charAt(0));
+	}
+
+	/**
+	 * Parses the given string. The render count and the behavior index may be left out or replaced
+	 * by text that starts like a Java identifier, such as the name of a listener, which is ignored.
+	 * A number has to be spelled the way {@link #toString()} writes it: ASCII digits only, without
+	 * a sign or a leading zero.
 	 * 
 	 * @param string
 	 * @return component info or <code>null</code> if the string is not in correct format.
@@ -243,13 +267,21 @@ public class ComponentInfo
 			}
 			else if (listenerParts.length == 2)
 			{
-				if (isNumber(listenerParts[0]))
+				if (!isIgnored(listenerParts[0]))
 				{
-					renderCount = Integer.valueOf(listenerParts[0]);
+					renderCount = parseNumber(listenerParts[0]);
+					if (renderCount == null)
+					{
+						return null;
+					}
 				}
-				if (isNumber(listenerParts[1]))
+				if (!isIgnored(listenerParts[1]))
 				{
-					behaviorIndex = Integer.valueOf(listenerParts[1]);
+					behaviorIndex = parseNumber(listenerParts[1]);
+					if (behaviorIndex == null)
+					{
+						return null;
+					}
 				}
 				
 				return new ComponentInfo(renderCount, componentPath, behaviorIndex);

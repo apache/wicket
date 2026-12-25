@@ -69,6 +69,9 @@ public class PageInfo
 
 
 	/**
+	 * Parses the given string. A page id has to be spelled the way {@link #toString()} writes it:
+	 * ASCII digits only, without a sign or a leading zero.
+	 * 
 	 * @param src
 	 * @return page info instance or <code>null</code> if the string couldn't have been parsed
 	 */
@@ -80,14 +83,8 @@ public class PageInfo
 		}
 		else
 		{
-			try
-			{
-				return new PageInfo(Integer.valueOf(src));
-			}
-			catch (NumberFormatException e)
-			{
-				return null;
-			}
+			Integer pageId = ComponentInfo.parseNumber(src);
+			return pageId == null ? null : new PageInfo(pageId);
 		}
 	}
 }
