@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
@@ -569,15 +570,16 @@ public class DeviceBoundSessions
 			return;
 		}
 		Instant now = now();
-		String value = boundCookieValue(request);
-		if (binding.acceptsCredential(value, now) || !binding.isArmed(now))
+		List<String> values = boundCookieValues(request);
+		if (values.stream().anyMatch(value -> binding.acceptsCredential(value, now)) ||
+			!binding.isArmed(now))
 		{
 			accept(servletRequest, sessionIdentifier);
 			return;
 		}
 		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
 		onMissingCredential(cycle,
-			new MissingCredential(value != null,
+			new MissingCredential(!values.isEmpty(),
 				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
@@ -592,15 +594,22 @@ public class DeviceBoundSessions
 	}
 
 	/**
-	 * @return the value of the bound cookie, also from the {@code Cookie} header of a WebSocket
-	 *         request, which reports no cookies
+	 * Collects the values of all cookies with the name of the bound cookie: a sibling subdomain can
+	 * set one too, and the browser may send that one first.
+	 *
+	 * @return the values, also from the {@code Cookie} header, because
+	 *         {@link WebRequest#getCookies()} does not report all of them for every request and
+	 *         container
 	 */
-	private String boundCookieValue(WebRequest request)
+	private List<String> boundCookieValues(WebRequest request)
 	{
-		Cookie cookie = request.getCookie(cookieName);
-		if (cookie != null)
+		List<String> values = new ArrayList<>();
+		for (Cookie cookie : request.getCookies())
 		{
-			return cookie.getValue();
+			if (cookie.getName().equals(cookieName))
+			{
+				values.add(cookie.getValue());
+			}
 		}
 		for (String header : request.getHeaders("Cookie"))
 		{
@@ -609,11 +618,11 @@ public class DeviceBoundSessions
 				int separator = pair.indexOf('=');
 				if (separator > 0 && pair.substring(0, separator).trim().equals(cookieName))
 				{
-					return pair.substring(separator + 1).trim();
+					values.add(pair.substring(separator + 1).trim());
 				}
 			}
 		}
-		return null;
+		return values;
 	}
 
 	/**
