@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.Security;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 
 import javax.crypto.SecretKey;
@@ -428,5 +429,77 @@ public class SchemeCryptTest
 		assertEquals("encrypt", crypt.decryptUrlSafe(crypt.encryptUrlSafe("a value")));
 		assertEquals("encryptDeterministic",
 			crypt.decryptUrlSafe(crypt.encryptUrlSafeDeterministic("a value")));
+	}
+
+	/**
+	 * An implementation may encrypt in the {@code String} methods only. The methods with a purpose
+	 * call the {@code byte[]} methods, and must neither hand out plain text nor accept it then.
+	 */
+	@Test
+	void urlSafeWithPurposeRefusesBytesThatAreNotEncrypted()
+	{
+		ICrypt crypt = new BytesCrypt()
+		{
+			@Override
+			byte[] apply(byte[] bytes)
+			{
+				return bytes;
+			}
+		};
+
+		for (String plain : List.of("a value", ""))
+		{
+			assertThrows(IllegalStateException.class, () -> crypt.encryptUrlSafe(plain, "purpose"));
+			assertThrows(IllegalStateException.class,
+				() -> crypt.encryptUrlSafeDeterministic(plain, "purpose"));
+			assertNull(crypt.decryptUrlSafe(Base64.getUrlEncoder()
+				.encodeToString(plain.getBytes(StandardCharsets.UTF_8)), "purpose"));
+		}
+	}
+
+	/** An implementation that returns the array it was given has encrypted if the bytes differ. */
+	@Test
+	void urlSafeWithPurposeAcceptsEncryptionInPlace()
+	{
+		ICrypt crypt = new BytesCrypt()
+		{
+			@Override
+			byte[] apply(byte[] bytes)
+			{
+				for (int i = 0; i < bytes.length; i++)
+				{
+					bytes[i] ^= 0x55;
+				}
+				return bytes;
+			}
+		};
+
+		assertEquals("a value",
+			crypt.decryptUrlSafe(crypt.encryptUrlSafe("a value", "purpose"), "purpose"));
+		assertEquals("a value", crypt
+			.decryptUrlSafe(crypt.encryptUrlSafeDeterministic("a value", "purpose"), "purpose"));
+	}
+
+	private abstract static class BytesCrypt implements ICrypt
+	{
+		abstract byte[] apply(byte[] bytes);
+
+		@Override
+		public byte[] encrypt(byte[] plainBytes, byte[] associatedData)
+		{
+			return apply(plainBytes);
+		}
+
+		@Override
+		public byte[] encryptDeterministic(byte[] plainBytes, byte[] associatedData)
+		{
+			return apply(plainBytes);
+		}
+
+		@Override
+		public byte[] decrypt(byte[] encryptedBytes, byte[] associatedData)
+		{
+			return apply(encryptedBytes);
+		}
 	}
 }

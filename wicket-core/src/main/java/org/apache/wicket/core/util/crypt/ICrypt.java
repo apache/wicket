@@ -17,6 +17,7 @@
 package org.apache.wicket.core.util.crypt;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 
 import org.apache.wicket.util.lang.Args;
@@ -36,10 +37,14 @@ import org.apache.wicket.util.lang.Args;
  * URL-safe Base64 {@code String} layer on top of the {@code byte[]} core. Their variants that take
  * a purpose bind the text to what it was encrypted for, so that it only decrypts for that purpose.
  * That holds as long as the implementation authenticates its associated data, which
- * {@link SchemeCrypt} does and {@link NoCrypt} does not. An application that encrypts with the
- * crypt Wicket uses should give its texts a purpose of their own: without one, they decrypt as a
- * URL that {@link org.apache.wicket.core.request.mapper.CryptoMapper} encrypted as a whole, and
- * such a URL decrypts as one of them.
+ * {@link SchemeCrypt} does and {@link NoCrypt} does not. By default they call the {@code byte[]}
+ * methods with associated data, so those have to encrypt. If those return their input, encrypting
+ * throws an {@link IllegalStateException} and decrypting returns {@code null}. An implementation
+ * that encrypts only in its {@code String} methods has to override the variants with a purpose as
+ * well. An application that encrypts with the crypt Wicket uses should give its texts a purpose of
+ * their own: without one, they decrypt as a URL that
+ * {@link org.apache.wicket.core.request.mapper.CryptoMapper} encrypted as a whole, and such a URL
+ * decrypts as one of them.
  * <p>
  * Encryption comes in two flavours: {@link #encrypt(byte[], byte[])} is randomized (a fresh nonce
  * per call, so the same input yields different ciphertext every time) while
@@ -204,14 +209,22 @@ public interface ICrypt
 	 * @return the encrypted, URL-safe text
 	 * @throws IllegalArgumentException
 	 *             if the purpose is {@code null} or, once trimmed, empty
+	 * @throws IllegalStateException
+	 *             if {@link #encrypt(byte[], byte[])} returns bytes equal to its input
 	 * @since 12.0.0
 	 */
 	default String encryptUrlSafe(String plainText, String purpose)
 	{
 		Args.notEmpty(purpose, "purpose");
 
-		byte[] encrypted = encrypt(plainText.getBytes(StandardCharsets.UTF_8),
-			purpose.getBytes(StandardCharsets.UTF_8));
+		byte[] plain = plainText.getBytes(StandardCharsets.UTF_8);
+		// a copy, because an implementation may encrypt in place
+		byte[] encrypted = encrypt(plain.clone(), purpose.getBytes(StandardCharsets.UTF_8));
+		if (Arrays.equals(encrypted, plain))
+		{
+			throw new IllegalStateException(
+				getClass().getName() + ".encrypt(byte[], byte[]) returned its input unencrypted");
+		}
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(encrypted);
 	}
 
@@ -229,6 +242,9 @@ public interface ICrypt
 	 * @return the encrypted, URL-safe text
 	 * @throws IllegalArgumentException
 	 *             if the purpose is {@code null} or, once trimmed, empty
+	 * @throws IllegalStateException
+	 *             if {@link #encryptDeterministic(byte[], byte[])} returns bytes equal to its
+	 *             input
 	 * @see #encryptDeterministic(byte[], byte[])
 	 * @since 12.0.0
 	 */
@@ -236,8 +252,14 @@ public interface ICrypt
 	{
 		Args.notEmpty(purpose, "purpose");
 
-		byte[] encrypted = encryptDeterministic(plainText.getBytes(StandardCharsets.UTF_8),
+		byte[] plain = plainText.getBytes(StandardCharsets.UTF_8);
+		byte[] encrypted = encryptDeterministic(plain.clone(),
 			purpose.getBytes(StandardCharsets.UTF_8));
+		if (Arrays.equals(encrypted, plain))
+		{
+			throw new IllegalStateException(getClass().getName() +
+				".encryptDeterministic(byte[], byte[]) returned its input unencrypted");
+		}
 		return Base64.getUrlEncoder().withoutPadding().encodeToString(encrypted);
 	}
 
@@ -250,7 +272,8 @@ public interface ICrypt
 	 *            the encrypted, URL-safe text
 	 * @param purpose
 	 *            the purpose the text was encrypted for
-	 * @return the decrypted text, or {@code null} if it could not be decrypted
+	 * @return the decrypted text, or {@code null} if it could not be decrypted, which includes an
+	 *         implementation whose {@link #decrypt(byte[], byte[])} returns bytes equal to its input
 	 * @throws IllegalArgumentException
 	 *             if the purpose is {@code null} or, once trimmed, empty
 	 * @since 12.0.0
@@ -262,8 +285,9 @@ public interface ICrypt
 		try
 		{
 			byte[] decoded = Base64.getUrlDecoder().decode(encryptedText);
-			byte[] decrypted = decrypt(decoded, purpose.getBytes(StandardCharsets.UTF_8));
-			if (decrypted == null)
+			byte[] decrypted = decrypt(decoded.clone(), purpose.getBytes(StandardCharsets.UTF_8));
+			// bytes that come back as they were sent have not been authenticated
+			if (decrypted == null || Arrays.equals(decrypted, decoded))
 			{
 				return null;
 			}
