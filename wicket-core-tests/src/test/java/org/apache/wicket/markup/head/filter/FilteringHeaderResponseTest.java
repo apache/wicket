@@ -21,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.util.Collections;
 
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
+import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.OnLoadHeaderItem;
 import org.apache.wicket.markup.head.StringHeaderItem;
 import org.apache.wicket.markup.head.internal.HeaderResponse;
 import org.apache.wicket.mock.MockApplication;
@@ -121,6 +123,19 @@ class FilteringHeaderResponseTest extends WicketTestCase
 	}
 
 	/**
+	 * With a nonce in the policy, the browser only runs an inline script that carries it.
+	 */
+	@Test
+	void deferredNonce() throws Exception
+	{
+		tester.getApplication().getPageCspSettings().blocking().strict();
+		tester.getApplication().getHeaderResponseDecorators()
+			.add(response -> new JavaScriptDeferHeaderResponse(response));
+
+		executeTest(new DeferredNoncePage(), "DeferredNoncePageExpected.html");
+	}
+
+	/**
 	 * WICKET-6682
 	 */
 	@Test
@@ -128,5 +143,20 @@ class FilteringHeaderResponseTest extends WicketTestCase
 	{
 		tester.getApplication().getPageCspSettings().blocking().strict();
 		executeTest(CspNoncePage.class, "CspNoncePageExpected.html");
+	}
+
+	/**
+	 * Has all kinds of scripts that {@link JavaScriptDeferHeaderResponse} replaces.
+	 */
+	public static class DeferredNoncePage extends DeferredPage
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public void renderHead(IHeaderResponse response)
+		{
+			super.renderHead(response);
+			response.render(OnLoadHeaderItem.forScript("window.loaded = true"));
+		}
 	}
 }
