@@ -17,13 +17,18 @@
 package org.apache.wicket.markup.html;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import org.apache.wicket.util.collections.ReverseListIterator;
+import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -407,13 +412,15 @@ public class SecurePackageResourceGuard extends PackageResourceGuard
 	}
 
 	/**
-	 * A very simple cache
+	 * A thread-safe bounded cache that evicts the oldest entry when {@code maxSize} is reached.
+	 * Reads via {@link #get(Object)} remain lock-free; structural mutations synchronize eviction
+	 * tracking with the underlying map.
 	 */
 	public static class SimpleCache extends ConcurrentHashMap<String, Boolean>
 	{
 		private static final long serialVersionUID = 1L;
 
-		private final ConcurrentLinkedQueue<String> fifo = new ConcurrentLinkedQueue<>();
+		private final LinkedHashSet<String> evictionOrder = new LinkedHashSet<>();
 
 		private final int maxSize;
 
@@ -421,9 +428,11 @@ public class SecurePackageResourceGuard extends PackageResourceGuard
 		 * Construct.
 		 * 
 		 * @param maxSize
+		 *            maximum number of cached entries (must be {@code >= 0})
 		 */
 		public SimpleCache(int maxSize)
 		{
+			Args.isTrue(maxSize >= 0, "maxSize must be >= 0");
 			this.maxSize = maxSize;
 		}
 
@@ -433,24 +442,220 @@ public class SecurePackageResourceGuard extends PackageResourceGuard
 		@Override
 		public Boolean put(String key, Boolean value)
 		{
-			// add the key to the hash map. Do not replace existing once
-			Boolean rtn = super.putIfAbsent(key, value);
-
-			// If found, than remove it from the fifo list and ...
-			if (rtn != null)
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(value);
+			if (maxSize == 0)
 			{
-				fifo.remove(key);
+				return null;
 			}
-
-			// append it at the end of the list
-			fifo.add(key);
-
-			// remove all "outdated" cache entries
-			while (fifo.size() > maxSize)
+			synchronized (evictionOrder)
 			{
-				remove(fifo.poll());
+				return putLocked(key, value);
 			}
-			return rtn;
+		}
+
+		@Override
+		public Boolean putIfAbsent(String key, Boolean value)
+		{
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(value);
+			if (maxSize == 0)
+			{
+				return null;
+			}
+			synchronized (evictionOrder)
+			{
+				Boolean existing = super.get(key);
+				if (existing != null)
+				{
+					return existing;
+				}
+				evictForInsert();
+				evictionOrder.add(key);
+				return super.put(key, value);
+			}
+		}
+
+		@Override
+		public void putAll(Map<? extends String, ? extends Boolean> m)
+		{
+			Objects.requireNonNull(m);
+			if (m == this)
+			{
+				return;
+			}
+			for (Entry<? extends String, ? extends Boolean> entry : m.entrySet())
+			{
+				put(entry.getKey(), entry.getValue());
+			}
+		}
+
+		@Override
+		public Boolean computeIfAbsent(String key,
+			Function<? super String, ? extends Boolean> mappingFunction)
+		{
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(mappingFunction);
+			synchronized (evictionOrder)
+			{
+				Boolean existing = super.get(key);
+				if (existing != null)
+				{
+					return existing;
+				}
+				Boolean computed = mappingFunction.apply(key);
+				if (computed == null || maxSize == 0)
+				{
+					return computed;
+				}
+				putLocked(key, computed);
+				return computed;
+			}
+		}
+
+		@Override
+		public Boolean computeIfPresent(String key,
+			BiFunction<? super String, ? super Boolean, ? extends Boolean> remappingFunction)
+		{
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(remappingFunction);
+			synchronized (evictionOrder)
+			{
+				Boolean existing = super.get(key);
+				if (existing == null)
+				{
+					return null;
+				}
+				Boolean updated = remappingFunction.apply(key, existing);
+				if (updated == null)
+				{
+					super.remove(key);
+					evictionOrder.remove(key);
+					return null;
+				}
+				putLocked(key, updated);
+				return updated;
+			}
+		}
+
+		@Override
+		public Boolean compute(String key,
+			BiFunction<? super String, ? super Boolean, ? extends Boolean> remappingFunction)
+		{
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(remappingFunction);
+			synchronized (evictionOrder)
+			{
+				Boolean existing = super.get(key);
+				Boolean updated = remappingFunction.apply(key, existing);
+				if (updated == null)
+				{
+					if (existing != null)
+					{
+						super.remove(key);
+						evictionOrder.remove(key);
+					}
+					return null;
+				}
+				if (maxSize == 0)
+				{
+					return updated;
+				}
+				putLocked(key, updated);
+				return updated;
+			}
+		}
+
+		@Override
+		public Boolean merge(String key, Boolean value,
+			BiFunction<? super Boolean, ? super Boolean, ? extends Boolean> remappingFunction)
+		{
+			Objects.requireNonNull(key);
+			Objects.requireNonNull(value);
+			Objects.requireNonNull(remappingFunction);
+			synchronized (evictionOrder)
+			{
+				Boolean existing = super.get(key);
+				Boolean merged = (existing == null)
+					? value
+					: remappingFunction.apply(existing, value);
+				if (merged == null)
+				{
+					super.remove(key);
+					evictionOrder.remove(key);
+					return null;
+				}
+				if (maxSize == 0)
+				{
+					return merged;
+				}
+				putLocked(key, merged);
+				return merged;
+			}
+		}
+
+		@Override
+		public Boolean remove(Object key)
+		{
+			Objects.requireNonNull(key);
+			synchronized (evictionOrder)
+			{
+				Boolean removed = super.remove(key);
+				if (removed != null)
+				{
+					evictionOrder.remove(key);
+				}
+				return removed;
+			}
+		}
+
+		@Override
+		public boolean remove(Object key, Object value)
+		{
+			Objects.requireNonNull(key);
+			if (value == null)
+			{
+				return false;
+			}
+			synchronized (evictionOrder)
+			{
+				boolean removed = super.remove(key, value);
+				if (removed)
+				{
+					evictionOrder.remove(key);
+				}
+				return removed;
+			}
+		}
+
+		@Override
+		public void clear()
+		{
+			synchronized (evictionOrder)
+			{
+				super.clear();
+				evictionOrder.clear();
+			}
+		}
+
+		private Boolean putLocked(String key, Boolean value)
+		{
+			if (!evictionOrder.contains(key))
+			{
+				evictForInsert();
+			}
+			Boolean previous = super.put(key, value);
+			evictionOrder.remove(key);
+			evictionOrder.add(key);
+			return previous;
+		}
+
+		private void evictForInsert()
+		{
+			while (evictionOrder.size() >= maxSize)
+			{
+				super.remove(evictionOrder.removeFirst());
+			}
 		}
 	}
 }
