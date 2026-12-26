@@ -279,7 +279,8 @@ public class DeviceBoundSessions
 	 * session and redirects the browser to the page the request came from, which then starts
 	 * without a session. The rejected request does not reach its page, behavior or resource.
 	 * Install any stricter origin checks for page renders before this module so they see the
-	 * original request.
+	 * original request. A cross-origin request they refuse receives 403, even when they answer it
+	 * with a page.
 	 * <p>
 	 * Override it to log the attempt, to answer in another way or to tell the cases above apart.
 	 * Stop the request by throwing, for instance an {@link AbortWithHttpErrorCodeException} with
