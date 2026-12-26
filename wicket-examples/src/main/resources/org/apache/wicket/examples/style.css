@@ -1398,6 +1398,17 @@ div.wicket-aa ul li.selected {
 	margin:	10px;
 }
 
+.role-panel {
+	border: solid;
+	margin: 2px;
+	padding: 2px;
+}
+
+.fragment-box {
+	border: 2px dotted #fc0;
+	padding: 5px;
+}
+
 .width-250 {
 	width: 250px;
 }

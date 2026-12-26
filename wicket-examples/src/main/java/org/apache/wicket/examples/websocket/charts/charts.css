@@ -1,0 +1,68 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+.stock-chart {
+	display: block;
+	max-width: 50em;
+	font-size: 12px;
+}
+
+.stock-chart text {
+	fill: currentColor;
+}
+
+.stock-chart .title {
+	font-weight: bold;
+}
+
+.stock-chart .price,
+.stock-chart .last-year {
+	text-anchor: end;
+}
+
+.stock-chart line {
+	stroke: #ccd6d2;
+}
+
+.stock-chart .axis {
+	stroke: currentColor;
+}
+
+.stock-chart .company-1,
+.stock-chart .company-2 {
+	fill: none;
+	stroke: #3b82f6;
+	stroke-width: 2;
+}
+
+.stock-chart .company-2 {
+	stroke: #e8590c;
+	stroke-dasharray: 6 3;
+}
+
+.stock-prices {
+	margin: 1em 0;
+}
+
+.stock-prices th,
+.stock-prices td {
+	padding: 0.1em 1em 0.1em 0;
+	text-align: right;
+}
+
+.stock-prices th {
+	font-weight: bold;
+}
