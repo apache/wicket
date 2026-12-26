@@ -31,7 +31,13 @@ import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandle
  */
 final class BoundCredentialCheck implements IRequestCycleListener
 {
-	// Null before the first handler is checked; otherwise whether it renders a page.
+	// Null when mapping the URL failed.
+	private static final MetaDataKey<IRequestHandler> MAPPED_HANDLER = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
+	// Null before the first handler is checked; true if that is the mapped one and renders a page.
 	private static final MetaDataKey<Boolean> PAGE_RENDER = new MetaDataKey<>()
 	{
 		private static final long serialVersionUID = 1L;
@@ -45,14 +51,42 @@ final class BoundCredentialCheck implements IRequestCycleListener
 	}
 
 	@Override
+	public void onBeginRequest(RequestCycle cycle)
+	{
+		// the resource isolation listener runs before this one and may replace the handler
+		cycle.getListeners().addFirst(new IRequestCycleListener()
+		{
+			@Override
+			public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
+			{
+				cycle.setMetaData(MAPPED_HANDLER, handler);
+				cycle.getListeners().remove(this);
+				// check before the isolation listener creates the page of a listener URL
+				if (!(unwrap(handler) instanceof RenderPageRequestHandler))
+				{
+					BoundCredentialCheck.this.onRequestHandlerResolved(cycle, handler);
+				}
+			}
+
+			@Override
+			public void onExceptionRequestHandlerResolved(RequestCycle cycle,
+				IRequestHandler handler, Exception exception)
+			{
+				cycle.getListeners().remove(this);
+			}
+		});
+	}
+
+	@Override
 	public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
 	{
 		if (cycle.getMetaData(PAGE_RENDER) != null)
 		{
 			return;
 		}
+		boolean mapped = handler == cycle.getMetaData(MAPPED_HANDLER);
 		handler = unwrap(handler);
-		cycle.setMetaData(PAGE_RENDER, handler instanceof RenderPageRequestHandler);
+		cycle.setMetaData(PAGE_RENDER, mapped && handler instanceof RenderPageRequestHandler);
 		if (handler instanceof ResourceReferenceRequestHandler resource &&
 			resource.getResourceReference() instanceof EndpointReference)
 		{
