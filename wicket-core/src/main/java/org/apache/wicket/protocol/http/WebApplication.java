@@ -91,6 +91,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.SessionTrackingMode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -253,6 +254,20 @@ public abstract class WebApplication extends Application
 				+ " in the init() method instead of your constructor");
 		}
 		return servletContext;
+	}
+
+	/**
+	 * Whether the servlet container may add the id of the session to the URLs of this application.
+	 *
+	 * @return {@code true} if
+	 *         {@link org.apache.wicket.settings.SecuritySettings#isSessionIdInUrls()} allows it, or
+	 *         if the servlet container doesn't use a cookie for the id
+	 * @since 12.0.0
+	 */
+	public final boolean mayEncodeSessionId()
+	{
+		return getSecuritySettings().isSessionIdInUrls() || !getServletContext()
+			.getEffectiveSessionTrackingModes().contains(SessionTrackingMode.COOKIE);
 	}
 
 	/**

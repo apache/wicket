@@ -76,6 +76,9 @@ public class SecuritySettings
 	 */
 	private boolean enforceMounts = false;
 
+	/** Whether the URLs of the application may contain the id of the session. */
+	private boolean sessionIdInUrls = false;
+
 	/**
 	 * Represents the configuration for X-Content-Type-Options headers
 	 */
@@ -343,6 +346,45 @@ public class SecuritySettings
 		this.unauthorizedResourceRequestListener = listener == null ?
 				DEFAULT_UNAUTHORIZED_RESOURCE_REQUEST_LISTENER :
 				listener;
+		return this;
+	}
+
+	/**
+	 * Whether the URLs of the application contain the id of the session for a client that sends no
+	 * session cookie. This is off by default.
+	 *
+	 * @return {@code true} if the servlet container adds the id
+	 * @see #setSessionIdInUrls(boolean)
+	 * @since 12.0.0
+	 */
+	public boolean isSessionIdInUrls()
+	{
+		return sessionIdInUrls;
+	}
+
+	/**
+	 * Sets whether the URLs of the application contain the id of the session for a client that
+	 * sends no session cookie.
+	 * <p>
+	 * Without the id, a client that refuses cookies gets a new session with every request, so it
+	 * can read pages but can't use the listeners of a stateful page, such as its links and forms.
+	 * <p>
+	 * With it, the first page that <em>every</em> visitor opens has the id in its address and
+	 * links, because the servlet container doesn't know yet that the browser accepts cookies.
+	 * Whoever gets such a URL, from a bookmark, a copied link, a log or the {@code Referer} header,
+	 * can use the session.
+	 * <p>
+	 * A servlet container that is configured to track the session without cookies always adds the
+	 * id.
+	 *
+	 * @param sessionIdInUrls
+	 *            {@code true} to let the servlet container add the id
+	 * @return {@code this} object for chaining
+	 * @since 12.0.0
+	 */
+	public SecuritySettings setSessionIdInUrls(boolean sessionIdInUrls)
+	{
+		this.sessionIdInUrls = sessionIdInUrls;
 		return this;
 	}
 

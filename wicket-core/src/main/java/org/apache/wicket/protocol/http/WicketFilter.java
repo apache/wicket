@@ -217,7 +217,8 @@ public class WicketFilter implements Filter
 
 				// send redirect - this will discard POST parameters if the request is POST
 				// - still better than getting an error because of lacking trailing slash
-				httpServletResponse.sendRedirect(httpServletResponse.encodeRedirectURL(redirectURL));
+				httpServletResponse.sendRedirect(application.mayEncodeSessionId()
+					? httpServletResponse.encodeRedirectURL(redirectURL) : redirectURL);
 			}
 		}
 		catch (IOException e)

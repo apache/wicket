@@ -284,6 +284,20 @@ A deployment that sets the header itself, in a filter or a proxy, can turn Wicke
 getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
 ```
 
+## URLs no longer have the id of the session
+
+Wicket no longer lets the servlet container add the id of the session to the URLs it writes. Before, a container that accepts the id from a cookie or from the URL, as Tomcat and Jetty do by default, added `;jsessionid=...` to the redirect and to the links of the first page that a visitor opened, because it didn't know yet whether the browser accepts cookies. Whoever got such a URL, from a bookmark, a copied link, a log or the `Referer` header, could use the session of the visitor.
+
+This affects clients that refuse cookies, such as the crawlers of search engines. They still get every page that has a URL, but with a new session for every request, so the links, forms and Ajax behaviors of a stateful page don't work for them. An application that has to support them turns the id on again in `init()`:
+
+```java
+getSecuritySettings().setSessionIdInUrls(true);
+```
+
+An application whose container tracks the session without cookies, because of `<tracking-mode>URL</tracking-mode>` in `web.xml` for example, keeps the id in its URLs. `ResourceSettings#setEncodeJSessionId(true)`, and the id that a `WebSocketBehavior` passes to its script, need the new setting as well.
+
+A client without the session is no longer redirected from the URL of a stateful page to the one without the id of the page, and from there back, as happened before in an application that uses cookies only. A stateful page that is opened with the URL of an expired instance is now redirected once instead of twice.
+
 ## `CookieUtils` saves cookies as `HttpOnly` by default
 
 `CookieDefaults#isHttpOnly()` is now `true` by default, so the scripts of a page can no longer read a cookie that is saved with `CookieUtils`. Before, a script that is injected into a page could read the value and send it away.

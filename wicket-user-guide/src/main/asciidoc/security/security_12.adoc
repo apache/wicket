@@ -1,0 +1,44 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+A servlet container keeps the id of the session in a cookie. By default it also accepts the id in the URL, for a browser that refuses cookies: _/page;jsessionid=node01x2y3_. It can't tell such a browser from a new one, so it adds the id to all URLs of the first page that a visitor opens. Whoever gets one of these URLs, from a bookmark, a copied link, a log or the _Referer_ header, can use the session of the visitor.
+
+Wicket therefore doesn't let the container add the id to its URLs. A client that refuses cookies, such as the crawler of a search engine, still gets every page that has a URL. But it gets a new session with every request, so the links, forms and Ajax behaviors of a stateful page don't work for it.
+
+An application that has to support such clients can let the container add the id again in _init()_:
+
+[source,java]
+----
+@Override
+protected void init()
+{
+   super.init();
+
+   getSecuritySettings().setSessionIdInUrls(true);
+}
+----
+
+A container that is configured to track the session without cookies always adds the id, whatever the setting is.
+
+The setting is about the URLs that Wicket writes. To have the container ignore an id in the URL of a request as well, tell it in _web.xml_ to use cookies only:
+
+[source,xml]
+----
+<session-config>
+  <tracking-mode>COOKIE</tracking-mode>
+</session-config>
+----

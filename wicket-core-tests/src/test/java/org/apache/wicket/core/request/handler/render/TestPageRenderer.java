@@ -34,6 +34,7 @@ class TestPageRenderer extends WebPageRenderer
 	public boolean redirectToRender;
 	public boolean shouldPreserveClientUrl;
 	public boolean newPageInstance;
+	public boolean statefulPageRecreated;
 	public boolean pageStateless;
 	public boolean redirectToBuffer;
 	public boolean sessionTemporary;
@@ -82,6 +83,12 @@ class TestPageRenderer extends WebPageRenderer
 	public boolean isNewPageInstance()
 	{
 		return newPageInstance;
+	}
+
+	@Override
+	protected boolean isStatefulPageRecreated()
+	{
+		return statefulPageRecreated;
 	}
 
 	public boolean isPageStateless()

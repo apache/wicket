@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
+import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
@@ -206,7 +207,8 @@ public class ServletWebResponse extends WebResponse
 		  the base url properly
 		 */
 		String fullUrl = urlRenderer.renderFullUrl(originalUrl);
-		String encodedFullUrl = httpServletResponse.encodeURL(fullUrl);
+		String encodedFullUrl = mayEncodeSessionId() ? httpServletResponse.encodeURL(fullUrl)
+			: fullUrl;
 
 		final String encodedUrl;
 		if (originalUrl.isFull())
@@ -228,6 +230,11 @@ public class ServletWebResponse extends WebResponse
 			}
 		}
 		return encodedUrl;
+	}
+
+	private boolean mayEncodeSessionId()
+	{
+		return !WebApplication.exists() || WebApplication.get().mayEncodeSessionId();
 	}
 
 	private UrlRenderer getUrlRenderer()
@@ -255,7 +262,8 @@ public class ServletWebResponse extends WebResponse
 		 * one and the web container cannot resolve the base url properly
 		 */
 		String fullUrl = urlRenderer.renderFullUrl(originalUrl);
-		String encodedFullUrl = httpServletResponse.encodeRedirectURL(fullUrl);
+		String encodedFullUrl = mayEncodeSessionId()
+			? httpServletResponse.encodeRedirectURL(fullUrl) : fullUrl;
 
 		final String encodedUrl;
 		if (originalUrl.isFull())

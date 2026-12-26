@@ -292,6 +292,19 @@ public class WebPageRenderer extends PageRenderer
 		return !getPageProvider().hasPageInstance();
 	}
 
+	/**
+	 * Whether a new stateful page takes the place of an expired one that the URL names. Every
+	 * request of a client that sends no session cookie does that, so it is not redirected to a URL
+	 * without the id of the page, which would redirect it back.
+	 *
+	 * @return {@code true} if the page the URL names has expired and the new one is stateful
+	 * @since 12.0.0
+	 */
+	protected boolean isStatefulPageRecreated()
+	{
+		return getPageProvider().wasExpired() && !isPageStateless();
+	}
+
 	protected boolean shouldPreserveClientUrl(RequestCycle requestCycle)
 	{
 		return ((WebRequest)requestCycle.getRequest()).shouldPreserveClientUrl();
@@ -305,7 +318,9 @@ public class WebPageRenderer extends PageRenderer
 		return alwaysRedirect(getRedirectPolicy()) //
 			|| isRedirectToRender() //
 			|| (isAjax(cycle) && targetUrl.equals(currentUrl)) //
-			|| (!targetUrl.equals(currentUrl) && (isNewPageInstance() || (isSessionTemporary() && isPageStateless())));
+			|| (!targetUrl.equals(currentUrl) &&
+				((isNewPageInstance() && !isStatefulPageRecreated()) ||
+					(isSessionTemporary() && isPageStateless())));
 		// if target URL is different and session is temporary and page is stateless
 		// this is special case when page is stateless but there is no session so we can't
 		// render it to buffer

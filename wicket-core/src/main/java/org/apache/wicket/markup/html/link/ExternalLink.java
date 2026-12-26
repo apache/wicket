@@ -36,7 +36,8 @@ import static org.apache.wicket.core.util.string.JavaScriptUtils.escapeQuotes;
  * </p>
  * 
  * <p>
- * <strong>Note</strong>: in the case when the support for cookies in the browser is disabled the
+ * <strong>Note</strong>: in the case when the support for cookies in the browser is disabled and
+ * {@link org.apache.wicket.settings.SecuritySettings#setSessionIdInUrls(boolean)} is on, the
  * user's jsessionid will leak in the 'Referrer' header after clicking this link. If this is a
  * problem for the application then better use a {@link Link} which redirects to a shared resource
  * (see

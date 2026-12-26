@@ -774,7 +774,8 @@ public class ResourceSettings implements IPropertiesFactoryContext
 	 * @return {@code true} if the jsessionid should be encoded in the url for resources
 	 *         implementing
 	 *         {@link org.apache.wicket.request.resource.caching.IStaticCacheableResource} when the
-	 *         cookies are disabled and there is an active http session.
+	 *         cookies are disabled and there is an active http session. This needs
+	 *         {@link SecuritySettings#isSessionIdInUrls()} as well.
 	 */
 	public boolean isEncodeJSessionId()
 	{

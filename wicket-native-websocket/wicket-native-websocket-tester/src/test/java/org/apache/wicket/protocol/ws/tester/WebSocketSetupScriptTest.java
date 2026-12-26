@@ -33,5 +33,21 @@ class WebSocketSetupScriptTest extends WicketTestCase
 		assertTrue(response.contains("Object.assign(Wicket.WebSocket"), response);
 		assertFalse(response.contains("jQuery.extend"), response);
 	}
-}
 
+	@Test
+	void setupScriptHasNoSessionId()
+	{
+		tester.startPage(new WebSocketBehaviorTestPage());
+
+		assertFalse(tester.getLastResponseAsString().contains(tester.getSession().getId()));
+	}
+
+	@Test
+	void setupScriptHasTheSessionIdIfAllowedInUrls()
+	{
+		tester.getApplication().getSecuritySettings().setSessionIdInUrls(true);
+		tester.startPage(new WebSocketBehaviorTestPage());
+
+		assertTrue(tester.getLastResponseAsString().contains(tester.getSession().getId()));
+	}
+}

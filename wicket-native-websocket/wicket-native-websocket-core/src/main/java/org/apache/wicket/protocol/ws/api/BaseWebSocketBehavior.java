@@ -209,6 +209,10 @@ public class BaseWebSocketBehavior extends Behavior
 	{
 		String sessionId = "";
 		final WebApplication application = (WebApplication) component.getApplication();
+		if (!application.mayEncodeSessionId())
+		{
+			return sessionId;
+		}
 		final Set<SessionTrackingMode> effectiveSessionTrackingModes = application.getServletContext().getEffectiveSessionTrackingModes();
 		Object containerRequest = component.getRequest().getContainerRequest();
 		if (effectiveSessionTrackingModes.size() == 1 && SessionTrackingMode.URL.equals(effectiveSessionTrackingModes.iterator().next()))

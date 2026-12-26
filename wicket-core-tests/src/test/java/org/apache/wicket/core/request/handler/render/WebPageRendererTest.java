@@ -863,6 +863,18 @@ class WebPageRendererTest
 				Url.parse("test2")));
 	}
 
+	@Test
+	void shouldNOTRedirectToTargetUrlForRecreatedStatefulPage()
+	{
+		TestPageRenderer renderer = new TestPageRenderer(handler);
+		renderer.redirectPolicy = RedirectPolicy.AUTO_REDIRECT;
+		renderer.newPageInstance = true;
+		renderer.statefulPageRecreated = true;
+
+		assertFalse(renderer.shouldRedirectToTargetUrl(requestCycle, Url.parse("page?0"),
+			Url.parse("page")));
+	}
+
 	private int countVariations(AbstractVariations variations) {
 		int count = 0;
 		while (variations.hasNextVariation()) {
