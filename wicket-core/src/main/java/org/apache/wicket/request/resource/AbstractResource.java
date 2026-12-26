@@ -666,6 +666,7 @@ public abstract class AbstractResource implements IResource
 		ResourceResponse data = newResourceResponse(attributes);
 
 		boolean writeStarted = false;
+		Throwable failure = null;
 		try
 		{
 			// is resource supposed to be cached?
@@ -701,14 +702,42 @@ public abstract class AbstractResource implements IResource
 		{
 			throw new WicketRuntimeException(iox);
 		}
+		catch (Throwable t)
+		{
+			failure = t;
+			throw t;
+		}
 		finally
 		{
 			if (!writeStarted)
 			{
 				takeRangeNotSatisfiable();
-				if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
+				discardWriteCallback(data.getWriteCallback(), failure);
+			}
+		}
+	}
+
+	private static void discardWriteCallback(WriteCallback writeCallback, Throwable failure)
+	{
+		if (writeCallback == null)
+		{
+			return;
+		}
+		if (failure == null)
+		{
+			writeCallback.discard();
+		}
+		else
+		{
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (Throwable discardFailure)
+			{
+				if (discardFailure != failure)
 				{
-					partWriterCallback.discard();
+					failure.addSuppressed(discardFailure);
 				}
 			}
 		}
@@ -1145,6 +1174,14 @@ public abstract class AbstractResource implements IResource
 		{
 			final Response response = attributes.getResponse();
 			Streams.copy(stream, response.getOutputStream());
+		}
+
+		/**
+		 * Called instead of {@link #writeData(Attributes)} when a response exits before writing a
+		 * body, so callbacks in this package can release resources they hold.
+		 */
+		void discard()
+		{
 		}
 	}
 }

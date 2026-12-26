@@ -138,88 +138,110 @@ public class ResourceStreamResource extends AbstractResource
 	protected ResourceResponse newResourceResponse(Attributes attributes)
 	{
 		final IResourceStream resourceStream = internalGetResourceStream(attributes);
-		ResourceResponse data = new ResourceResponse();
-		Instant lastModifiedTime = resourceStream.lastModifiedTime();
-		if (lastModifiedTime != null)
+		boolean closeOnExit = true;
+		Throwable failure = null;
+		try
 		{
-			data.setLastModified(lastModifiedTime);
-		}
-
-		if (cacheDuration != null)
-		{
-			data.setCacheDuration(cacheDuration);
-		}
-
-		// performance check; don't bother to do anything if the resource is still cached by client
-		if (data.dataNeedsToBeWritten(attributes))
-		{
-			InputStream inputStream = null;
-			if (resourceStream instanceof IResourceStreamWriter == false)
+			ResourceResponse data = new ResourceResponse();
+			Instant lastModifiedTime = resourceStream.lastModifiedTime();
+			if (lastModifiedTime != null)
 			{
-				try
-				{
-					inputStream = resourceStream.getInputStream();
-				}
-				catch (ResourceStreamNotFoundException e)
-				{
-					data.setError(HttpServletResponse.SC_NOT_FOUND);
-					close(resourceStream);
-				}
+				data.setLastModified(lastModifiedTime);
 			}
 
-			data.setContentDisposition(contentDisposition);
-			Bytes length = resourceStream.length();
-			if (length != null)
+			if (cacheDuration != null)
 			{
-				data.setContentLength(length.bytes());
+				data.setCacheDuration(cacheDuration);
 			}
-			data.setFileName(fileName);
 
-			String contentType = resourceStream.getContentType();
-			if (contentType == null && fileName != null && Application.exists())
+			// performance check; don't bother to do anything if the resource is still cached by client
+			if (data.dataNeedsToBeWritten(attributes))
 			{
-				contentType = Application.get().getMimeType(fileName);
-			}
-			data.setContentType(contentType);
-			data.setTextEncoding(textEncoding);
-
-			if (resourceStream instanceof IResourceStreamWriter)
-			{
-				data.setWriteCallback(new WriteCallback()
+				InputStream inputStream = null;
+				if (!(resourceStream instanceof IResourceStreamWriter))
 				{
-					@Override
-					public void writeData(Attributes attributes) throws IOException
+					try
 					{
-						((IResourceStreamWriter)resourceStream).write(attributes.getResponse().getOutputStream());
-						close(resourceStream);
+						inputStream = resourceStream.getInputStream();
 					}
-				});
-			}
-			else
-			{
+					catch (ResourceStreamNotFoundException e)
+					{
+						data.setError(HttpServletResponse.SC_NOT_FOUND);
+						return data;
+					}
+				}
+
+				data.setContentDisposition(contentDisposition);
+				Bytes length = resourceStream.length();
+				if (length != null)
+				{
+					data.setContentLength(length.bytes());
+				}
+				data.setFileName(fileName);
+
+				String contentType = resourceStream.getContentType();
+				if (contentType == null && fileName != null && Application.exists())
+				{
+					contentType = Application.get().getMimeType(fileName);
+				}
+				data.setContentType(contentType);
+				data.setTextEncoding(textEncoding);
+
 				final InputStream s = inputStream;
 				data.setWriteCallback(new WriteCallback()
 				{
 					@Override
 					public void writeData(Attributes attributes) throws IOException
 					{
+						Throwable writeFailure = null;
 						try
 						{
-							writeStream(attributes, s);
+							if (resourceStream instanceof IResourceStreamWriter writer)
+							{
+								writer.write(attributes.getResponse().getOutputStream());
+							}
+							else
+							{
+								writeStream(attributes, s);
+							}
+						}
+						catch (Throwable t)
+						{
+							writeFailure = t;
+							throw t;
 						}
 						finally
 						{
-							close(resourceStream);
+							close(resourceStream, writeFailure);
 						}
 					}
+
+					@Override
+					void discard()
+					{
+						close(resourceStream, null);
+					}
 				});
+				closeOnExit = false;
+			}
+
+			return data;
+		}
+		catch (Throwable t)
+		{
+			failure = t;
+			throw t;
+		}
+		finally
+		{
+			if (closeOnExit)
+			{
+				close(resourceStream, failure);
 			}
 		}
-
-		return data;
 	}
 
-	private void close(IResourceStream stream)
+	private void close(IResourceStream stream, Throwable failure)
 	{
 		try
 		{
@@ -228,6 +250,21 @@ public class ResourceStreamResource extends AbstractResource
 		catch (IOException e)
 		{
 			logger.error("Couldn't close ResourceStream", e);
+			if (failure != null && e != failure)
+			{
+				failure.addSuppressed(e);
+			}
+		}
+		catch (Throwable closeFailure)
+		{
+			if (failure == null)
+			{
+				throw closeFailure;
+			}
+			if (closeFailure != failure)
+			{
+				failure.addSuppressed(closeFailure);
+			}
 		}
 	}
 }
