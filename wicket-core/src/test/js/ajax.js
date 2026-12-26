@@ -336,6 +336,39 @@ Wicket.Event.add(window, 'domready', function() {
 		});
 
 
+		// a behavior on a page renders no component id
+		test('listen on the children of a page.', assert => {
+			assert.expect(1);
+
+			const fixture = document.getElementById('qunit-fixture');
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'delegated';
+			fixture.appendChild(button);
+
+			const attrs = {
+				u: 'data/ajax/nonWicketResponse.json',
+				e: 'click',
+				sel: '.delegated',
+				ih: [
+					function() {
+						assert.ok(true, 'a click on a child of the page starts the call');
+					}
+				],
+				pre: [
+					function() {
+						return false;
+					}
+				]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+
+			button.click();
+
+			Wicket.Event.remove(window, 'click');
+		});
+
 		test('throttle execution.', assert => {
 			const done = assert.async();
 			assert.expect(2);

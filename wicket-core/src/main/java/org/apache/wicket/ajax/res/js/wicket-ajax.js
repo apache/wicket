@@ -2804,6 +2804,9 @@
 					return element;
 				}
 
+				// window has no descendants a selector can match
+				const host = selector && Wicket.isWindow(el) ? document : el;
+
 				const types = type.split(/\s+/);
 				/* jshint loopfunc: true */
 				// the IIFE below intentionally captures each iteration's eventType by value
@@ -2813,14 +2816,14 @@
 							const extraData = (typeof(evt.wicketExtraData) !== 'undefined') ? evt.wicketExtraData : data;
 							if (selector) {
 								const target = evt.target && evt.target.closest ? evt.target.closest(selector) : null;
-								if (target && el.contains(target)) {
+								if (target && host.contains(target)) {
 									fn.call(target, evt, extraData);
 								}
 							} else {
 								fn.call(el, evt, extraData);
 							}
 						};
-						el.addEventListener(eventType, wrapper);
+						host.addEventListener(eventType, wrapper);
 						if (Wicket.Event._listenerRegistry) {
 							let map = Wicket.Event._listenerRegistry.get(el);
 							if (!map) {
@@ -2830,7 +2833,7 @@
 							if (!map[eventType]) {
 								map[eventType] = [];
 							}
-							map[eventType].push({ fn: fn, wrapper: wrapper });
+							map[eventType].push({ fn: fn, wrapper: wrapper, host: host });
 						}
 					})(types[t]);
 				}
@@ -2867,7 +2870,7 @@
 				}
 				for (let i = entries.length - 1; i >= 0; i--) {
 					if (!fn || entries[i].fn === fn) {
-						el.removeEventListener(types[t], entries[i].wrapper);
+						entries[i].host.removeEventListener(types[t], entries[i].wrapper);
 						entries.splice(i, 1);
 					}
 				}
