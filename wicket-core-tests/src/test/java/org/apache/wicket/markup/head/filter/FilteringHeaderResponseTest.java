@@ -17,11 +17,18 @@
 package org.apache.wicket.markup.head.filter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Collections;
+import java.util.List;
 
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
+import org.apache.wicket.markup.head.HeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.JavaScriptBrowserProcessedContentType;
+import org.apache.wicket.markup.head.JavaScriptContentType;
+import org.apache.wicket.markup.head.JavaScriptDataBlockType;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.head.OnLoadHeaderItem;
 import org.apache.wicket.markup.head.StringHeaderItem;
 import org.apache.wicket.markup.head.internal.HeaderResponse;
@@ -32,6 +39,8 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.response.StringResponse;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests for FilteringHeaderResponse
@@ -133,6 +142,47 @@ class FilteringHeaderResponseTest extends WicketTestCase
 			.add(response -> new JavaScriptDeferHeaderResponse(response));
 
 		executeTest(new DeferredNoncePage(), "DeferredNoncePageExpected.html");
+	}
+
+	static List<JavaScriptContentType> typesOfOtherScripts()
+	{
+		return List.of(JavaScriptBrowserProcessedContentType.MODULE,
+			JavaScriptBrowserProcessedContentType.IMPORT_MAP,
+			JavaScriptBrowserProcessedContentType.SPECULATION_RULES,
+			new JavaScriptDataBlockType("application/json"));
+	}
+
+	@ParameterizedTest
+	@MethodSource("typesOfOtherScripts")
+	void deferredLeavesOtherScriptsUnchanged(JavaScriptContentType type)
+	{
+		HeaderItem item = JavaScriptHeaderItem.forScript("{}", "id").setType(type);
+		StringResponse unchanged = new StringResponse();
+		item.render(unchanged);
+
+		assertEquals(unchanged.toString(), renderDeferred(item));
+	}
+
+	@Test
+	void deferredScriptWithoutType()
+	{
+		HeaderItem item = JavaScriptHeaderItem.forScript("run();", "id").setType(null);
+
+		assertTrue(renderDeferred(item).contains("'DOMContentLoaded', function() { run();; }"));
+	}
+
+	private static String renderDeferred(HeaderItem item)
+	{
+		StringResponse markup = new StringResponse();
+		new JavaScriptDeferHeaderResponse(new HeaderResponse()
+		{
+			@Override
+			protected Response getRealResponse()
+			{
+				return markup;
+			}
+		}).render(item);
+		return markup.toString();
 	}
 
 	/**

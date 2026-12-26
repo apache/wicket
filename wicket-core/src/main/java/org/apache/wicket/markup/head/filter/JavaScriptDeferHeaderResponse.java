@@ -22,7 +22,9 @@ import org.apache.wicket.markup.head.AbstractJavaScriptReferenceHeaderItem;
 import org.apache.wicket.markup.head.HeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.IWrappedHeaderItem;
+import org.apache.wicket.markup.head.JavaScriptBrowserProcessedContentType;
 import org.apache.wicket.markup.head.JavaScriptContentHeaderItem;
+import org.apache.wicket.markup.head.JavaScriptContentType;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.head.OnDomReadyHeaderItem;
 import org.apache.wicket.markup.head.OnLoadHeaderItem;
@@ -39,6 +41,10 @@ import org.apache.wicket.util.value.AttributeMap;
  * *all* {@link JavaScriptHeaderItem}s are replaced with suitable implementations that
  * delay any execution until all deferred {@link AbstractJavaScriptReferenceHeaderItem}s
  * have been loaded.
+ * <p>
+ * An inline script with another {@link JavaScriptContentHeaderItem#getType() type} than
+ * {@code text/javascript} is rendered unchanged: the browser runs a module after the deferred
+ * scripts anyway, and does not execute an import map, speculation rules or a data block.
  * <p>
  * Note: This solution depends on the execution order of JavaScript in the browser:
  * The 'DOMContentLoaded' event has to be fired <me>after</em> all deferred JavaScript
@@ -69,7 +75,8 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 
 			if (item instanceof AbstractJavaScriptReferenceHeaderItem) {
 				((AbstractJavaScriptReferenceHeaderItem)item).setDefer(true);
-			} else if (item instanceof JavaScriptContentHeaderItem content) {
+			} else if (item instanceof JavaScriptContentHeaderItem content
+				&& isClassicScript(content)) {
 				item = new NativeOnDomContentLoadedHeaderItem(content.getJavaScript())
 					.setNonce(content.getNonce());
 			} else if (item instanceof OnDomReadyHeaderItem domReady) {
@@ -82,6 +89,13 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 		}
 		
 		super.render(item);
+	}
+
+	private static boolean isClassicScript(JavaScriptContentHeaderItem item)
+	{
+		JavaScriptContentType type = item.getType();
+		return type == null ||
+			JavaScriptBrowserProcessedContentType.TEXT_JAVASCRIPT.getType().equals(type.getType());
 	}
 
 	/**
