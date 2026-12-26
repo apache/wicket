@@ -239,6 +239,7 @@ public class PartWriterCallback extends WriteCallback
 	 * Called instead of {@link #writeData(Attributes)} for a response that has no body: closes the
 	 * input stream if it is going to be closed.
 	 */
+	@Override
 	void discard()
 	{
 		if (close)
