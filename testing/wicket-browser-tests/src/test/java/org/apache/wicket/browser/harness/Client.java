@@ -72,7 +72,13 @@ public final class Client
 
 	void resetSession()
 	{
-		driver.get(origin(APP_HOST) + "/reset");
+		// Over TLS Jetty marks the session cookie as secure, and a browser neither sends a secure
+		// cookie over plain HTTP nor lets a plain HTTP response replace it: a test over plain HTTP
+		// after one over TLS would keep no session. The cookies are deleted from a page over TLS,
+		// which sees the secure ones as well.
+		driver.get(Protocol.H1.scheme() + "://" + APP_HOST + ":" + server.port(Protocol.H1) +
+			"/reset");
+		driver.manage().deleteAllCookies();
 	}
 
 	/**

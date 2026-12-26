@@ -288,7 +288,7 @@ getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
 
 Wicket no longer lets the servlet container add the id of the session to the URLs it writes. Before, a container that accepts the id from a cookie or from the URL, as Tomcat and Jetty do by default, added `;jsessionid=...` to the redirect and to the links of the first page that a visitor opened, because it didn't know yet whether the browser accepts cookies. Whoever got such a URL, from a bookmark, a copied link, a log or the `Referer` header, could use the session of the visitor.
 
-This affects clients that refuse cookies, such as the crawlers of search engines. They still get every page that has a URL, but with a new session for every request, so the links, forms and Ajax behaviors of a stateful page don't work for them. An application that has to support them turns the id on again in `init()`:
+This affects clients that refuse cookies, such as the crawlers of search engines. They still get every page that has a URL, but with a new session for every request, so the links, forms and Ajax behaviors of a stateful page don't work for them. An application that has to support them turns the id on again in `init()`: The same holds for the pages over plain HTTP of a host that is served over TLS as well: once a browser has the session cookie from a page over TLS, which the container marks as secure, it neither sends that cookie over plain HTTP nor accepts another one from there.
 
 ```java
 getSecuritySettings().setSessionIdInUrls(true);
