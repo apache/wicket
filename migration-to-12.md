@@ -298,6 +298,20 @@ new CookieUtils(defaults).save("theme", "dark");
 
 A cookie that the application creates itself and adds to the response is not changed.
 
+## `CookieUtils` saves cookies as `Secure` over HTTPS by default
+
+A cookie that is saved with `CookieUtils` in an HTTPS request is now `Secure`, so the browser doesn't send it over HTTP. Before, it did so unless the application called `CookieDefaults#setSecure(true)`, and anyone on the network could read the cookie from such a request. A cookie that is saved over HTTP is not changed.
+
+This affects an application that serves some of its pages over HTTP and reads the same cookie there, for example with `HttpsMapper`. It turns this off for that cookie:
+
+```java
+CookieDefaults defaults = new CookieDefaults();
+defaults.setSecure(false);
+new CookieUtils(defaults).save("theme", "dark");
+```
+
+Whether a request uses HTTPS is what the servlet container says. Behind a proxy that terminates TLS, the container has to handle the forwarded headers, or the application calls `setSecure(true)`.
+
 ## The strict Content Security Policy has the embedding protection
 
 `CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.

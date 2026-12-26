@@ -337,7 +337,7 @@ public class CookieUtils
 
 		cookie.setPath(path);
 		cookie.setVersion(settings.getVersion());
-		cookie.setSecure(settings.getSecure());
+		cookie.setSecure(settings.isSecure(request.getContainerRequest().isSecure()));
 		cookie.setMaxAge(settings.getMaxAge());
 		cookie.setHttpOnly(settings.isHttpOnly());
 
