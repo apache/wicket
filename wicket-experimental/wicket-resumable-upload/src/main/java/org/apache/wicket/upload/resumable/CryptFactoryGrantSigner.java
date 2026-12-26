@@ -38,10 +38,12 @@ import org.apache.wicket.tus.IUploadGrantSigner;
  */
 public class CryptFactoryGrantSigner implements IUploadGrantSigner
 {
+	private static final String GRANT_PURPOSE = "wicket-resumable-upload-grant";
+
 	@Override
 	public String sign(String text)
 	{
-		return crypt().encryptUrlSafe(text);
+		return crypt().encryptUrlSafe(text, GRANT_PURPOSE);
 	}
 
 	@Override
@@ -54,7 +56,7 @@ public class CryptFactoryGrantSigner implements IUploadGrantSigner
 		String decrypted;
 		try
 		{
-			decrypted = crypt().decryptUrlSafe(signature);
+			decrypted = crypt().decryptUrlSafe(signature, GRANT_PURPOSE);
 		}
 		catch (RuntimeException e)
 		{

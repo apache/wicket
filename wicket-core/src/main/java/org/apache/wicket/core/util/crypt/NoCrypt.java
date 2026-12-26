@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.core.util.crypt;
 
+import org.apache.wicket.util.lang.Args;
+
 /**
  * An {@link ICrypt} that does <strong>not</strong> encrypt anything &mdash; it returns its input
  * unchanged. It exists only for environments where the JRE ships without a suitable security
@@ -60,5 +62,29 @@ public class NoCrypt implements ICrypt
 	public String decryptUrlSafe(String encryptedText)
 	{
 		return encryptedText;
+	}
+
+	@Override
+	public String encryptUrlSafe(String plainText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		return encryptUrlSafe(plainText);
+	}
+
+	@Override
+	public String encryptUrlSafeDeterministic(String plainText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		return encryptUrlSafeDeterministic(plainText);
+	}
+
+	@Override
+	public String decryptUrlSafe(String encryptedText, String purpose)
+	{
+		Args.notEmpty(purpose, "purpose");
+
+		return decryptUrlSafe(encryptedText);
 	}
 }

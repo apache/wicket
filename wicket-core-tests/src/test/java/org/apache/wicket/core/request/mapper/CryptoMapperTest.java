@@ -329,6 +329,46 @@ class CryptoMapperTest extends AbstractMapperTest
 	}
 
 	/**
+	 * A whole URL is encrypted for no purpose, so that URLs encrypted before there were purposes
+	 * still work.
+	 */
+	@Test
+	void urlEncryptedForNoPurposeIsMapped()
+	{
+		String encrypted = crypt.encryptUrlSafeDeterministic(PLAIN_BOOKMARKABLE_URL);
+		Url url = Url.parse(encrypted);
+		CryptoMapper.HashedSegmentGenerator generator = new CryptoMapper.HashedSegmentGenerator(
+			encrypted);
+		url.getSegments().add(generator.next());
+		url.getSegments().add(generator.next());
+
+		IRequestHandler requestHandler = unwrapRequestHandlerDelegate(
+			mapper.mapRequest(getRequest(url)));
+		assertThat(requestHandler).isInstanceOf(RenderPageRequestHandler.class);
+		assertEquals(Page2.class, ((RenderPageRequestHandler)requestHandler).getPageClass());
+		assertEquals(url.toString(), mapper.mapHandler(requestHandler).toString());
+	}
+
+	/**
+	 * A mounted page is still rendered when its page component info was not encrypted for that
+	 * purpose, but the listener is not called.
+	 */
+	@Test
+	void mountedPageIgnoresParameterEncryptedForNoPurpose()
+	{
+		Url plainUrl = mapper.getDelegateMapper().mapHandler(
+			new ListenerRequestHandler(new PageAndComponentProvider(Page1.class, "link")));
+		String info = plainUrl.getQueryParameters().get(0).getName();
+		Url url = Url.parse(
+			MOUNTED_URL + "?wicket-crypt=" + crypt.encryptUrlSafeDeterministic(info));
+
+		IRequestHandler requestHandler = unwrapRequestHandlerDelegate(
+			mapper.mapRequest(getRequest(url)));
+		assertThat(requestHandler).isInstanceOf(RenderPageRequestHandler.class);
+		assertEquals(Page1.class, ((RenderPageRequestHandler)requestHandler).getPageClass());
+	}
+
+	/**
 	 * Tests that plain text URLs to bookmarkable pages are not mapped.
 	 */
 	@Test
