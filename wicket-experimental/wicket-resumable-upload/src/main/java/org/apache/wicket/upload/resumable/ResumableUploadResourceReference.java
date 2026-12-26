@@ -101,6 +101,9 @@ import org.slf4j.LoggerFactory;
  * <li>an owner stores at most {@link #setMaxStoredFilesPerOwner(int)} files, of at most
  * {@link #setMaxStoredBytesPerOwner(Bytes)} together, in {@link #setStoredLimitPeriod(Duration)},
  * its unfinished uploads included;</li>
+ * <li>all owners together store at most {@link #setMaxTotalStoredFiles(Integer)} files, of at most
+ * {@link #setMaxTotalStoredBytes(Bytes)} together, in the same period, their unfinished uploads
+ * included: each counts as a file once it is created, its bytes as they arrive;</li>
  * <li>the bytes received of the uploads of all owners together are at most
  * {@link #setMaxTotalBytes(Bytes)}, and leave at least {@link #setMinFreeSpace(Bytes)} free on the
  * disk: they are counted as they arrive, so that uploads created and never sent take no room from
@@ -187,7 +190,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	public static final Bytes DEFAULT_MAX_STORED_BYTES_PER_OWNER = Bytes.bytes(
 		UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER);
 
-	/** The period of time the limits of the files an owner stores hold for, by default. */
+	/** The period of time the limits of the files stored hold for, by default. */
 	public static final Duration DEFAULT_STORED_LIMIT_PERIOD =
 		UploadRegistry.DEFAULT_STORED_LIMIT_PERIOD;
 
@@ -500,7 +503,68 @@ public class ResumableUploadResourceReference extends ResourceReference
 	}
 
 	/**
-	 * @return the period of time the limits of the files an owner stores hold for
+	 * @return the number of files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most
+	 */
+	public final int getMaxTotalStoredFiles()
+	{
+		return registry.getMaxTotalStoredFiles();
+	}
+
+	/**
+	 * Sets the number of files all owners together store in {@link #setStoredLimitPeriod(Duration)}
+	 * at most, so that a client starting one session after the other, each an owner with limits of
+	 * its own by default, is held to a limit too. They are counted as for
+	 * {@link #setMaxStoredFilesPerOwner(int)}, but a file still counts after its session ended.
+	 * <p>
+	 * Beyond the limit nobody can start an upload until the oldest files stop counting or
+	 * unfinished uploads end, so it has to be well above what the users need together. A client
+	 * with enough sessions can still reach it on purpose. {@link Integer#MAX_VALUE} sets no limit.
+	 *
+	 * @param maxTotalStoredFiles
+	 *            the number; ten times {@link #DEFAULT_MAX_STORED_FILES_PER_OWNER} by default, or
+	 *            ten times {@link #getMaxStoredFilesPerOwner()} when that is more, which
+	 *            {@code null} restores
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxTotalStoredFiles(Integer maxTotalStoredFiles)
+	{
+		registry.setMaxTotalStoredFiles(maxTotalStoredFiles);
+		return this;
+	}
+
+	/**
+	 * @return the size of the files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most
+	 */
+	public final Bytes getMaxTotalStoredBytes()
+	{
+		return Bytes.bytes(registry.getMaxTotalStoredBytes());
+	}
+
+	/**
+	 * Sets the size of the files all owners together store in
+	 * {@link #setStoredLimitPeriod(Duration)} at most, for the reason
+	 * {@link #setMaxTotalStoredFiles(Integer)} tells. The bytes received of the unfinished uploads
+	 * count too, as they arrive: as for {@link #setMaxTotalBytes(Bytes)}, a chunk that does not fit
+	 * is refused, the upload keeps what arrived, and the user resumes it later. {@link Bytes#MAX}
+	 * sets no limit.
+	 *
+	 * @param maxTotalStoredBytes
+	 *            the size; ten times {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by default, or
+	 *            ten times {@link #getMaxStoredBytesPerOwner()} when that is more, which
+	 *            {@code null} restores
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxTotalStoredBytes(Bytes maxTotalStoredBytes)
+	{
+		registry.setMaxTotalStoredBytes(
+			maxTotalStoredBytes != null ? maxTotalStoredBytes.bytes() : null);
+		return this;
+	}
+
+	/**
+	 * @return the period of time the limits of the files stored hold for
 	 */
 	public final Duration getStoredLimitPeriod()
 	{
@@ -508,10 +572,12 @@ public class ResumableUploadResourceReference extends ResourceReference
 	}
 
 	/**
-	 * Sets the period of time {@link #setMaxStoredFilesPerOwner(int)} and
-	 * {@link #setMaxStoredBytesPerOwner(Bytes)} hold for: a file stops counting once it was stored
-	 * that long ago, or once the session that owns it ends. The text telling the user of the limits
-	 * names the period in minutes, rounded up.
+	 * Sets the period of time the limits of the files stored hold for, those of an owner,
+	 * {@link #setMaxStoredFilesPerOwner(int)} and {@link #setMaxStoredBytesPerOwner(Bytes)}, and
+	 * those of all owners together, {@link #setMaxTotalStoredFiles(Integer)} and
+	 * {@link #setMaxTotalStoredBytes(Bytes)}: a file stops counting once it was stored that long
+	 * ago, and for its owner also once the session that owns it ends. The text telling the user of
+	 * the limits of an owner names the period in minutes, rounded up.
 	 *
 	 * @param storedLimitPeriod
 	 *            the period, {@link #DEFAULT_STORED_LIMIT_PERIOD} by default
@@ -537,7 +603,8 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * uploads of the others. The bytes are counted as they arrive, not as an upload is created: an
 	 * upload created and never sent takes no room. A file is refused at once when it would not fit
 	 * now, and a chunk that does not fit is refused: the upload keeps what arrived, and the user
-	 * resumes it later. {@link Bytes#MAX} sets no limit.
+	 * resumes it later. {@link Bytes#MAX} sets no limit, but the bytes count against
+	 * {@link #setMaxTotalStoredBytes(Bytes)} too.
 	 *
 	 * @param maxTotalBytes
 	 *            the size; ten times {@link #getMaxBytesPerOwner()} by default, which
