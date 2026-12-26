@@ -1,0 +1,72 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+WARNING: State pages are experimental. They live in the `wicket-state-pages` module and their API may change.
+
+A stateful page is stored with all of its components and their models, so that it can be restored for a later request or when the user goes back in the browser. A page that extends `org.apache.wicket.statepages.StatePage` is stored as its class, its parameters and one small object that holds the state, usually a record. When it is needed again, its components are built again and get that state back.
+
+[source,java]
+----
+public class CustomersPage extends StatePage<CustomersPage.State>
+{
+	record State(String filter, boolean details) implements Serializable
+	{
+		State withFilter(String filter)
+		{
+			return new State(filter, details);
+		}
+	}
+
+	@Override
+	protected State newState()
+	{
+		return new State(null, false);
+	}
+
+	@Override
+	protected void build(IModel<State> state)
+	{
+		add(new TextField<>("filter", bind(State::filter, State::withFilter)));
+		add(new WebMarkupContainer("details")
+		{
+			@Override
+			protected void onConfigure()
+			{
+				super.onConfigure();
+				setVisible(state.getObject().details());
+			}
+		});
+	}
+}
+----
+
+The method `build` has to add the same components each time. Whatever changes during the life of the page belongs in the state, and components look at it when they are configured or rendered. A component that a listener adds, removes, replaces or hides without changing the state is as it was built once the page is restored. In development mode Wicket checks this at the end of each request and logs a warning that names such components. The items of repeaters are not checked.
+
+The current page of a pageable component, input that could not be converted yet, feedback messages that were not rendered yet and generated markup ids are kept without being part of the state.
+
+A component that only adds its children when it is rendered, such as a repeater or a panel with tabs, has them in a listener of a restored page if the listener belongs to one of them, or for a repeater in a form. Any other listener finds the repeaters empty. This way the rows of a table are only loaded beforehand when a link in a row is clicked. A listener should load data through its model or a service, not look for it among the items of a table.
+
+Components that keep something in a field need some care. The sorting of a `SortableDataProvider` is such a field, so implement `ISortableDataProvider` with a sort state that reads and writes the state of the page. A `ModalDialog` that is opened in a listener is closed once the page is restored, so add its content in `build` and show its overlay depending on the state. A panel with tabs takes a model for the selected tab. To make a model of a part of the state in a panel, use `StatePages.bind`. The state pages in `wicket-examples` show all of this.
+
+By default the state is written with Java serialization. `RecordStateCodec` writes records in a more compact format:
+
+[source,java]
+----
+StatePages.setStateCodec(this, new RecordStateCodec());
+----
+
+The state only has to be serializable for the default codec. A custom `IStateCodec` can keep it in another place, a cache or a database for example, and return just a key as the bytes to store with the page. It has to use a new key for each state, because the user can go back to an earlier version of the page, and to let its entries expire, because it is not told when a page is dropped. When `decode` returns `null`, as the entry is gone, the page is treated as expired. If the data has an id anyway, it is simpler to have just that id in the state and to load the data with a `LoadableDetachableModel`.

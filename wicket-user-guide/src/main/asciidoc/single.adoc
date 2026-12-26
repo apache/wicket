@@ -196,6 +196,10 @@ include::versioningCaching/versioningCaching_1.adoc[leveloffset=+1]
 
 include::versioningCaching/versioningCaching_2.adoc[leveloffset=+1]
 
+=== Storing the state of a page instead of its components (experimental)
+
+include::versioningCaching/versioningCaching_5.adoc[leveloffset=+1]
+
 === Stateless pages
 
 include::versioningCaching/versioningCaching_3.adoc[leveloffset=+1]
