@@ -25,7 +25,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
+import java.util.Set;
 
+import org.apache.wicket.WicketRuntimeException;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -162,5 +167,59 @@ public class NestedFoldersTest
 		assertTrue(sessionFolder.exists());
 		folders.remove("ABC123.worker1");
 		assertFalse(sessionFolder.exists());
+	}
+
+	@Test
+	public void createdFoldersArePrivateToOwner(@TempDir Path tempDir) throws IOException
+	{
+		Assumptions.assumeTrue(
+			tempDir.getFileSystem().supportedFileAttributeViews().contains("posix"));
+
+		File base = tempDir.resolve("store").toFile();
+		NestedFolders folders = new NestedFolders(base);
+
+		File sessionFolder = folders.get("session1", true);
+		Set<PosixFilePermission> expected = EnumSet.of(PosixFilePermission.OWNER_READ,
+			PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
+
+		File high = sessionFolder.getParentFile();
+		File low = high.getParentFile();
+		assertEquals(expected, Files.getPosixFilePermissions(base.toPath()));
+		assertEquals(expected, Files.getPosixFilePermissions(low.toPath()));
+		assertEquals(expected, Files.getPosixFilePermissions(high.toPath()));
+		assertEquals(expected, Files.getPosixFilePermissions(sessionFolder.toPath()));
+	}
+
+	@Test
+	public void symbolicLinksAreRejectedOnCreateRemoveAndGetAll(@TempDir Path tempDir)
+		throws IOException
+	{
+		Path outside = Files.createDirectory(tempDir.resolve("outside"));
+		Path marker = Files.writeString(outside.resolve("marker.txt"), "keep");
+
+		File base = tempDir.resolve("store").toFile();
+		NestedFolders folders = new NestedFolders(base);
+		File normal = folders.get("normalSession", true);
+		File target = folders.get("linkedSession", false);
+		Files.createDirectories(target.getParentFile().toPath());
+		try
+		{
+			Files.createSymbolicLink(target.toPath(), outside);
+			Files.createSymbolicLink(normal.toPath().resolve("nestedLink"), outside);
+		}
+		catch (UnsupportedOperationException | IOException e)
+		{
+			Assumptions.abort("Symbolic links not supported: " + e.getMessage());
+		}
+
+		assertThrows(WicketRuntimeException.class, () -> folders.get("linkedSession", true));
+
+		Set<File> all = folders.getAll();
+		assertTrue(all.contains(normal));
+		assertFalse(all.contains(target));
+
+		folders.remove("linkedSession");
+		folders.remove("normalSession");
+		assertTrue(Files.exists(marker));
 	}
 }
