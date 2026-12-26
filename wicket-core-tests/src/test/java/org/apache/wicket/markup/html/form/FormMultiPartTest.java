@@ -20,6 +20,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.wicket.core.request.handler.ListenerRequestHandler;
+import org.apache.wicket.core.request.handler.PageAndComponentProvider;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
@@ -81,5 +86,27 @@ class FormMultiPartTest extends WicketTestCase
 		tester.executeAjaxEvent(page.button1, "click");
 		assertEquals(5, page.asked);
 		assertFalse(page.form.isMultiPart());
+	}
+
+	/**
+	 * A client that posts to a multipart form with another content type made the mistake, not the
+	 * application.
+	 */
+	@Test
+	void requestWithoutMultipartContentIsABadRequest()
+	{
+		MultiPartFormPage page = new MultiPartFormPage();
+		page.form.setMultiPart(true);
+		tester.startPage(page);
+
+		MockHttpServletRequest request = tester.getRequest();
+		request.setUrl(tester.urlFor(
+			new ListenerRequestHandler(new PageAndComponentProvider(page, page.form))));
+		request.setMethod("POST");
+		request.setUseMultiPartContentType(false);
+		request.setHeader("Content-Type", "application/x-www-form-urlencoded");
+		tester.processRequest();
+
+		assertEquals(HttpServletResponse.SC_BAD_REQUEST, tester.getLastResponse().getStatus());
 	}
 }
