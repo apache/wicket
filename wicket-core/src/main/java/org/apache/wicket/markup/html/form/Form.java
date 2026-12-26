@@ -165,7 +165,8 @@ public class Form<T> extends WebMarkupContainer
 		@Override
 		public void component(final FormComponent<?> formComponent, final IVisit<Void> visit)
 		{
-			if (formComponent.isVisibleInHierarchy() && formComponent.isEnabledInHierarchy())
+			if (FormComponent.isRenderAllowedInHierarchy(formComponent) &&
+				formComponent.isVisibleInHierarchy() && formComponent.isEnabledInHierarchy())
 			{
 				validate(formComponent);
 			}
@@ -212,7 +213,8 @@ public class Form<T> extends WebMarkupContainer
 					{
 						if (form.isEnabledInHierarchy())
 						{
-							if (component.isVisibleInHierarchy() &&
+							if (FormComponent.isRenderAllowedInHierarchy(component) &&
+								component.isVisibleInHierarchy() &&
 								component.isEnabledInHierarchy())
 							{
 								((IFormModelUpdateListener)component).updateModel();
@@ -583,7 +585,7 @@ public class Form<T> extends WebMarkupContainer
 	private boolean isTrustedTypesEnabled()
 	{
 		return getApplication() instanceof WebApplication application
-			&& application.getPageCspSettings().isTrustedTypesEnabled();
+			&& application.getCspSettings().isTrustedTypesEnabled();
 	}
 
 	/**

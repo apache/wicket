@@ -910,6 +910,28 @@ public abstract class FormComponent<T> extends LabeledWebMarkupContainer impleme
 	}
 
 	/**
+	 * Checks the current {@link Component#RENDER} authorization of a component and its parents.
+	 * The render decision stored on a page that was rendered earlier can be stale when the
+	 * authorization strategy's answer changes, so processing a submission cannot rely on it
+	 * alone.
+	 *
+	 * @param component
+	 *            the component to check
+	 * @return whether rendering the component and all of its parents is currently authorized
+	 */
+	static boolean isRenderAllowedInHierarchy(final Component component)
+	{
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			if (!current.isActionAuthorized(Component.RENDER))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Returns whether this component has raw input. Raw input is unconverted input straight from
 	 * the client.
 	 * 
@@ -925,7 +947,8 @@ public abstract class FormComponent<T> extends LabeledWebMarkupContainer impleme
 	 */
 	public final void inputChanged()
 	{
-		if (isVisibleInHierarchy() && isEnabledInHierarchy())
+		if (isRenderAllowedInHierarchy(this) && isVisibleInHierarchy() &&
+			isEnabledInHierarchy())
 		{
 			// Get input as String array
 			final String[] input = getInputAsArray();
