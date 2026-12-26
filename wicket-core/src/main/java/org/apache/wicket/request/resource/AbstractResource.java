@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.CrossOriginResourcePolicyConfiguration;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.HttpHeaderCollection;
 import org.apache.wicket.request.Request;
@@ -893,6 +894,10 @@ public abstract class AbstractResource implements IResource
 	 * {@link ResourceResponse#getHeaders()} is sent next to them, and the browser enforces both
 	 * policies: the resource can make its policy stricter, not looser. A resource that needs a
 	 * looser policy is left out with the filter and sends its own.
+	 * <p>
+	 * A {@code Cross-Origin-Resource-Policy} header that the resource sets there replaces the one
+	 * of {@link CrossOriginResourcePolicyConfiguration}, also when the resource is not modified or
+	 * is an error.
 	 *
 	 * @param resourceResponse
 	 *            the resource response to get the header fields from
@@ -907,6 +912,9 @@ public abstract class AbstractResource implements IResource
 		if (response instanceof WebResponse)
 		{
 			WebResponse webResponse = (WebResponse)response;
+
+			// a browser updates the headers of its cached copy with those of a 304 response
+			writeCrossOriginResourcePolicy(resourceResponse.getHeaders(), webResponse);
 
 			// 1. Last Modified
 			Instant lastModified = resourceResponse.getLastModified();
@@ -1011,11 +1019,26 @@ public abstract class AbstractResource implements IResource
 			{
 				checkHeaderAccess(name);
 
+				if (CrossOriginResourcePolicyConfiguration.HEADER_NAME.equalsIgnoreCase(name))
+				{
+					continue;
+				}
+
 				for (String value : headers.getHeaderValues(name))
 				{
 					webResponse.addHeader(name, value);
 				}
 			}
+		}
+	}
+
+	private static void writeCrossOriginResourcePolicy(HttpHeaderCollection headers,
+		WebResponse response)
+	{
+		String policy = headers.getHeader(CrossOriginResourcePolicyConfiguration.HEADER_NAME);
+		if (policy != null)
+		{
+			response.setHeader(CrossOriginResourcePolicyConfiguration.HEADER_NAME, policy);
 		}
 	}
 

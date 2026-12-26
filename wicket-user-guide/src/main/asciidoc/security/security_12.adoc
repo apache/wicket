@@ -1,0 +1,51 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+A page of any site can load an image, a script or a stylesheet of your application. The browser may send the cookies of the user along, and the response then ends up in the process of the other page. That page can measure it, by the size of an image for example, and a side-channel attack such as Spectre can read it. The response header https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cross-Origin-Resource-Policy[Cross-Origin-Resource-Policy] tells the browser which pages may load a response without CORS.
+
+Wicket sets the header to _same-site_ on the same responses as <<_content_type_sniffing,X-Content-Type-Options>>. It keeps a value that the response already has when the request reaches Wicket, from a filter for example. Only pages of the same site, which includes other subdomains and ports, can then load them. Links, frames and requests that use CORS are not affected. The header does not replace authorization, and it does not stop the request itself: it only keeps the response from the other page.
+
+Some pages are not on the same site although it looks like it. A page sent over HTTP cannot load a response sent over HTTPS. A document without an origin of its own, such as a document under the default <<_the_content_security_policy_of_resources,policy of resources>>, a frame with the _sandbox_ attribute and without _allow-same-origin_ or an HTML file opened from disk, is on no site. Two hosts are on the same site only when they share a domain that somebody can register, so two customers of a hosting service such as _azurewebsites.net_ are on two sites, and so are _http://portal_ and _http://wiki_ in an intranet. And Chromium does not count two ports of a plain IP address as the same site.
+
+An application whose images, scripts or stylesheets are used by other sites, or go through a CDN with a host name of another site, sets the mode in _init()_. The modes are _SAME_ORIGIN_, _SAME_SITE_, _CROSS_ORIGIN_ and _DISABLED_. With _DISABLED_ Wicket does not set the header. Use it when a proxy adds the header, because a browser ignores the header when it is sent twice, or when Spring Security sets it: by default Spring Security adds its headers at the end of a request, and only those that the response does not have yet.
+
+[source,java]
+----
+@Override
+protected void init()
+{
+   super.init();
+
+   getSecuritySettings().getCrossOriginResourcePolicyConfiguration()
+      .setMode(CorpMode.CROSS_ORIGIN);
+}
+----
+
+A single resource that other sites may load replaces the header by setting it on the headers of its _ResourceResponse_. An _IResource_ that does not extend _AbstractResource_ replaces it with _WebResponse#setHeader_.
+
+[source,java]
+----
+@Override
+protected ResourceResponse newResourceResponse(Attributes attributes)
+{
+   ResourceResponse response = super.newResourceResponse(attributes);
+   response.getHeaders().setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+   return response;
+}
+----
+
+A file below the path of the Wicket filter that the servlet container or another servlet serves has the header as well. If other sites load it, list its path in the _ignorePaths_ parameter of the filter. A cache keeps the header with its copy of a response, so clear the cache of a CDN after you changed the header.

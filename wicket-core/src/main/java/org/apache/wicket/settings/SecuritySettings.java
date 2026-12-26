@@ -27,6 +27,7 @@ import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration.CoepMode;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration.CoopMode;
 import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
+import org.apache.wicket.protocol.http.CrossOriginResourcePolicyConfiguration;
 import java.util.Collection;
 import java.util.List;
 
@@ -81,6 +82,12 @@ public class SecuritySettings
 	 */
 	private final ContentTypeOptionsConfiguration contentTypeOptionsConfiguration =
 		new ContentTypeOptionsConfiguration();
+
+	/**
+	 * Represents the configuration for Cross-Origin-Resource-Policy headers
+	 */
+	private final CrossOriginResourcePolicyConfiguration crossOriginResourcePolicyConfiguration =
+		new CrossOriginResourcePolicyConfiguration();
 
 	/**
 	 * Represents the configuration for Cross-Origin-Opener-Policy headers
@@ -356,6 +363,18 @@ public class SecuritySettings
 	public ContentTypeOptionsConfiguration getContentTypeOptionsConfiguration()
 	{
 		return contentTypeOptionsConfiguration;
+	}
+
+	/**
+	 * @return the configuration of the {@code Cross-Origin-Resource-Policy} header, which Wicket
+	 *         sets to {@code same-site} unless it is changed with
+	 *         {@link CrossOriginResourcePolicyConfiguration#setMode}
+	 * @see CrossOriginResourcePolicyConfiguration
+	 * @since 12.0.0
+	 */
+	public CrossOriginResourcePolicyConfiguration getCrossOriginResourcePolicyConfiguration()
+	{
+		return crossOriginResourcePolicyConfiguration;
 	}
 
 	public CrossOriginOpenerPolicyConfiguration getCrossOriginOpenerPolicyConfiguration()

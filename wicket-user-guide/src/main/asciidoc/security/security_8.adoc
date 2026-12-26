@@ -41,7 +41,7 @@ protected void init()
 }
 ----
 
-Wicket sets the _X-Content-Type-Options_ header itself, see <<_content_type_sniffing,Content type sniffing>>.
+Wicket sets the _X-Content-Type-Options_ and _Cross-Origin-Resource-Policy_ headers itself, see <<_content_type_sniffing,Content type sniffing>> and <<_cross_origin_resource_policy,Cross-origin resource policy>>.
 
 Add this configuration to your web.xml (or let your server redirect to https):
 [source,xml]
