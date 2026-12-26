@@ -30,6 +30,7 @@ import org.apache.wicket.markup.html.DecoratingHeaderResponse;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.string.Strings;
+import org.apache.wicket.util.value.AttributeMap;
 
 /**
  * A header response which defers all {@link AbstractJavaScriptReferenceHeaderItem}s.
@@ -72,17 +73,20 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			{
 				((AbstractJavaScriptReferenceHeaderItem)item).setDefer(true);
 			}
-			else if (item instanceof JavaScriptContentHeaderItem)
+			else if (item instanceof JavaScriptContentHeaderItem content)
 			{
-				item = new NativeOnDomContentLoadedHeaderItem(((JavaScriptContentHeaderItem)item).getJavaScript());
+				item = new NativeOnDomContentLoadedHeaderItem(content.getJavaScript())
+					.setNonce(content.getNonce());
 			}
-			else if (item instanceof OnDomReadyHeaderItem)
+			else if (item instanceof OnDomReadyHeaderItem domReady)
 			{
-				item = new NativeOnDomContentLoadedHeaderItem(((OnDomReadyHeaderItem)item).getJavaScript());
+				item = new NativeOnDomContentLoadedHeaderItem(domReady.getJavaScript())
+					.setNonce(domReady.getNonce());
 			}
-			else if (item instanceof OnLoadHeaderItem)
+			else if (item instanceof OnLoadHeaderItem load)
 			{
-				item = new NativeOnLoadHeaderItem(((OnLoadHeaderItem)item).getJavaScript());
+				item = new NativeOnLoadHeaderItem(load.getJavaScript())
+					.setNonce(load.getNonce());
 			}
 		}
 
@@ -115,8 +119,12 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			CharSequence js = getJavaScript();
 			if (Strings.isEmpty(js) == false)
 			{
-				JavaScriptUtils.writeJavaScript(response, "document.addEventListener('DOMContentLoaded', function() { "
-					+ js + "; });");
+				AttributeMap attributes = new AttributeMap();
+				attributes.putAttribute(JavaScriptUtils.ATTR_TYPE, "text/javascript");
+				attributes.putAttribute(JavaScriptUtils.ATTR_CSP_NONCE, getNonce());
+				JavaScriptUtils.writeInlineScript(response,
+					"document.addEventListener('DOMContentLoaded', function() { " + js + "; });",
+					attributes);
 			}
 		}
 	}
@@ -147,8 +155,11 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			CharSequence js = getJavaScript();
 			if (Strings.isEmpty(js) == false)
 			{
-				JavaScriptUtils.writeJavaScript(response, "window.addEventListener('load', function() { " + js
-					+ "; });");
+				AttributeMap attributes = new AttributeMap();
+				attributes.putAttribute(JavaScriptUtils.ATTR_TYPE, "text/javascript");
+				attributes.putAttribute(JavaScriptUtils.ATTR_CSP_NONCE, getNonce());
+				JavaScriptUtils.writeInlineScript(response,
+					"window.addEventListener('load', function() { " + js + "; });", attributes);
 			}
 		}
 	}

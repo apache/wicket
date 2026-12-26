@@ -229,6 +229,8 @@ The pages are encrypted with AES-256-GCM and a random key that is kept in the us
 - an application that overrides `DefaultPageManagerProvider#newPersistentStore()`. Its store now gets encrypted pages. A store that has to read the content of a page needs the encryption turned off;
 - an application that overrides `DefaultPageManagerProvider#newSerializingStore()` to keep pages that are not serialized. `CryptingPageStore` accepts serialized pages only and throws an exception for others, which `AsynchronousPageStore` logs, so these pages are not stored. Turn the encryption off.
 
+Two cases concern sessions that survive a restart. A page that was stored before the encryption was turned on can't be read any more, and counts as no longer stored. When the encryption is turned off again, reading a page that was stored encrypted throws an exception: clear the page store and the persisted sessions when you turn it off.
+
 An application with an `IPageManagerProvider` of its own that doesn't extend `DefaultPageManagerProvider` is not affected. To store the pages without encryption, call this in `init()`:
 
 ```java
