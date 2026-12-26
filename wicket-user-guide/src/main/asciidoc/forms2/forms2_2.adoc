@@ -256,7 +256,7 @@ So far we have considered just the error messages generated during validation st
 
 Each of these methods corresponds to a level of severity for the message. The list above is sorted by increasing level of severity.
 
-In the example seen in the previous paragraph we have a form which uses success method to notify user when the inserted username is valid. Inside this form there are two FeedbackPanel components: one to display the error message produced by custom validator and the other one to display the success message. The code of the example page is the following:
+In the example seen in the previous paragraph we have a form which uses success method to notify user when the inserted username is valid. Inside this form there are two FeedbackPanel components: one to display the error message produced by custom validator and the other one to display the success message. The CSS classes _success_ and _error_ color the messages in a stylesheet of the page. The code of the example page is the following:
 
 *HTML:*
 
@@ -268,9 +268,9 @@ In the example seen in the previous paragraph we have a form which uses success 
 		<br/>
 		<input type="submit"/>
 	</form>
-	<div style="color:green" wicket:id="successMessage">
+	<div class="success" wicket:id="successMessage">
 	</div>
-	<div style="color:red" wicket:id="feedbackMessage">
+	<div class="error" wicket:id="feedbackMessage">
 	</div>
 </body>
 ----
