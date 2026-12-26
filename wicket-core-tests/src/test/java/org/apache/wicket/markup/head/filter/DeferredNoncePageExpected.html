@@ -1,0 +1,32 @@
+<html xmlns:wicket="http://wicket.apache.org/dtds.data/wicket-xhtml1.4-strict.dtd" lang="en-US" dir="ltr">
+    <head><script type="text/javascript" defer="defer" src="./resource/org.apache.wicket.resource.JQueryResourceReference/jquery/jquery-4.0.0.js" nonce="NONCE"></script>
+<script type="text/javascript" defer="defer" src="./resource/org.apache.wicket.ajax.AbstractDefaultAjaxBehavior/res/js/wicket-ajax-jquery.js" nonce="NONCE"></script>
+<script type="text/javascript" nonce="NONCE">
+/*<![CDATA[*/
+document.addEventListener('DOMContentLoaded', function() { Wicket.Log.enabled=true;; });
+/*]]>*/
+</script>
+<script type="text/javascript" nonce="NONCE">
+/*<![CDATA[*/
+document.addEventListener('DOMContentLoaded', function() { Wicket.Ajax.baseUrl="wicket/page?0";; });
+/*]]>*/
+</script>
+<script type="text/javascript" nonce="NONCE">
+/*<![CDATA[*/
+document.addEventListener('DOMContentLoaded', function() { 
+Wicket.Ajax.ajax({"u":"./page?0-1.0-c","c":"c_1","e":"click"});;
+Wicket.Event.publish(Wicket.Event.Topic.AJAX_HANDLERS_BOUND);
+; });
+/*]]>*/
+</script>
+<script type="text/javascript" nonce="NONCE">
+/*<![CDATA[*/
+window.addEventListener('load', function() { 
+window.loaded = true;
+; });
+/*]]>*/
+</script>
+</head><body>
+    	<div wicket:id="c" id="c_1"></div>
+    </body>
+</html>
