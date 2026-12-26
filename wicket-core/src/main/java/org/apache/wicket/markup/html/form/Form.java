@@ -39,6 +39,7 @@ import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.core.util.string.CssUtils;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.event.IEvent;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupStream;
@@ -560,7 +561,7 @@ public class Form<T> extends WebMarkupContainer
 			buffer.append(String.format(
 				trustedTypes ? "document.getElementById('%s').innerHTML = Wicket.TrustedTypes.html('"
 					: "document.getElementById('%s').innerHTML = '",
-				root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)));
+				JavaScriptUtils.escapeQuotes(root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX))));
 
 			// parameter must be sent as hidden field, as it would be ignored in the action URL
 			int i = action.indexOf('?');
@@ -573,7 +574,8 @@ public class Form<T> extends WebMarkupContainer
 
 			buffer.append(trustedTypes ? "');" : "';");
 		}
-		buffer.append(String.format("var f = document.getElementById('%s');", root.getMarkupId()));
+		buffer.append(String.format("var f = document.getElementById('%s');",
+			JavaScriptUtils.escapeQuotes(root.getMarkupId())));
 		buffer.append(String.format("f.action='%s';", action));
 		buffer.append(
 			"if (Wicket.Event.triggerSubmit(f)) { HTMLFormElement.prototype.submit.call(f); }");
@@ -583,7 +585,7 @@ public class Form<T> extends WebMarkupContainer
 	private boolean isTrustedTypesEnabled()
 	{
 		return getApplication() instanceof WebApplication application
-			&& application.getPageCspSettings().isTrustedTypesEnabled();
+			&& application.getCspSettings().isTrustedTypesEnabled();
 	}
 
 	/**
@@ -610,14 +612,15 @@ public class Form<T> extends WebMarkupContainer
 		String param = submitter.getInputName() + "=x";
 
 		AppendingStringBuffer buffer = new AppendingStringBuffer();
-		buffer.append(String.format("var f = document.getElementById('%s');", root.getMarkupId()));
+		buffer.append(String.format("var f = document.getElementById('%s');",
+			JavaScriptUtils.escapeQuotes(root.getMarkupId())));
 		boolean trustedTypes = isTrustedTypesEnabled();
 		buffer.append(String.format(
 			trustedTypes
 				? "var h = document.getElementById('%s');"
 					+ "h.innerHTML = Wicket.TrustedTypes.html(h.innerHTML + '"
 				: "document.getElementById('%s').innerHTML += '",
-			root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)));
+			JavaScriptUtils.escapeQuotes(root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX))));
 		writeParamsAsHiddenFields(new String[] {param}, buffer);
 		buffer.append(trustedTypes ? "');" : "';");
 
@@ -1971,7 +1974,7 @@ public class Form<T> extends WebMarkupContainer
 	public final void writeHiddenFields()
 	{
 		getResponse().write(String.format("<div id=\"%s\" hidden=\"\" class=\"%s\">",
-			getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX),
+			Strings.escapeMarkup(getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)),
 			Strings.escapeMarkup(getString(HIDDEN_FIELDS_CSS_CLASS_KEY))));
 		// if the parameters are not in the action attribute, they have to be written as hidden fields
 		if (encodeUrlInHiddenFields())
