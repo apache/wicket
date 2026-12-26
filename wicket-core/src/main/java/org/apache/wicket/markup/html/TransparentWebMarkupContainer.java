@@ -59,6 +59,11 @@ import org.apache.wicket.request.http.WebRequest;
  * <li>A child added to the container itself is used before a component of the parent with the same
  * id.</li>
  * <li>Hiding the container hides everything in its markup, including the parent's components.</li>
+ * <li>Hiding or disabling the container does not protect the parent's components. They are not its
+ * children, so a client can still invoke their listeners, and submit a value for a form component.
+ * The same goes for denying the container the {@link Component#RENDER} or {@link Component#ENABLE}
+ * action. Restrict the components themselves, or make them children of the container, which
+ * {@link MarkupContainer#queue(Component...)} does as well.</li>
  * <li>In an Ajax request, a component inside the container's markup can be added to the
  * {@code AjaxRequestTarget} on its own. Adding the container re-renders the components in its
  * markup, with their header contributions.</li>

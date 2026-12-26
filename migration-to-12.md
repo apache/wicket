@@ -219,6 +219,22 @@ getSecuritySettings().getResourceIsolationConfiguration()
 
 `WicketTester` now sends the `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest` headers a browser would send: `same-origin` for a link click, a form submit or an Ajax request, `none` for a page or URL the test starts itself. Tests that invoke listeners therefore pass with the listener in place, and tests that set `sec-fetch-site` themselves no longer have to. A header the test sets is kept, so a test that sets `same-site` now gets that request aborted, as a browser would: set `same-origin` instead, or configure `setSameSiteAllowed(true)` on the policy. `WicketTester#setFetchMetadataEnabled(false)` sends no Fetch Metadata, to test a client without it. `WebSocketTester` opens its connections with the headers of a same-origin handshake.
 
+## Stored pages are encrypted by default
+
+`StoreSettings#isEncrypted()` is now `true` by default, so the default page manager encrypts a page before `DiskPageStore` writes it to disk. Before, the serialized page was written as it was: the values in its models could be read in the file, and a changed file was handed to Java deserialization. A page that was changed on disk is now treated as if it were no longer stored.
+
+The pages are encrypted with AES-256-GCM and a random key that is kept in the user's session. Nothing has to be configured. This affects:
+
+- an application that reads the files of the page store itself, or that shares them with something that doesn't have the session. It can no longer read the pages;
+- an application that overrides `DefaultPageManagerProvider#newPersistentStore()`. Its store now gets encrypted pages. A store that has to read the content of a page needs the encryption turned off;
+- an application that overrides `DefaultPageManagerProvider#newSerializingStore()` to keep pages that are not serialized. `CryptingPageStore` accepts serialized pages only and throws an exception for others, which `AsynchronousPageStore` logs, so these pages are not stored. Turn the encryption off.
+
+An application with an `IPageManagerProvider` of its own that doesn't extend `DefaultPageManagerProvider` is not affected. To store the pages without encryption, call this in `init()`:
+
+```java
+getStoreSettings().setEncrypted(false);
+```
+
 ## Byte ranges: suffix ranges in `CONTENT_RANGE_STARTBYTE`, and 416 for unsatisfiable ranges
 
 `AbstractResource` now answers the byte ranges of RFC 9110 the way it defines them ([#1676](https://github.com/apache/wicket/issues/1676)). A suffix range such as `bytes=-500` gets the last 500 bytes, where it got the first 501. A range that starts at or past the end of the content gets `416 Range Not Satisfiable` with `Content-Range: bytes */<length>`, no body and caching disabled, where it got a 206 with an empty body. An invalid range such as `bytes=20-10`, or a header that cannot be parsed, is ignored and the whole content is served with 200, where it got a wrong part of the content or a 500. Of a header with several ranges only the first is served, as before; if it starts past the end, the whole content is served with 200.
@@ -303,6 +319,20 @@ An `IResource` that does not extend `AbstractResource` replaces it with `WebResp
 A browser ignores the header when it is sent twice. Code that adds it with `addHeader`, in a page or a request cycle listener for example, must use `setHeader` now. If a proxy adds the header, turn Wicket's header off with `CorpMode.DISABLED`.
 
 Wicket keeps a value that the response already has when the request reaches it, for example from a filter in front of Wicket. Spring Security is different: by default it adds its headers at the end of the request, and only those that the response does not have yet. If you set `Cross-Origin-Resource-Policy` there, turn Wicket's header off with `CorpMode.DISABLED` or set the same mode in Wicket. Otherwise the response has `same-site` instead of your value, even if your value is stricter.
+
+## `CookieUtils` saves cookies as `HttpOnly` by default
+
+`CookieDefaults#isHttpOnly()` is now `true` by default, so the scripts of a page can no longer read a cookie that is saved with `CookieUtils`. Before, a script that is injected into a page could read the value and send it away.
+
+An application that reads such a cookie in its own JavaScript turns it off for that cookie:
+
+```java
+CookieDefaults defaults = new CookieDefaults();
+defaults.setHttpOnly(false);
+new CookieUtils(defaults).save("theme", "dark");
+```
+
+A cookie that the application creates itself and adds to the response is not changed.
 
 ## The strict Content Security Policy has the embedding protection
 
