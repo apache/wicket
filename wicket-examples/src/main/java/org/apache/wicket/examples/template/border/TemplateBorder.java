@@ -19,6 +19,8 @@ package org.apache.wicket.examples.template.border;
 import org.apache.wicket.examples.template.Banner;
 import org.apache.wicket.examples.template.Banner1;
 import org.apache.wicket.examples.template.Banner2;
+import org.apache.wicket.markup.head.CssHeaderItem;
+import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.html.border.Border;
 import org.apache.wicket.markup.html.link.BookmarkablePageLink;
 import org.apache.wicket.markup.html.link.Link;
@@ -59,5 +61,12 @@ public class TemplateBorder extends Border
 		});
 		addToBorder(new BookmarkablePageLink<>("page1Link", Page1.class));
 		addToBorder(new BookmarkablePageLink<>("page2Link", Page2.class));
+	}
+
+	@Override
+	public void renderHead(IHeaderResponse response)
+	{
+		super.renderHead(response);
+		response.render(CssHeaderItem.forUrl("template/style.css"));
 	}
 }
