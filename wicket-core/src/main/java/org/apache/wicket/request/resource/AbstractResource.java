@@ -528,6 +528,9 @@ public abstract class AbstractResource implements IResource
 		 * Returns how long this resource may be cached for.
 		 * <p/>
 		 * The special value Duration.NONE means caching is disabled.
+		 * <p/>
+		 * Unless a duration has been set, a response with an error code, or with a status code of 400
+		 * or above, is not cached, and any other response is cached for the default duration.
 		 * 
 		 * @return duration for caching
 		 * 
@@ -537,12 +540,21 @@ public abstract class AbstractResource implements IResource
 		public Duration getCacheDuration()
 		{
 			Duration duration = cacheDuration;
-			if (duration == null && Application.exists())
+			if (duration == null && isError())
+			{
+				duration = Duration.ZERO;
+			}
+			else if (duration == null && Application.exists())
 			{
 				duration = Application.get().getResourceSettings().getDefaultCacheDuration();
 			}
 
 			return duration;
+		}
+
+		private boolean isError()
+		{
+			return errorCode != null || (statusCode != null && statusCode >= 400);
 		}
 
 		/**
@@ -665,49 +677,52 @@ public abstract class AbstractResource implements IResource
 		// Get a "new" ResourceResponse to write a response
 		ResourceResponse data = newResourceResponse(attributes);
 
-		// is resource supposed to be cached?
-		if (this instanceof IStaticCacheableResource)
-		{
-			final IStaticCacheableResource cacheable = (IStaticCacheableResource)this;
-
-			// is caching enabled?
-			if (cacheable.isCachingEnabled())
-			{
-				// apply caching strategy to response
-				getCachingStrategy().decorateResponse(data, cacheable);
-			}
-		}
-		// set response header
-		setResponseHeaders(data, attributes);
-
-		if (takeRangeNotSatisfiable())
-		{
-			// a 416 has no body, whatever the resource would write
-			if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
-			{
-				partWriterCallback.discard();
-			}
-			return;
-		}
-
-		if (!data.dataNeedsToBeWritten(attributes) || data.getErrorCode() != null ||
-			needsBody(data.getStatusCode()) == false)
-		{
-			return;
-		}
-
-		if (data.getWriteCallback() == null)
-		{
-			throw new IllegalStateException("ResourceResponse#setWriteCallback() must be set.");
-		}
-
+		boolean writeStarted = false;
 		try
 		{
+			// is resource supposed to be cached?
+			if (this instanceof IStaticCacheableResource)
+			{
+				final IStaticCacheableResource cacheable = (IStaticCacheableResource)this;
+
+				// is caching enabled?
+				if (cacheable.isCachingEnabled() && !data.isError())
+				{
+					// apply caching strategy to response
+					getCachingStrategy().decorateResponse(data, cacheable);
+				}
+			}
+			// set response header
+			setResponseHeaders(data, attributes);
+
+			if (takeRangeNotSatisfiable() || !data.dataNeedsToBeWritten(attributes) ||
+				data.getErrorCode() != null || needsBody(data.getStatusCode()) == false)
+			{
+				return;
+			}
+
+			if (data.getWriteCallback() == null)
+			{
+				throw new IllegalStateException("ResourceResponse#setWriteCallback() must be set.");
+			}
+
+			writeStarted = true;
 			data.getWriteCallback().writeData(attributes);
 		}
 		catch (IOException iox)
 		{
 			throw new WicketRuntimeException(iox);
+		}
+		finally
+		{
+			if (!writeStarted)
+			{
+				takeRangeNotSatisfiable();
+				if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
+				{
+					partWriterCallback.discard();
+				}
+			}
 		}
 	}
 
@@ -783,24 +798,34 @@ public abstract class AbstractResource implements IResource
 
 	protected void setRequestRangeMetaData(WebRequest webRequest)
 	{
-		String rangeHeader = webRequest.getHeader("range");
+		RequestCycle requestCycle = RequestCycle.get();
+		if (requestCycle == null)
+		{
+			return;
+		}
 
-		// The content range header is only be calculated if a range is given
+		String rangeHeader = webRequest.getHeader("range");
+		long[] range = null;
+		boolean severalRanges = false;
+
+		// The content range header is only calculated if a range is given
 		if (!Strings.isEmpty(rangeHeader))
 		{
 			List<String> rangeSpecs = byteRangeSpecs(rangeHeader);
 
 			// support only the first range (WICKET-5995)
-			long[] range = rangeSpecs.isEmpty() ? null : parseByteRangeSpec(rangeSpecs.get(0));
-
-			// Make the content range information available for the whole request cycle. An
-			// invalid range clears what an earlier resource of the request cycle may have left.
-			RequestCycle requestCycle = RequestCycle.get();
-			requestCycle.setMetaData(CONTENT_RANGE_STARTBYTE, range != null ? range[0] : null);
-			requestCycle.setMetaData(CONTENT_RANGE_ENDBYTE, range != null ? range[1] : null);
-			requestCycle.setMetaData(SEVERAL_RANGES,
-				range != null && rangeSpecs.size() > 1 ? Boolean.TRUE : null);
+			if (!rangeSpecs.isEmpty())
+			{
+				range = parseByteRangeSpec(rangeSpecs.get(0));
+				severalRanges = range != null && rangeSpecs.size() > 1;
+			}
 		}
+
+		// Make the content range information available for the whole request cycle. An absent or
+		// invalid range clears what an earlier resource of the request cycle may have left.
+		requestCycle.setMetaData(CONTENT_RANGE_STARTBYTE, range != null ? range[0] : null);
+		requestCycle.setMetaData(CONTENT_RANGE_ENDBYTE, range != null ? range[1] : null);
+		requestCycle.setMetaData(SEVERAL_RANGES, severalRanges ? Boolean.TRUE : null);
 	}
 
 	/**
