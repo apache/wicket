@@ -17,6 +17,7 @@
 package org.apache.wicket.util.file;
 
 import java.io.IOException;
+import java.nio.file.InvalidPathException;
 
 import org.apache.wicket.util.resource.FileResourceStream;
 import org.apache.wicket.util.resource.IResourceStream;
@@ -59,24 +60,61 @@ public class Path implements IResourceFinder
 	}
 
 	/**
-	 * Looks for {@code pathname} in the provided {@code folder}.
+	 * Looks for {@code pathname} in the provided {@code folder}. Returns {@code null} if
+	 * {@code pathname} is {@code null}, empty, invalid, points to a directory, or resolves outside
+	 * {@code folder} (including through {@code ..} segments or symbolic links).
 	 *
 	 * @param clazz
-	 *      The class requesting the resource stream
+	 *            The class requesting the resource stream
 	 * @param pathname
-	 *      the path to the needed resource. Must be relative to {@code folder}
+	 *            the path to the needed resource. Must be relative to {@code folder}
 	 * @see org.apache.wicket.util.file.IResourceFinder#find(Class, String)
 	 */
 	@Override
 	public IResourceStream find(final Class<?> clazz, final String pathname)
 	{
-		final File file = new File(folder, pathname);
-
-		if (file.exists())
+		if (pathname == null || pathname.isEmpty() || pathname.indexOf('\0') >= 0)
 		{
-			return new FileResourceStream(file);
+			return null;
 		}
-		else
+		if (pathname.startsWith("\\\\") || pathname.startsWith("//") ||
+			(pathname.length() >= 2 && Character.isLetter(pathname.charAt(0)) &&
+				pathname.charAt(1) == ':'))
+		{
+			return null;
+		}
+
+		String relativeName = pathname;
+		if (relativeName.startsWith("/") || relativeName.startsWith("\\"))
+		{
+			relativeName = relativeName.substring(1);
+		}
+		if (relativeName.isEmpty())
+		{
+			return null;
+		}
+
+		try
+		{
+			java.nio.file.Path baseReal = folder.toPath().toRealPath();
+			java.nio.file.Path relative = java.nio.file.Path.of(relativeName);
+			if (relative.getRoot() != null)
+			{
+				return null;
+			}
+			java.nio.file.Path candidate = baseReal.resolve(relative).normalize();
+			if (!candidate.startsWith(baseReal) || !java.nio.file.Files.isRegularFile(candidate))
+			{
+				return null;
+			}
+			java.nio.file.Path realCandidate = candidate.toRealPath();
+			if (!realCandidate.startsWith(baseReal))
+			{
+				return null;
+			}
+			return new FileResourceStream(new File(realCandidate.toFile()));
+		}
+		catch (InvalidPathException | IOException ex)
 		{
 			return null;
 		}
