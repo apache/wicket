@@ -847,7 +847,7 @@ class PackageMapperTest extends AbstractMapperTest
 			getRequest(Url.parse(MOUNT_PATH + "/PackageMapperTest$AbstractNestedPage"))));
 		assertThat(inspectingMapper.mapRequest(
 			getRequest(Url.parse(MOUNT_PATH + "/PackageMapperTest$OuterPage"))))
-			.isInstanceOf(RenderPageRequestHandler.class);
+				.isInstanceOf(RenderPageRequestHandler.class);
 
 		assertEquals(List.of(OuterPage.class), checkedClasses);
 	}

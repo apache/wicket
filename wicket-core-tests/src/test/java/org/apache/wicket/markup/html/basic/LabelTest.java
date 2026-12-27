@@ -35,7 +35,7 @@ class LabelTest extends WicketTestCase
 	 */
 	@Test
 	@Tag(WicketTestTag.RAW_MARKUP_SINK)
-    void labelWithEscapeMarkup() throws Exception
+	void labelWithEscapeMarkup() throws Exception
 	{
 		executeTest(LabelWithEscapeMarkupPage.class, "LabelWithEscapeMarkupPageExpectedResult.html");
 	}
@@ -47,7 +47,7 @@ class LabelTest extends WicketTestCase
 	 */
 	@Test
 	@Tag(WicketTestTag.RAW_MARKUP_SINK)
-    void labelWithoutEscapeMarkup() throws Exception
+	void labelWithoutEscapeMarkup() throws Exception
 	{
 		executeTest(LabelWithoutEscapeMarkupPage.class,
 			"LabelWithoutEscapeMarkupPageExpectedResult.html");

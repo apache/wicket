@@ -52,8 +52,7 @@ import org.openqa.selenium.support.ui.WebDriverWait;
  */
 public abstract class IslandSeleniumTestCase extends JettyTestCaseDecorator
 {
-	private static final String MARK =
-		"document.querySelector(arguments[0]).__mark = arguments[1];";
+	private static final String MARK = "document.querySelector(arguments[0]).__mark = arguments[1];";
 
 	private static final String READ_MARK = """
 		var element = document.querySelector(arguments[0]);

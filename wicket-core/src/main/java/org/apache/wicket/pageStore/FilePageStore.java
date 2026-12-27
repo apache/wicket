@@ -77,7 +77,7 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	public FilePageStore(String applicationName, File fileStoreFolder, Bytes maxSizePerSession)
 	{
 		super(applicationName);
-		
+
 		this.folders = new NestedFolders(new File(fileStoreFolder, applicationName + "-filestore"));
 		this.maxSizePerSession = Args.notNull(maxSizePerSession, "maxSizePerSession");
 	}
@@ -258,7 +258,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 			{
 				if (!Files.remove(candidate.file()))
 				{
-					log.warn("cannot remove page data for session {} page {}", sessionIdentifier, candidate.file().getName());
+					log.warn("cannot remove page data for session {} page {}", sessionIdentifier, candidate.file()
+						.getName());
 				}
 			}
 		}
@@ -282,8 +283,7 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		return pageFiles;
 	}
 
-	private record PageFile(File file, long lastModified, long length)
-	{
+	private record PageFile(File file, long lastModified, long length) {
 		static final Comparator<PageFile> NEWEST_FIRST = Comparator
 			.comparingLong(PageFile::lastModified).reversed();
 	}
@@ -368,7 +368,7 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		try
 		{
 			UserDefinedFileAttributeView view = getAttributeView(file);
-			
+
 			ByteBuffer buffer = ByteBuffer.allocate(view.size(ATTRIBUTE_PAGE_TYPE));
 			view.read(ATTRIBUTE_PAGE_TYPE, buffer);
 			buffer.flip();

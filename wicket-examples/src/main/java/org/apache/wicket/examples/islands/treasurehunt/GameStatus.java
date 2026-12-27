@@ -19,7 +19,6 @@ package org.apache.wicket.examples.islands.treasurehunt;
 /**
  * The state of a game.
  */
-public enum GameStatus
-{
+public enum GameStatus {
 	RUNNING, WON, LOST
 }

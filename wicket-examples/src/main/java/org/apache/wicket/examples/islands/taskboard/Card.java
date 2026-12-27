@@ -41,8 +41,7 @@ import java.util.List;
 public record Card(String id, String title, String description, LocalDate due, String assigneeId,
 	List<String> labels, LocalDate completedOn) implements Serializable
 {
-	public Card
-	{
+	public Card {
 		labels = List.copyOf(labels);
 	}
 

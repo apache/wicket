@@ -28,6 +28,5 @@ import java.io.Serializable;
  * @param score
  *            the score
  */
-public record Score(String name, String colour, int score) implements Serializable
-{
+public record Score(String name, String colour, int score) implements Serializable {
 }

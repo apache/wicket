@@ -73,7 +73,7 @@ class DefaultPageManagerProviderTest extends WicketTestCase
 		CryptingPageStore crypting = assertInstanceOf(CryptingPageStore.class,
 			asynchronous.getDelegate());
 		DiskPageStore disk = (DiskPageStore)crypting.getDelegate();
-		
+
 		assertNotNull(disk);
 	}
 

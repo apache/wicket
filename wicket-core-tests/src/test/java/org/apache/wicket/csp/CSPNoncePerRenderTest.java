@@ -316,13 +316,11 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		}
 	}
 
-	private enum Phase
-	{
+	private enum Phase {
 		INITIALIZE, CONFIGURE, BEFORE_RENDER, RENDER_HEAD, AFTER_RENDER
 	}
 
-	private enum OnAjax
-	{
+	private enum OnAjax {
 		UPDATE, RENDER_TO_STRING, RENDER_PAGE
 	}
 

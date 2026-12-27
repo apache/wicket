@@ -70,7 +70,7 @@ public class ListenerLogData extends PageLogData
 		{
 			behaviorClass = null;
 		}
-		
+
 		final Component formSubmitter = optional(() -> {
 			if (component instanceof Form)
 			{
@@ -83,7 +83,9 @@ public class ListenerLogData extends PageLogData
 		{
 			submittingComponentClass = formSubmitter.getClass();
 			submittingComponentPath = formSubmitter.getPageRelativePath();
-		} else {
+		}
+		else
+		{
 			submittingComponentClass = null;
 			submittingComponentPath = null;
 		}

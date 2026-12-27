@@ -32,6 +32,5 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 @Retention(RetentionPolicy.RUNTIME)
 @Inherited
 @EnabledIfSystemProperty(named = "wicket.selenium", matches = "true")
-public @interface BrowserTest
-{
+public @interface BrowserTest {
 }

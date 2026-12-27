@@ -14,8 +14,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-module org.apache.wicket.tus {
-    requires org.slf4j;
+module org.apache.wicket.tus
+{
+	requires org.slf4j;
 
-    exports org.apache.wicket.tus;
+	exports org.apache.wicket.tus;
 }

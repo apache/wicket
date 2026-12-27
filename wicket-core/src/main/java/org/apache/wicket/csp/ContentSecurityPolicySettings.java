@@ -113,8 +113,7 @@ public class ContentSecurityPolicySettings<T>
 
 		cspHeaderWriter = new CSPHeaderWriter(this);
 
-		nonceCreator = () ->
-				application.getSecuritySettings().getRandomSupplier().getRandomBase64(NONCE_LENGTH);
+		nonceCreator = () -> application.getSecuritySettings().getRandomSupplier().getRandomBase64(NONCE_LENGTH);
 	}
 
 	public CSPHeaderWriter getHeaderWriter()

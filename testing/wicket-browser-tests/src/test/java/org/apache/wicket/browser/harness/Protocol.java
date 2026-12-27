@@ -23,8 +23,7 @@ package org.apache.wicket.browser.harness;
  * host other than {@code localhost} they send none, and resource isolation falls back on its other
  * policies.
  */
-public enum Protocol
-{
+public enum Protocol {
 	/** Plain HTTP/1.1. */
 	HTTP("http"),
 

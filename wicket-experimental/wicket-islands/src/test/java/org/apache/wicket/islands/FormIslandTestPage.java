@@ -34,12 +34,10 @@ public class FormIslandTestPage extends WebPage
 {
 	private static final long serialVersionUID = 1L;
 
-	public record Point(int x, int y) implements Serializable
-	{
+	public record Point(int x, int y) implements Serializable {
 	}
 
-	public record PickerProps(int max) implements Serializable
-	{
+	public record PickerProps(int max) implements Serializable {
 	}
 
 	final Model<Point> value = Model.of(new Point(1, 2));

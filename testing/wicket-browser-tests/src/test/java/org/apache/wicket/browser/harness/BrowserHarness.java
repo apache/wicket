@@ -85,8 +85,7 @@ public final class BrowserHarness implements BeforeAllCallback, BeforeEachCallba
 			.driver();
 	}
 
-	private record Driver(WebDriver driver) implements AutoCloseable
-	{
+	private record Driver(WebDriver driver) implements AutoCloseable {
 		@Override
 		public void close()
 		{

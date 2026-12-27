@@ -44,8 +44,7 @@ public class RoomEditPage extends WicketExamplePage
 	 * @param back
 	 *            the URL of the list
 	 */
-	public record RoomEditProps(Room room, String back)
-	{
+	public record RoomEditProps(Room room, String back) {
 	}
 
 	/**
@@ -58,8 +57,7 @@ public class RoomEditPage extends WicketExamplePage
 	 * @param capacity
 	 *            its new number of seats
 	 */
-	public record RoomChange(int id, String name, int capacity)
-	{
+	public record RoomChange(int id, String name, int capacity) {
 	}
 
 	/**
@@ -79,21 +77,21 @@ public class RoomEditPage extends WicketExamplePage
 
 		add(new Island<>("room", "room-edit", room.map(
 			current -> new RoomEditProps(current, urlFor(RoomsPage.class, null).toString())))
-			.onCall("save", RoomChange.class, (change, call) -> {
-				String name = change.name() == null ? "" : change.name().strip();
-				if (name.isEmpty())
-				{
-					throw call.reject("Give the room a name.");
-				}
-				if (change.capacity() < 1 || change.capacity() > MAX_CAPACITY)
-				{
-					throw call.reject("A room has between 1 and " + MAX_CAPACITY + " seats.");
-				}
-				if (change.id() != id || !Rooms.get().update(new Room(id, name, change.capacity())))
-				{
-					throw call.reject("The room is no longer there.");
-				}
-				setResponsePage(RoomsPage.class);
-			}));
+				.onCall("save", RoomChange.class, (change, call) -> {
+					String name = change.name() == null ? "" : change.name().strip();
+					if (name.isEmpty())
+					{
+						throw call.reject("Give the room a name.");
+					}
+					if (change.capacity() < 1 || change.capacity() > MAX_CAPACITY)
+					{
+						throw call.reject("A room has between 1 and " + MAX_CAPACITY + " seats.");
+					}
+					if (change.id() != id || !Rooms.get().update(new Room(id, name, change.capacity())))
+					{
+						throw call.reject("The room is no longer there.");
+					}
+					setResponsePage(RoomsPage.class);
+				}));
 	}
 }

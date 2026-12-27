@@ -26,6 +26,5 @@ import java.io.Serializable;
  * @param dates
  *            the days it is booked
  */
-public record Booking(int roomId, DateRange dates) implements Serializable
-{
+public record Booking(int roomId, DateRange dates) implements Serializable {
 }

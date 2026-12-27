@@ -166,8 +166,7 @@ class AngularRoomsPageTest
 	{
 		book(range("2026-12-15T23:30:00.000Z", "2026-12-17T23:30:00.000Z"));
 
-		assertFalse(tester.getFeedbackMessages(message -> message.getLevel() ==
-			FeedbackMessage.ERROR).isEmpty());
+		assertFalse(tester.getFeedbackMessages(message -> message.getLevel() == FeedbackMessage.ERROR).isEmpty());
 		assertTrue(Rooms.get().bookings().isEmpty());
 	}
 

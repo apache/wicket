@@ -51,8 +51,7 @@ public class SessionHandleStore implements IIslandHandleStore
 		private static final long serialVersionUID = 1L;
 	};
 
-	private record Issued(String endpointId, Serializable context) implements Serializable
-	{
+	private record Issued(String endpointId, Serializable context) implements Serializable {
 	}
 
 	private static final class Handles implements Serializable

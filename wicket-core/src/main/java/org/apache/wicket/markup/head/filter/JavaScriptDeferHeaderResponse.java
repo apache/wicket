@@ -58,29 +58,38 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 	{
 		super(response);
 	}
-	
+
 	@Override
 	public void render(HeaderItem item)
 	{
-		if (RequestCycle.get().find(AjaxRequestTarget.class).isEmpty()) {
-			while (item instanceof IWrappedHeaderItem) {
+		if (RequestCycle.get().find(AjaxRequestTarget.class).isEmpty())
+		{
+			while (item instanceof IWrappedHeaderItem)
+			{
 				item = ((IWrappedHeaderItem)item).getWrapped();
 			}
 
-			if (item instanceof AbstractJavaScriptReferenceHeaderItem) {
+			if (item instanceof AbstractJavaScriptReferenceHeaderItem)
+			{
 				((AbstractJavaScriptReferenceHeaderItem)item).setDefer(true);
-			} else if (item instanceof JavaScriptContentHeaderItem content) {
+			}
+			else if (item instanceof JavaScriptContentHeaderItem content)
+			{
 				item = new NativeOnDomContentLoadedHeaderItem(content.getJavaScript())
 					.setNonce(content.getNonce());
-			} else if (item instanceof OnDomReadyHeaderItem domReady) {
+			}
+			else if (item instanceof OnDomReadyHeaderItem domReady)
+			{
 				item = new NativeOnDomContentLoadedHeaderItem(domReady.getJavaScript())
 					.setNonce(domReady.getNonce());
-			} else if (item instanceof OnLoadHeaderItem load) {
+			}
+			else if (item instanceof OnLoadHeaderItem load)
+			{
 				item = new NativeOnLoadHeaderItem(load.getJavaScript())
 					.setNonce(load.getNonce());
 			}
 		}
-		
+
 		super.render(item);
 	}
 
@@ -119,7 +128,7 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			}
 		}
 	}
-	
+
 	/**
 	 * A specialization that uses native "load" events without dependency to external JavaScript 
 	 */
@@ -153,5 +162,5 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 					"window.addEventListener('load', function() { " + js + "; });", attributes);
 			}
 		}
-	}	
+	}
 }

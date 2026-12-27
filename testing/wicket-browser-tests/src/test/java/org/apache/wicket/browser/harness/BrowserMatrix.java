@@ -33,8 +33,7 @@ import org.junit.jupiter.params.provider.ArgumentsSource;
 @Retention(RetentionPolicy.RUNTIME)
 @ParameterizedTest(name = "{0}, {1}, {2}")
 @ArgumentsSource(MatrixProvider.class)
-public @interface BrowserMatrix
-{
+public @interface BrowserMatrix {
 	/**
 	 * @return the protocols to run the test with
 	 */

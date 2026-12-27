@@ -182,8 +182,7 @@ final class DeviceBinding implements Serializable
 	 * @param validUntil
 	 *            until when it is accepted
 	 */
-	record Expiring(String value, Instant validUntil) implements Serializable
-	{
+	record Expiring(String value, Instant validUntil) implements Serializable {
 		/**
 		 * @param candidate
 		 *            the value to check, may be {@code null}

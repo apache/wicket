@@ -73,27 +73,27 @@ public abstract class EditCardPanel extends Panel
 			.setLabel(Model.of("Title")));
 		form.add(new RichTextField("description", LambdaModel.of(form.getModel(),
 			CardForm::getDescription, CardForm::setDescription)).setLabel(Model.of("Description"))
-			.add(StringValidator.maximumLength(MAX_DESCRIPTION))
-			.add(new AjaxFormComponentUpdatingBehavior("change")
-			{
-				private static final long serialVersionUID = 1L;
-
-				@Override
-				protected void updateAjaxAttributes(AjaxRequestAttributes attributes)
+				.add(StringValidator.maximumLength(MAX_DESCRIPTION))
+				.add(new AjaxFormComponentUpdatingBehavior("change")
 				{
-					super.updateAjaxAttributes(attributes);
-					attributes.setThrottlingSettings(
-						new ThrottlingSettings(Duration.ofMillis(300), false));
-				}
+					private static final long serialVersionUID = 1L;
 
-				@Override
-				protected void onUpdate(AjaxRequestTarget target)
-				{
-				}
-			}));
+					@Override
+					protected void updateAjaxAttributes(AjaxRequestAttributes attributes)
+					{
+						super.updateAjaxAttributes(attributes);
+						attributes.setThrottlingSettings(
+							new ThrottlingSettings(Duration.ofMillis(300), false));
+					}
+
+					@Override
+					protected void onUpdate(AjaxRequestTarget target)
+					{
+					}
+				}));
 		form.add(new DueDateField("due",
 			LambdaModel.of(form.getModel(), CardForm::getDue, CardForm::setDue))
-			.setLabel(Model.of("Due")));
+				.setLabel(Model.of("Due")));
 		form.add(new DropDownChoice<>("assigneeId",
 			board.map(current -> current.members().stream().map(Member::id).toList()),
 			new ChoiceRenderer<String>()

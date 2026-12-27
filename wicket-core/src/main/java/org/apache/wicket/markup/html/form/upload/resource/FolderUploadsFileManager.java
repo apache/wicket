@@ -44,143 +44,144 @@ import org.apache.wicket.util.lang.Args;
 public class FolderUploadsFileManager implements IUploadsFileManager
 {
 
-    private final File folder;
+	private final File folder;
 
-    public FolderUploadsFileManager(File folder)
-    {
-        Args.notNull(folder, "folder");
-        if (!folder.exists())
-        {
-            try
-            {
-                Files.createDirectories(folder.toPath().toAbsolutePath().normalize().getParent());
-                Files.createDirectories(folder.toPath(), ownerOnly(folder.toPath(), "rwx------"));
-            }
-            catch (IOException e)
-            {
-                throw new WicketRuntimeException(e);
-            }
-        }
-        else if (folder.exists() && !folder.isDirectory())
-        {
-            throw new IllegalArgumentException("Not a folder : " + folder.getAbsolutePath());
-        }
-        this.folder = folder;
-    }
+	public FolderUploadsFileManager(File folder)
+	{
+		Args.notNull(folder, "folder");
+		if (!folder.exists())
+		{
+			try
+			{
+				Files.createDirectories(folder.toPath().toAbsolutePath().normalize().getParent());
+				Files.createDirectories(folder.toPath(), ownerOnly(folder.toPath(), "rwx------"));
+			}
+			catch (IOException e)
+			{
+				throw new WicketRuntimeException(e);
+			}
+		}
+		else if (folder.exists() && !folder.isDirectory())
+		{
+			throw new IllegalArgumentException("Not a folder : " + folder.getAbsolutePath());
+		}
+		this.folder = folder;
+	}
 
-    public File getFolder() {
-        return folder;
-    }
+	public File getFolder()
+	{
+		return folder;
+	}
 
-    /**
-     * Returns the canonical path for a directory for use in path traversal checks.
-     * Uses {@code toRealPath()} when the directory exists; falls back to
-     * {@code toAbsolutePath().normalize()} only when the directory does not yet exist
-     * (e.g. an upload sub-folder that will be created during {@link #save}).
-     * Other {@link IOException} subtypes (e.g. permission errors) are intentionally
-     * re-thrown so they are not silently swallowed.
-     */
-    private static Path getPathForComparison(java.io.File dir) throws IOException
-    {
-        try
-        {
-            return dir.toPath().toRealPath();
-        }
-        catch (NoSuchFileException e)
-        {
-            return dir.toPath().toAbsolutePath().normalize();
-        }
-    }
+	/**
+	 * Returns the canonical path for a directory for use in path traversal checks.
+	 * Uses {@code toRealPath()} when the directory exists; falls back to
+	 * {@code toAbsolutePath().normalize()} only when the directory does not yet exist
+	 * (e.g. an upload sub-folder that will be created during {@link #save}).
+	 * Other {@link IOException} subtypes (e.g. permission errors) are intentionally
+	 * re-thrown so they are not silently swallowed.
+	 */
+	private static Path getPathForComparison(java.io.File dir) throws IOException
+	{
+		try
+		{
+			return dir.toPath().toRealPath();
+		}
+		catch (NoSuchFileException e)
+		{
+			return dir.toPath().toAbsolutePath().normalize();
+		}
+	}
 
-    /**
-     * Validates {@code uploadFieldId} and {@code fileName} against the base folder to
-     * prevent path traversal, and returns the fully resolved, canonical target file.
-     *
-     * @throws SecurityException if either component would escape the base folder
-     */
-    private java.io.File resolveTargetFile(String uploadFieldId, String fileName)
-            throws IOException
-    {
-        Path baseFolderPath = getFolder().toPath().toRealPath();
-        java.io.File uploadFieldFolder = new File(getFolder(), uploadFieldId).getCanonicalFile();
-        if (!uploadFieldFolder.toPath().startsWith(baseFolderPath))
-        {
-            throw new SecurityException("Path traversal detected in uploadFieldId");
-        }
-        java.io.File target = new File(uploadFieldFolder, fileName).getCanonicalFile();
-        Path uploadFieldFolderPath = getPathForComparison(uploadFieldFolder);
-        if (!target.toPath().startsWith(uploadFieldFolderPath))
-        {
-            throw new SecurityException("Path traversal detected in file name");
-        }
-        return target;
-    }
+	/**
+	 * Validates {@code uploadFieldId} and {@code fileName} against the base folder to
+	 * prevent path traversal, and returns the fully resolved, canonical target file.
+	 *
+	 * @throws SecurityException if either component would escape the base folder
+	 */
+	private java.io.File resolveTargetFile(String uploadFieldId, String fileName)
+		throws IOException
+	{
+		Path baseFolderPath = getFolder().toPath().toRealPath();
+		java.io.File uploadFieldFolder = new File(getFolder(), uploadFieldId).getCanonicalFile();
+		if (!uploadFieldFolder.toPath().startsWith(baseFolderPath))
+		{
+			throw new SecurityException("Path traversal detected in uploadFieldId");
+		}
+		java.io.File target = new File(uploadFieldFolder, fileName).getCanonicalFile();
+		Path uploadFieldFolderPath = getPathForComparison(uploadFieldFolder);
+		if (!target.toPath().startsWith(uploadFieldFolderPath))
+		{
+			throw new SecurityException("Path traversal detected in file name");
+		}
+		return target;
+	}
 
-    @Override
-    public String store(FileUpload fileItem, String uploadFieldId)
-    {
-        String fileName = UUID.randomUUID().toString();
-        write(fileItem, uploadFieldId, fileName);
-        return fileName;
-    }
+	@Override
+	public String store(FileUpload fileItem, String uploadFieldId)
+	{
+		String fileName = UUID.randomUUID().toString();
+		write(fileItem, uploadFieldId, fileName);
+		return fileName;
+	}
 
-    /**
-     * @deprecated files saved under their client file name replace each other when they share it.
-     *             Use {@link #store(FileUpload, String)} instead.
-     */
-    @Deprecated(since = "11.0.0", forRemoval = true)
-    @SuppressWarnings("removal")
-    @Override
-    public void save(FileUpload fileItem, String uploadFieldId)
-    {
-        write(fileItem, uploadFieldId, fileItem.getClientFileName());
-    }
+	/**
+	 * @deprecated files saved under their client file name replace each other when they share it.
+	 *             Use {@link #store(FileUpload, String)} instead.
+	 */
+	@Deprecated(since = "11.0.0", forRemoval = true)
+	@SuppressWarnings("removal")
+	@Override
+	public void save(FileUpload fileItem, String uploadFieldId)
+	{
+		write(fileItem, uploadFieldId, fileItem.getClientFileName());
+	}
 
-    private void write(FileUpload fileItem, String uploadFieldId, String fileName)
-    {
-        try
-        {
-            Path target = resolveTargetFile(uploadFieldId, fileName).toPath();
-            Files.createDirectories(target.getParent(), ownerOnly(target, "rwx------"));
-            try (InputStream in = fileItem.getInputStream())
-            {
-                // only creates the file: an interrupt of the thread would close this channel
-                Files.newByteChannel(target,
-                    Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
-                    ownerOnly(target, "rw-------")).close();
-                try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.WRITE,
-                    StandardOpenOption.TRUNCATE_EXISTING))
-                {
-                    IOUtils.copy(in, out);
-                }
-            }
-        }
-        catch (IOException e)
-        {
-            throw new WicketRuntimeException(e);
-        }
-    }
+	private void write(FileUpload fileItem, String uploadFieldId, String fileName)
+	{
+		try
+		{
+			Path target = resolveTargetFile(uploadFieldId, fileName).toPath();
+			Files.createDirectories(target.getParent(), ownerOnly(target, "rwx------"));
+			try (InputStream in = fileItem.getInputStream())
+			{
+				// only creates the file: an interrupt of the thread would close this channel
+				Files.newByteChannel(target,
+					Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE),
+					ownerOnly(target, "rw-------")).close();
+				try (OutputStream out = Files.newOutputStream(target, StandardOpenOption.WRITE,
+					StandardOpenOption.TRUNCATE_EXISTING))
+				{
+					IOUtils.copy(in, out);
+				}
+			}
+		}
+		catch (IOException e)
+		{
+			throw new WicketRuntimeException(e);
+		}
+	}
 
-    private static FileAttribute<?>[] ownerOnly(Path path, String permissions)
-    {
-        if (!path.getFileSystem().supportedFileAttributeViews().contains("posix"))
-        {
-            return new FileAttribute<?>[0];
-        }
-        return new FileAttribute<?>[] {
-            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
-    }
+	private static FileAttribute<?>[] ownerOnly(Path path, String permissions)
+	{
+		if (!path.getFileSystem().supportedFileAttributeViews().contains("posix"))
+		{
+			return new FileAttribute<?>[0];
+		}
+		return new FileAttribute<?>[] {
+				PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
+	}
 
-    @Override
-    public File getFile(String uploadFieldId, String fileName)
-    {
-        try
-        {
-            return new File(resolveTargetFile(uploadFieldId, fileName));
-        }
-        catch (IOException e)
-        {
-            throw new WicketRuntimeException(e);
-        }
-    }
+	@Override
+	public File getFile(String uploadFieldId, String fileName)
+	{
+		try
+		{
+			return new File(resolveTargetFile(uploadFieldId, fileName));
+		}
+		catch (IOException e)
+		{
+			throw new WicketRuntimeException(e);
+		}
+	}
 }

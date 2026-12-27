@@ -45,8 +45,7 @@ public class RoomsEndpoint implements IPagelessEndpoint<Void, List<RoomsEndpoint
 	 * @param editUrl
 	 *            the URL of its edit screen
 	 */
-	public record RoomRow(int id, String name, int capacity, String editUrl)
-	{
+	public record RoomRow(int id, String name, int capacity, String editUrl) {
 	}
 
 	@Override

@@ -20,8 +20,7 @@ package org.apache.wicket.browser.harness;
  * The client-side Ajax engine of an application. The test server runs an application for each,
  * under the path {@link #path()}.
  */
-public enum Engine
-{
+public enum Engine {
 	/** {@code wicket-ajax-jquery.js}, the default. */
 	JQUERY("jquery"),
 

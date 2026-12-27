@@ -176,35 +176,30 @@ public class ResumableUploadResourceReference extends ResourceReference
 	public static final Duration DEFAULT_EMPTY_EXPIRY = UploadRegistry.DEFAULT_EMPTY_EXPIRY;
 
 	/** The number of uploads an owner has running at once at most, by default. */
-	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER =
-		UploadRegistry.DEFAULT_MAX_UPLOADS_PER_OWNER;
+	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER = UploadRegistry.DEFAULT_MAX_UPLOADS_PER_OWNER;
 
 	/** The number of files an owner stores in a period of time at most, by default. */
-	public static final int DEFAULT_MAX_STORED_FILES_PER_OWNER =
-		UploadRegistry.DEFAULT_MAX_STORED_FILES_PER_OWNER;
+	public static final int DEFAULT_MAX_STORED_FILES_PER_OWNER = UploadRegistry.DEFAULT_MAX_STORED_FILES_PER_OWNER;
 
 	/** The size of the files an owner stores in a period of time together at most, by default. */
 	public static final Bytes DEFAULT_MAX_STORED_BYTES_PER_OWNER = Bytes.bytes(
 		UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER);
 
 	/** The period of time the limits of the files an owner stores hold for, by default. */
-	public static final Duration DEFAULT_STORED_LIMIT_PERIOD =
-		UploadRegistry.DEFAULT_STORED_LIMIT_PERIOD;
+	public static final Duration DEFAULT_STORED_LIMIT_PERIOD = UploadRegistry.DEFAULT_STORED_LIMIT_PERIOD;
 
 	/** The space left free on the disk, by default. */
 	public static final Bytes DEFAULT_MIN_FREE_SPACE = Bytes.bytes(
 		UploadRegistry.DEFAULT_MIN_FREE_SPACE);
 
 	/** How often, at most, the requests look for uploads that expired, by default. */
-	public static final Duration DEFAULT_EXPIRY_CHECK_INTERVAL =
-		UploadRegistry.DEFAULT_EXPIRY_CHECK_INTERVAL;
+	public static final Duration DEFAULT_EXPIRY_CHECK_INTERVAL = UploadRegistry.DEFAULT_EXPIRY_CHECK_INTERVAL;
 
 	/** How long a request waits for another one writing the same upload, by default. */
 	public static final Duration DEFAULT_LOCK_TIMEOUT = UploadRegistry.DEFAULT_LOCK_TIMEOUT;
 
 	/** The length of the header {@code Upload-Metadata} at most, by default. */
-	public static final int DEFAULT_MAX_METADATA_LENGTH =
-		UploadRegistry.DEFAULT_MAX_METADATA_LENGTH;
+	public static final int DEFAULT_MAX_METADATA_LENGTH = UploadRegistry.DEFAULT_MAX_METADATA_LENGTH;
 
 	private final IUploadsFileManager fileManager;
 
@@ -1039,8 +1034,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/**
 	 * Hands a whole file to the file manager, as the {@link FileUpload} of a field.
 	 */
-	private record Receiver(IUploadsFileManager fileManager) implements IUploadReceiver
-	{
+	private record Receiver(IUploadsFileManager fileManager) implements IUploadReceiver {
 		@Override
 		public String receive(ResumableUpload upload, String uploadFieldId)
 		{

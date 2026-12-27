@@ -58,15 +58,13 @@ public class AngularDevServerModuleLoader implements IIslandModuleLoader
 
 	private volatile Check latest;
 
-	private record Files(boolean polyfills, boolean styles)
-	{
+	private record Files(boolean polyfills, boolean styles) {
 	}
 
 	/**
 	 * A question to the dev server, and the files known until it is answered.
 	 */
-	private record Check(CompletableFuture<Files> answer, Files previous, Instant started)
-	{
+	private record Check(CompletableFuture<Files> answer, Files previous, Instant started) {
 		Files files()
 		{
 			return previous == null ? answer.join() : answer.getNow(previous);

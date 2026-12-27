@@ -78,8 +78,7 @@ final class IslandCallFailureListener implements IRequestCycleListener
 	/**
 	 * Writes an Ajax response that holds nothing but the answer.
 	 */
-	private record AnswerHandler(String answer) implements IRequestHandler
-	{
+	private record AnswerHandler(String answer) implements IRequestHandler {
 		@Override
 		public void respond(IRequestCycle requestCycle)
 		{

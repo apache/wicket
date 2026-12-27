@@ -31,14 +31,14 @@ import org.apache.wicket.islands.PagelessCall;
  * comes from the call's handle. Moving a card invalidates it, so the chart fetches it again.
  */
 public class ThroughputEndpoint
-	implements IPagelessEndpoint<ThroughputEndpoint.ThroughputQuery, List<ThroughputEndpoint.Week>>
+	implements
+		IPagelessEndpoint<ThroughputEndpoint.ThroughputQuery, List<ThroughputEndpoint.Week>>
 {
 	/**
 	 * @param weeks
 	 *            the number of weeks, 1 to 26, ending with the current one
 	 */
-	public record ThroughputQuery(int weeks)
-	{
+	public record ThroughputQuery(int weeks) {
 	}
 
 	/**
@@ -47,8 +47,7 @@ public class ThroughputEndpoint
 	 * @param cards
 	 *            the number of cards completed in it
 	 */
-	public record Week(String week, int cards)
-	{
+	public record Week(String week, int cards) {
 	}
 
 	private static final DateTimeFormatter LABEL = DateTimeFormatter.ofPattern("MM-dd");

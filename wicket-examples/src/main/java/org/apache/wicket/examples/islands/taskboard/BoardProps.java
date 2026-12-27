@@ -29,8 +29,7 @@ import java.util.List;
  * @param columns
  *            the columns, in order
  */
-public record BoardProps(long version, List<ColumnProps> columns) implements Serializable
-{
+public record BoardProps(long version, List<ColumnProps> columns) implements Serializable {
 	/**
 	 * @param id
 	 *            the column

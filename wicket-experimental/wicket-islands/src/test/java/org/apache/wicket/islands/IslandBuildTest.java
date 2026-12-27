@@ -327,8 +327,7 @@ class IslandBuildTest extends IslandTestCase
 				BufferedReader in = new BufferedReader(
 					new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
 				String requested = in.readLine().split(" ")[1];
-				for (String line = in.readLine(); line != null && !line.isEmpty();
-					line = in.readLine())
+				for (String line = in.readLine(); line != null && !line.isEmpty(); line = in.readLine())
 				{
 				}
 				String status = requested.equals(path) ? "200 OK" : "404 Not Found";
