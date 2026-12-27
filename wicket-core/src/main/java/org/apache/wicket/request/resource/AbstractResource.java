@@ -526,6 +526,9 @@ public abstract class AbstractResource implements IResource
 		 * Returns how long this resource may be cached for.
 		 * <p/>
 		 * The special value Duration.NONE means caching is disabled.
+		 * <p/>
+		 * Unless a duration has been set, a response with an error code, or with a status code of 400
+		 * or above, is not cached, and any other response is cached for the default duration.
 		 * 
 		 * @return duration for caching
 		 * 
@@ -535,12 +538,21 @@ public abstract class AbstractResource implements IResource
 		public Duration getCacheDuration()
 		{
 			Duration duration = cacheDuration;
-			if (duration == null && Application.exists())
+			if (duration == null && isError())
+			{
+				duration = Duration.ZERO;
+			}
+			else if (duration == null && Application.exists())
 			{
 				duration = Application.get().getResourceSettings().getDefaultCacheDuration();
 			}
 
 			return duration;
+		}
+
+		private boolean isError()
+		{
+			return errorCode != null || (statusCode != null && statusCode >= 400);
 		}
 
 		/**
@@ -672,7 +684,7 @@ public abstract class AbstractResource implements IResource
 				final IStaticCacheableResource cacheable = (IStaticCacheableResource)this;
 
 				// is caching enabled?
-				if (cacheable.isCachingEnabled())
+				if (cacheable.isCachingEnabled() && !data.isError())
 				{
 					// apply caching strategy to response
 					getCachingStrategy().decorateResponse(data, cacheable);
