@@ -222,7 +222,7 @@ the source and JavaDoc jars to the Maven repository used by the Maven build
 tool as well. So there is actually no specific need to build Wicket yourself 
 from the distribution.
 
-When building using Maven 3, execute one of the following in the root folder:
+When building using Maven 3.9.0 or later, execute one of the following in the root folder:
 
  - mvn package
 
