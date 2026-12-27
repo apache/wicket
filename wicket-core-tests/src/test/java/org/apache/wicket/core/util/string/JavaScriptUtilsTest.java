@@ -118,4 +118,14 @@ class JavaScriptUtilsTest
 
 		assertThat(escaped).isEqualTo("a\\\\\\';b");
 	}
+
+	/**
+	 * A line terminator ends a string literal, so a value carrying one has to be escaped as well.
+	 */
+	@Test
+	void escapeQuotesEscapesLineTerminators()
+	{
+		assertThat(JavaScriptUtils.escapeQuotes("a\r\nb")).isEqualTo("a\\r\\nb");
+		assertThat(JavaScriptUtils.escapeQuotes("a\nb")).isEqualTo("a\\nb");
+	}
 }

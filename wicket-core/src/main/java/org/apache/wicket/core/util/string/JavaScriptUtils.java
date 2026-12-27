@@ -56,16 +56,20 @@ public class JavaScriptUtils
 	public static final String ATTR_INTEGRITY = "integrity";
 
 	/**
-	 * Escape the backslash and both quote characters, so that the value can be placed inside a
-	 * JavaScript string literal, e.g. the argument of an alert call.
+	 * Escape the backslash, both quote characters and the line terminators, so that the value can
+	 * be placed inside a JavaScript string literal, e.g. the argument of an alert call.
 	 * <p>
 	 * The backslash has to be escaped, and has to be escaped first. A value that already carries a
 	 * backslash immediately before a quote would otherwise end up with two backslashes in front of
 	 * that quote: the first escapes the second, the quote itself is left unescaped and closes the
 	 * literal, and whatever the value carries after that point is no longer text but script.
 	 * <p>
+	 * A carriage return and a line feed end a string literal too, and leave it unterminated rather
+	 * than closed, so a script carrying one does not parse and none of it runs.
+	 * <p>
 	 * Note: this method used to leave the backslash untouched. A caller that escaped the backslash
 	 * itself before calling this method now escapes it twice, and has to drop its own replacement.
+	 * The same goes for a caller that replaced the line terminators itself.
 	 * <p>
 	 * Note: JSON values need to escape only the double quote, so this method wont help.
 	 *
@@ -81,6 +85,8 @@ public class JavaScriptUtils
 			s = Strings.replaceAll(s, "\\", "\\\\");
 			s = Strings.replaceAll(s, "'", "\\'");
 			s = Strings.replaceAll(s, "\"", "\\\"");
+			s = Strings.replaceAll(s, "\r", "\\r");
+			s = Strings.replaceAll(s, "\n", "\\n");
 		}
 		return s;
 	}
