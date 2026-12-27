@@ -196,10 +196,10 @@
 		<mockito.version>5.25.0</mockito.version>
 		<objenesis.version>3.6</objenesis.version>
 		<openjson.version>1.0.13</openjson.version>
-		<owasp-java-html-sanitizer.version>20261110.1</owasp-java-html-sanitizer.version>
+		<owasp-java-html-sanitizer.version>20261223.1</owasp-java-html-sanitizer.version>
 		<selenium.version>4.55.0</selenium.version>
 		<slf4j.version>2.0.20</slf4j.version>
-		<spring.version>7.1.0</spring.version>
+		<spring.version>7.1.1</spring.version>
 		<wagon-ssh-external.version>3.5.3</wagon-ssh-external.version>
 		<weld.version>7.0.1.Final</weld.version>
 		<velocity-engine-core.version>2.5</velocity-engine-core.version>
@@ -215,14 +215,14 @@
 		<bom-builder3.version>1.3.4</bom-builder3.version>
 		<build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
-		<japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
+		<japicmp-maven-plugin.version>1.0.0</japicmp-maven-plugin.version>
 		<maven-archetype-plugin.version>3.4.1</maven-archetype-plugin.version>
 		<maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
 		<maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
 		<maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
 		<maven-eclipse-plugin.version>2.10</maven-eclipse-plugin.version>
-		<maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
+		<maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
 		<maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
 		<maven-install-plugin.version>3.2.0</maven-install-plugin.version>
 		<maven-invoker-plugin.version>3.10.1</maven-invoker-plugin.version>
@@ -233,7 +233,7 @@
 		<maven-remote-resources-plugin.version>3.3.0</maven-remote-resources-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
 		<maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
-		<maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+		<maven-source-plugin.version>3.5.0</maven-source-plugin.version>
 		<maven-toolchains-plugin.version>3.3.0</maven-toolchains-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
 		<spotless-maven-plugin.version>3.10.4</spotless-maven-plugin.version>
@@ -1167,7 +1167,7 @@
 							<configuration>
 								<rules>
 									<requireMavenVersion>
-										<version>3.6.0</version>
+										<version>3.9.0</version>
 									</requireMavenVersion>
 								</rules>
 							</configuration>
