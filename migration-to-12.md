@@ -166,6 +166,14 @@ To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpa
 
 Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
 
+## Mounted pages are not served with their class name in the URL
+
+A page that is mounted, directly or with its package, is served on its mount only. Before, every page could also be requested with a URL that contains the name of its class: after `mountPage("/admin", AdminPage.class)`, the URL `/wicket/bookmarkable/com.example.AdminPage` rendered the same page as `/admin`, and a rule for `/admin` in a servlet filter or a reverse proxy did not apply to it. Such a URL now gets a 404, also when it is a listener URL. The home page is served on `/` only.
+
+Pages that are not mounted, and pages whose mount has a required parameter that the URL does not contain, are served as before: Wicket generates such a URL for them itself.
+
+This affects links and bookmarks that were written by hand, or that were generated before the page was mounted. To serve mounted pages with their class name again, call `getSecuritySettings().setPageClassUrls(PageClassUrls.ALL)`. `setEnforceMounts(true)` still refuses these URLs for all pages, and is the same as `PageClassUrls.NONE`. `setEnforceMounts(false)` is the same as `PageClassUrls.ALL`, so remove that call to use the new default.
+
 ## CSRF protection is on by default
 
 `WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.

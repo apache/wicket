@@ -93,6 +93,7 @@ class ISecuritySettingsTest extends WicketTestCase
 	void enforceMountsWithCryptoMapper()
 	{
 		WebApplication app = tester.getApplication();
+		app.getSecuritySettings().setEnforceMounts(false);
 
 		IRequestHandler handler = new BookmarkablePageRequestHandler(
 			new PageProvider(UnknownPage.class));

@@ -19,14 +19,23 @@ package org.apache.wicket.core.request.mapper;
 import java.util.List;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.core.request.handler.BookmarkablePageRequestHandler;
+import org.apache.wicket.core.request.handler.PageProvider;
+import org.apache.wicket.request.IRequestHandler;
+import org.apache.wicket.request.IRequestMapper;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.component.IRequestablePage;
+import org.apache.wicket.request.mapper.ICompoundRequestMapper;
+import org.apache.wicket.request.mapper.IRequestMapperDelegate;
 import org.apache.wicket.request.mapper.info.PageComponentInfo;
 import org.apache.wicket.request.mapper.parameter.IPageParametersEncoder;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.mapper.parameter.PageParametersEncoder;
+import org.apache.wicket.settings.PageClassUrls;
 import org.apache.wicket.util.string.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Decodes and encodes the following URLs:
@@ -49,6 +58,8 @@ import org.apache.wicket.util.string.Strings;
  */
 public class BookmarkableMapper extends AbstractBookmarkableMapper
 {
+	private static final Logger log = LoggerFactory.getLogger(BookmarkableMapper.class);
+
 	/**
 	 * Construct.
 	 */
@@ -83,12 +94,13 @@ public class BookmarkableMapper extends AbstractBookmarkableMapper
 	@Override
 	protected UrlInfo parseRequest(Request request)
 	{
-		if (Application.exists())
+		PageClassUrls pageClassUrls = Application.exists()
+			? Application.get().getSecuritySettings().getPageClassUrls()
+			: PageClassUrls.ALL;
+
+		if (pageClassUrls == PageClassUrls.NONE)
 		{
-			if (Application.get().getSecuritySettings().getEnforceMounts())
-			{
-				return null;
-			}
+			return null;
 		}
 
 		if (matches(request))
@@ -128,10 +140,46 @@ public class BookmarkableMapper extends AbstractBookmarkableMapper
 					pageParameters.setLocale(resolveLocale());
 				}
 
+				if (pageClassUrls == PageClassUrls.UNMOUNTED && isMounted(pageClass, pageParameters))
+				{
+					log.debug("Page {} is mounted, so it is not served with a URL that contains its class name",
+						pageClass.getName());
+					return null;
+				}
+
 				return new UrlInfo(info, pageClass, pageParameters);
 			}
 		}
 		return null;
+	}
+
+	private static boolean isMounted(Class<? extends IRequestablePage> pageClass,
+		PageParameters pageParameters)
+	{
+		return isMounted(Application.get().getRootRequestMapper(),
+			new BookmarkablePageRequestHandler(new PageProvider(pageClass, pageParameters)));
+	}
+
+	private static boolean isMounted(IRequestMapper mapper, IRequestHandler page)
+	{
+		while (mapper instanceof IRequestMapperDelegate delegate)
+		{
+			mapper = delegate.getDelegateMapper();
+		}
+
+		if (mapper instanceof ICompoundRequestMapper compound)
+		{
+			for (IRequestMapper child : compound)
+			{
+				if (isMounted(child, page))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		return !(mapper instanceof BookmarkableMapper) && mapper.mapHandler(page) != null;
 	}
 
 	@Override

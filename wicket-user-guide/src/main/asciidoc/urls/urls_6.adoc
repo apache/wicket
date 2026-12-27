@@ -49,6 +49,10 @@ public final <T extends Page> void mountPage(final String path,final Class<T> pa
 }
 ----
 
+A mounted page is served on its mount only. A URL that contains the name of its class, such as _/wicket/bookmarkable/org.wicketTutorial.MountedPage_, gets a 404, so a rule for the path of the mount, for example in a servlet filter, applies to every URL of the page. Pages that are not mounted keep such a URL. The setting _getSecuritySettings().setPageClassUrls(PageClassUrls)_ changes this: with _ALL_ mounted pages can be requested with the name of their class as well, with _NONE_ no page can.
+
+WARNING: This does not replace an authorization strategy. When the mount has a required parameter and the URL does not contain it, the page is still served with a URL that contains the name of its class, because that is the URL Wicket generates in this case.
+
 Request mappers and the Application's method mount have been introduced in the previous chapter (<<requestProcessing.adoc#_the_director_of_request_processing_requestcycle,paragraph 9.3>>).
 
 === Using parameter placeholders with mounted pages

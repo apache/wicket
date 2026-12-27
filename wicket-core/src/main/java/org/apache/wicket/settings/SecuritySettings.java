@@ -74,7 +74,7 @@ public class SecuritySettings
 	 *
 	 * This setting basically disables {@link org.apache.wicket.core.request.mapper.BookmarkableMapper}
 	 */
-	private boolean enforceMounts = false;
+	private PageClassUrls pageClassUrls = PageClassUrls.UNMOUNTED;
 
 	/**
 	 * Represents the configuration for X-Content-Type-Options headers
@@ -231,13 +231,43 @@ public class SecuritySettings
 	 * Gets whether page mounts should be enforced. If {@code true}, requests for a page will be
 	 * allowed only if the page has been explicitly mounted in {@link Application#init() MyApplication#init()}.
 	 *
-	 * This setting basically disables {@link org.apache.wicket.core.request.mapper.BookmarkableMapper}
-	 *
-	 * @return Whether mounts should be enforced
+	 * @return {@code true} if {@link #getPageClassUrls()} is {@link PageClassUrls#NONE}
 	 */
 	public boolean getEnforceMounts()
 	{
-		return enforceMounts;
+		return pageClassUrls == PageClassUrls.NONE;
+	}
+
+	/**
+	 * Gets the pages that can be requested with a URL that contains the name of their class, such as
+	 * {@code /wicket/bookmarkable/com.example.MyPage}.
+	 *
+	 * @return the pages that such a URL can open, {@link PageClassUrls#UNMOUNTED} by default
+	 * @since 12.0.0
+	 */
+	public PageClassUrls getPageClassUrls()
+	{
+		return pageClassUrls;
+	}
+
+	/**
+	 * Sets the pages that can be requested with a URL that contains the name of their class, such as
+	 * {@code /wicket/bookmarkable/com.example.MyPage}. Anyone who knows or guesses the name of a page
+	 * class can write such a URL. It does not contain the path the page is mounted on, so a rule for
+	 * that path, for example in a servlet filter or a reverse proxy, does not apply to it.
+	 * <p>
+	 * This setting is not an authorization mechanism. Use an
+	 * {@link org.apache.wicket.authorization.IAuthorizationStrategy} to restrict access to a page.
+	 *
+	 * @param pageClassUrls
+	 *            the pages that such a URL can open
+	 * @return {@code this} object for chaining
+	 * @since 12.0.0
+	 */
+	public SecuritySettings setPageClassUrls(PageClassUrls pageClassUrls)
+	{
+		this.pageClassUrls = Args.notNull(pageClassUrls, "pageClassUrls");
+		return this;
 	}
 
 	/**
@@ -294,18 +324,19 @@ public class SecuritySettings
 	}
 
 	/**
-	 * Sets whether mounts should be enforced. If true, requests for mounted targets have to done
-	 * through the mounted paths. If, for instance, a bookmarkable page is mounted to a path, a
-	 * request to that same page via the bookmarkablePage parameter will be denied.
+	 * Sets whether mounts should be enforced. If {@code true}, no page can be requested with a URL
+	 * that contains the name of its class, whether the page is mounted or not. If {@code false},
+	 * every page can.
 	 *
 	 * @param enforce
-	 *            Whether mounts should be enforced
+	 *            {@code true} for {@link PageClassUrls#NONE}, {@code false} for
+	 *            {@link PageClassUrls#ALL}
 	 * @return {@code this} object for chaining
+	 * @see #setPageClassUrls(PageClassUrls)
 	 */
 	public SecuritySettings setEnforceMounts(boolean enforce)
 	{
-		enforceMounts = enforce;
-		return this;
+		return setPageClassUrls(enforce ? PageClassUrls.NONE : PageClassUrls.ALL);
 	}
 
 	/**
