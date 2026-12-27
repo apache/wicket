@@ -2521,8 +2521,9 @@
 		Event: {
 			idCounter: 0,
 
-			// maps element -> { eventType -> [{ fn, wrapper }] } so that remove() can
-			// find the wrapper registered for a given original handler in add()
+			// maps element -> { eventType -> [{ fn, wrapper, target }] } so that remove() can
+			// find the wrapper registered for a given original handler in add(), and the
+			// target it is bound to, which is not always the element
 			_listenerRegistry: (typeof(WeakMap) !== 'undefined') ? new WeakMap() : null,
 
 			getId: function (element) {
