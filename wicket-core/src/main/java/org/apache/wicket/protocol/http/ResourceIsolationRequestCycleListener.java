@@ -31,6 +31,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -67,6 +68,10 @@ import org.slf4j.LoggerFactory;
  * {@link FetchMetadataResourceIsolationPolicy} by default - the actions to take and the URL paths
  * that are exempted because they are intended to be used cross-site. A subclass is registered
  * through {@link ResourceIsolationConfiguration#setListenerFactory(java.util.function.Function)}.
+ * Besides listener invocations, the listener checks the renders of pages: a page can be reached
+ * from another origin by a navigation, but not be loaded by it in any other way. See
+ * {@link IResourceIsolationPolicy#isRenderAllowed}.
+ * <p>
  * An application must not add a listener of this class to its request cycle listeners itself:
  * {@link WebApplication} refuses to start when it finds one, whether the configuration is enabled
  * or not.
@@ -168,6 +173,8 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	 */
 	private String errorMessage = ERROR_MESSAGE;
 
+	private final boolean renderChecked;
+
 	private final Set<String> exemptedPaths = new HashSet<>();
 	
 	private final List<IResourceIsolationPolicy> resourceIsolationPolicies = new ArrayList<>();
@@ -230,6 +237,7 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 		this.disallowedOutcomeAction = configuration.getDisallowedOutcomeAction();
 		this.errorCode = configuration.getErrorCode();
 		this.errorMessage = configuration.getErrorMessage();
+		this.renderChecked = configuration.isRenderChecked();
 		this.exemptedPaths.addAll(configuration.getExemptedPaths());
 	}
 
@@ -390,9 +398,10 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	}
 
 	/**
-	 * Override to change the request handler types that are checked. Currently only action handlers
-	 * (form submits, link clicks, AJAX events) are checked, except those that implement
-	 * {@link IResourceIsolationExempt}.
+	 * Override to change the request handler types that are checked as a listener invocation.
+	 * Currently only action handlers (form submits, link clicks, AJAX events) are checked, except
+	 * those that implement {@link IResourceIsolationExempt}. Renders have a check of their own, see
+	 * {@link #isRenderChecked(RenderPageRequestHandler)}.
 	 *
 	 * @param handler
 	 *            the handler that is currently processing
@@ -406,13 +415,33 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	}
 
 	/**
+	 * Override to change which renders are checked. By default all are, except when the
+	 * configuration {@link ResourceIsolationConfiguration#setRenderChecked(boolean) turns the check
+	 * off} or the handler implements {@link IResourceIsolationExempt}.
+	 * <p>
+	 * The page has usually not been created yet, so {@link #isChecked(IRequestablePage)} is not
+	 * asked about it. To opt a page out here, look at
+	 * {@link RenderPageRequestHandler#getPageClass()}.
+	 *
+	 * @param handler
+	 *            the handler that is currently processing
+	 * @return true when the policies decide whether the page may be rendered
+	 * @since 12.0.0
+	 */
+	protected boolean isRenderChecked(RenderPageRequestHandler handler)
+	{
+		return renderChecked && !(handler instanceof IResourceIsolationExempt);
+	}
+
+	/**
 	 * Determines what the request does with the targeted page, so that the policies can distinguish
 	 * a render - which may legitimately be the result of a top-level navigation from another site -
 	 * from a listener invocation, which must never come from another site.
 	 * <p>
 	 * Note that {@link #isChecked(IRequestHandler)} excludes renders by default, so policies only
-	 * see {@link RequestType#RENDER} when that method is overridden to extend resource isolation to
-	 * page renders.
+	 * see {@link RequestType#RENDER} when that method is overridden to treat a render as a listener
+	 * invocation: the page is then created before it is checked, and a render none of the policies
+	 * can decide on gets the action for an unknown outcome.
 	 *
 	 * @param handler
 	 *            the handler that is currently processing
@@ -495,12 +524,55 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 				unknownOutcomeAction.apply(this, containerRequest, targetedPage);
 			}
 		}
+		else if (handler instanceof RenderPageRequestHandler renderHandler &&
+			isRenderChecked(renderHandler))
+		{
+			if (cycle.getRequest()
+				.getContainerRequest() instanceof HttpServletRequest containerRequest)
+			{
+				checkRender(containerRequest, renderHandler);
+			}
+		}
 		else
 		{
 			if (log.isTraceEnabled())
 				log.trace("Resolved handler {} is not checked, no CSRF check performed",
 					handler.getClass().getName());
 		}
+	}
+
+	private void checkRender(HttpServletRequest request, RenderPageRequestHandler handler)
+	{
+		// The container asks for the error page, whichever request failed.
+		if (request.getDispatcherType() == DispatcherType.ERROR ||
+			exemptedPaths.contains(request.getPathInfo()) || !isRenderDisallowed(request, handler))
+		{
+			return;
+		}
+
+		if (disallowedOutcomeAction == CsrfAction.ALLOW)
+		{
+			log.info("Page loaded by another origin, request URL: {}, action: allowed",
+				request.getRequestURL());
+			return;
+		}
+
+		log.info("Page loaded by another origin, request URL: {}, action: aborted with error {} {}",
+			request.getRequestURL(), errorCode, errorMessage);
+		throw new AbortWithHttpErrorCodeException(errorCode, errorMessage);
+	}
+
+	private boolean isRenderDisallowed(HttpServletRequest request, RenderPageRequestHandler handler)
+	{
+		for (IResourceIsolationPolicy policy : resourceIsolationPolicies)
+		{
+			ResourceIsolationOutcome outcome = policy.isRenderAllowed(request, handler);
+			if (!ResourceIsolationOutcome.UNKNOWN.equals(outcome))
+			{
+				return ResourceIsolationOutcome.DISALLOWED.equals(outcome);
+			}
+		}
+		return false;
 	}
 
 	/**

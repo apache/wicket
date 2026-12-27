@@ -517,12 +517,14 @@ for another origin to reach one is a vulnerability.
 
 Two things sit deliberately outside that boundary:
 
-- **Rendering a page is allowed.** A page may be reached by a simple top-level
-  navigation from anywhere, so that pages remain linkable from other sites. Only
-  the invocation of a listener is refused. This holds for every render, not only
-  for top-level navigations: a page reached as a subresource load, through
-  `fetch`, or inside an `<object>` or `<embed>` is not refused either, because
-  the listener does not consult a policy for renders at all. A page whose render
+- **Rendering a page is allowed.** A page may be reached by a navigation from
+  anywhere, so that pages remain linkable from other sites. A navigation in a
+  frame and a form on another site that posts to a page count as well. From
+  Wicket 12 on, the listener does refuse a page that another origin loads in any
+  other way: as a subresource, through `fetch`, or inside an `<object>` or
+  `<embed>`. That is defence in depth and not part of this boundary, because a
+  request without Fetch Metadata is always rendered. In Wicket 10 and 11 the
+  listener does not consult a policy for renders at all. A page whose render
   alone discloses something sensitive cannot rely on this listener.
 - **Sibling origins may be trusted explicitly.** `Sec-Fetch-Site: same-site`
   means a different origin on the same registrable domain and scheme, such as

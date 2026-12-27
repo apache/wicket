@@ -168,7 +168,7 @@ Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but kee
 
 ## CSRF protection is on by default
 
-`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.
+`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Navigating to a page is still allowed, so pages can still be linked to from other sites.
 
 The listener is configured through `getSecuritySettings().getResourceIsolationConfiguration()` in `init()`, and is created from that configuration when the application has been initialized:
 
@@ -198,6 +198,26 @@ By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Un
 - HTTP clients other than browsers, and proxies that remove these headers.
 
 `setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
+
+### Pages that another origin loads without navigating to them are aborted
+
+The listener also checks the render of a page. Another origin can still navigate to a page, in a tab or in an `<iframe>`, and a form on another site can still post to one. A page that another origin loads in any other way is aborted with `403 Forbidden` before the page is created. This affects:
+
+- a page that another origin loads through `fetch` or `XMLHttpRequest`, for example one that renders a feed or a fragment. Another subdomain or port of the same site is another origin too;
+- a page that another origin uses as a script, a stylesheet or an image, or embeds with `<object>` or `<embed>`. An identity provider that signs the user out by loading a page of the application as an image is one case.
+
+A request without Fetch Metadata is rendered as before, so crawlers, monitoring and other clients that are not browsers are not affected.
+
+`setRenderChecked(false)` turns this check off and keeps the protection of listeners. To let other origins load only some pages, put a policy in front that returns `ALLOWED` for them from `IResourceIsolationPolicy#isRenderAllowed`:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new PublicPagesPolicy(), new FetchMetadataResourceIsolationPolicy());
+```
+
+`addExemptedPaths` lets these requests in as well, but it also lets any origin invoke the listeners of the pages at these paths.
+
+A subclass of the listener that overrides `isChecked(IRequestHandler)` to check renders as well, as the user guide of Wicket 11 describes, keeps working and is no longer needed. It creates the page before checking it, and by default it aborts every request for a page that carries no Fetch Metadata. A subclass that opts pages out with `isChecked(IRequestablePage)` has to opt them out of this check as well, with `isRenderChecked(RenderPageRequestHandler)`: the page has not been created yet when that is asked, but its class is known.
 
 ### WebSocket connections
 
