@@ -144,6 +144,8 @@ Wicket.Ajax.get({ u: url, pre: ["return confirm('Delete it?');"] });
 Wicket.Ajax.get({ u: url, pre: [ function (attrs) { return confirm('Delete it?'); } ] });
 ```
 
+In `postprocessConfiguration(...)`, wrap the function in a `JSONFunction`, because a plain string is written as a string: `attributesJson.append("pre", new JSONFunction("function(attrs) { return confirm('Delete it?'); }"))`.
+
 The arguments that a string found in `arguments` are the parameters of the function, and `this` is the same as before. An application that allowed `'unsafe-eval'` only for these strings can remove it from its policy.
 
 ## New abstract methods for the data part of an Ajax response
