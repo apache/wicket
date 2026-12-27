@@ -121,6 +121,17 @@
 	};
 
 	/**
+	 * The browser takes the value of an event attribute, such as onload, and the property "text"
+	 * of a script element as a script, and "src" as the URL of one.
+	 */
+	const attributeValue = function (attr) {
+		if (attr.name === 'src') {
+			return Wicket.TrustedTypes.scriptURL(attr.value);
+		}
+		return /^(on|text$)/i.test(attr.name) ? Wicket.TrustedTypes.script(attr.value) : attr.value;
+	};
+
+	/**
 	 * <script> elements created by HTML fragment parsing (e.g. via innerHTML, which is how
 	 * a <template> is filled) are flagged by the browser as already started and never execute,
 	 * even once moved into the live document - this is standard, intentional HTML parser
@@ -138,7 +149,7 @@
 			const newScript = document.createElement('script');
 			for (let a = 0; a < oldScript.attributes.length; a++) {
 				const attr = oldScript.attributes[a];
-				newScript.setAttribute(attr.name, attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value);
+				newScript.setAttribute(attr.name, attributeValue(attr));
 			}
 			newScript.text = Wicket.TrustedTypes.script(oldScript.textContent);
 			oldScript.parentNode.replaceChild(newScript, oldScript);
@@ -2269,7 +2280,7 @@
 					// copy supplied attributes only.
 					const attributes = node.attributes;
 					for (let a = 0; a < attributes.length; a++) {
-						css.setAttribute(attributes[a].name, attributes[a].value);
+						css.setAttribute(attributes[a].name, attributeValue(attributes[a]));
 					}
 
 					// browsers may report neither load nor error for other kinds of links
@@ -2346,7 +2357,7 @@
 					const attrs = node.attributes;
 					for (let a = 0; a < attrs.length; a++) {
 						const attr = attrs[a];
-						scriptDomNode[attr.name] = attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value;
+						scriptDomNode[attr.name] = attributeValue(attr);
 					}
 
 					// determine whether it is external javascript (has src attribute set)
@@ -2447,7 +2458,7 @@
 					}
 
 					for (let a = 0; a < attrs.length; a++) {
-						meta.setAttribute(attrs[a].name, attrs[a].value);
+						meta.setAttribute(attrs[a].name, attributeValue(attrs[a]));
 					}
 
 					Wicket.Head.addElement(meta);

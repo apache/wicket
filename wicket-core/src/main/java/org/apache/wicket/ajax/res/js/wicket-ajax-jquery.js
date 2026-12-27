@@ -325,6 +325,17 @@
 	};
 
 	/**
+	 * The browser takes the value of an event attribute, such as onload, and the property "text"
+	 * of a script element as a script, and "src" as the URL of one.
+	 */
+	const attributeValue = function (attr) {
+		if (attr.name === 'src') {
+			return Wicket.TrustedTypes.scriptURL(attr.value);
+		}
+		return /^(on|text$)/i.test(attr.name) ? Wicket.TrustedTypes.script(attr.value) : attr.value;
+	};
+
+	/**
 	 * Replaces the <script> elements of parsed markup, which never run, with new ones that run
 	 * once they are inserted, see reviveScripts() of wicket-ajax.js.
 	 *
@@ -337,7 +348,7 @@
 			const newScript = document.createElement('script');
 			for (let a = 0; a < oldScript.attributes.length; a++) {
 				const attr = oldScript.attributes[a];
-				newScript.setAttribute(attr.name, attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value);
+				newScript.setAttribute(attr.name, attributeValue(attr));
 			}
 			newScript.text = Wicket.TrustedTypes.script(oldScript.textContent);
 			oldScript.parentNode.replaceChild(newScript, oldScript);
@@ -2099,11 +2110,10 @@
 						const css = Wicket.Head.createElement("link");
 
 						// copy supplied attributes only.
-						const attributes = jQuery(node).prop("attributes");
-						const $css = jQuery(css);
-						jQuery.each(attributes, function() {
-							$css.attr(this.name, this.value);
-						});
+						const attributes = node.attributes;
+						for (let a = 0; a < attributes.length; a++) {
+							css.setAttribute(attributes[a].name, attributeValue(attributes[a]));
+						}
 
 						// browsers may report neither load nor error for other kinds of links
 						if (!/(^|\s)stylesheet(\s|$)/i.test(css.getAttribute("rel"))) {
@@ -2179,7 +2189,7 @@
 						const attrs = node.attributes;
 						for (let a = 0; a < attrs.length; a++) {
 							const attr = attrs[a];
-							scriptDomNode[attr.name] = attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value;
+							scriptDomNode[attr.name] = attributeValue(attr);
 						}
 						
 						// determine whether it is external javascript (has src attribute set)
@@ -2263,8 +2273,7 @@
 				processMeta: function (context, node) {
 					context.steps.push(function (notify) {
 						const meta = Wicket.Head.createElement("meta"),
-							$meta = jQuery(meta),
-							attrs = jQuery(node).prop("attributes"),
+							attrs = node.attributes,
 							name = node.getAttribute("name"),
 							httpEquiv = node.getAttribute("http-equiv");
 
@@ -2274,9 +2283,9 @@
 							jQuery('meta[http-equiv="' + httpEquiv + '"]').remove();
 						}
 						
-						jQuery.each(attrs, function() {
-							$meta.attr(this.name, this.value);
-						});
+						for (let a = 0; a < attrs.length; a++) {
+							meta.setAttribute(attrs[a].name, attributeValue(attrs[a]));
+						}
 
 						Wicket.Head.addElement(meta);
 

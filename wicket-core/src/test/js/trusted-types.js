@@ -156,6 +156,73 @@ Wicket.Event.add(window, 'domready', function() {
 		assert.equal(Wicket.$('withScripts').firstChild.nodeValue, 'new body');
 	});
 
+	test('Wicket.DOM.replace - a script with an event attribute', assert => {
+		const done = assert.async();
+		Wicket.testDone = function () {};
+		Wicket.testLoaded = function () {
+			assert.equal(Wicket.$('withScripts').firstChild.nodeValue, 'new body');
+			done();
+		};
+
+		Wicket.DOM.replace(Wicket.$('withScripts'), '<div id="withScripts">new body' +
+			'<script src="data/start.js?event-attribute" onload="Wicket.testLoaded()"></script></div>');
+	});
+
+	test('Ajax responses with event attributes that script-src blocks', assert => {
+		assert.timeout(5000);
+		const completed = assert.async(2);
+		const blocked = assert.async();
+		const sources = Array.from(document.querySelectorAll('script[src*="jquery"], script[src*="wicket-ajax"]'), script => script.src);
+		const frame = document.createElement('iframe');
+
+		const load = function () {
+			if (sources.length > 0) {
+				const script = frame.contentDocument.createElement('script');
+				script.src = Wicket.TrustedTypes.scriptURL(sources.shift());
+				script.onload = load;
+				frame.contentDocument.head.appendChild(script);
+				return;
+			}
+			const attributes = {
+				u: 'data/ajax/eventAttributes.xml',
+				c: 'first',
+				ch: 'eventAttributes|s',
+				coh: [
+					function () {
+						const second = frame.contentDocument.getElementById('second');
+						assert.equal(second.textContent, 'new body', 'The component after the attributes is replaced');
+						second.textContent = 'old body';
+						completed();
+					}
+				]
+			};
+			// the second call waits in the queue of the channel for the first one
+			frame.contentWindow.Wicket.Ajax.ajax(attributes);
+			frame.contentWindow.Wicket.Ajax.ajax(attributes);
+		};
+		// Firefox replaces the first document of the frame before the load event
+		frame.onload = function () {
+			const frameDocument = frame.contentDocument;
+			const flag = frameDocument.createElement('meta');
+			flag.name = 'wicket-trusted-types';
+			const policy = frameDocument.createElement('meta');
+			policy.httpEquiv = 'Content-Security-Policy';
+			policy.content = 'script-src ' + location.origin;
+			frameDocument.head.append(flag, policy);
+			frameDocument.addEventListener('securitypolicyviolation', function handlerIsBlocked(event) {
+				if (event.effectiveDirective === 'script-src-attr') {
+					frameDocument.removeEventListener('securitypolicyviolation', handlerIsBlocked);
+					blocked();
+				}
+			});
+			['first', 'second'].forEach(id => {
+				frameDocument.body.appendChild(frameDocument.createElement('div')).id = id;
+			});
+			load();
+		};
+		Wicket.$('qunit-fixture').appendChild(frame);
+	});
+
 	test('Wicket.DOM.replace - the scripts run in the order of the jQuery-free implementation', assert => {
 		const done = assert.async();
 		const old = Wicket.$('withScripts');
@@ -220,6 +287,57 @@ Wicket.Event.add(window, 'domready', function() {
 		assert.equal(Wicket.$('addTo').lastChild.textContent, 'two');
 	});
 
+	test('Wicket.Head.Contributor.processLink - an event attribute', assert => {
+		const done = assert.async();
+		const context = { steps: [] };
+
+		Wicket.Head.Contributor.processLink(context, xmlElement('link', {
+			rel: 'stylesheet',
+			href: 'data/test.css?event-attribute',
+			media: 'print',
+			onload: 'this.media = "all"'
+		}));
+		context.steps[0](function () {
+			const link = document.querySelector('head link[href="data/test.css?event-attribute"]');
+			assert.equal(link.getAttribute('onload'), 'this.media = "all"');
+			assert.equal(link.media, 'print', 'The handler is replaced with the one of Wicket');
+			done();
+		});
+	});
+
+	test('Wicket.Head.Contributor.processLink - the handler of a link that is not a stylesheet runs', assert => {
+		const done = assert.async();
+		assert.expect(2);
+		Wicket.testLoaded = function () {
+			assert.ok(true, 'The handler is executed');
+			done();
+		};
+		const context = { steps: [] };
+
+		Wicket.Head.Contributor.processLink(context, xmlElement('link', {
+			rel: 'preload',
+			as: 'style',
+			href: 'data/test.css?preload',
+			onload: 'Wicket.testLoaded()'
+		}));
+		context.steps[0](function () {
+			assert.ok(false, 'The response does not wait for this link');
+		});
+	});
+
+	test('Wicket.Head.Contributor.processMeta - an event attribute', assert => {
+		const context = { steps: [] };
+
+		Wicket.Head.Contributor.processMeta(context, xmlElement('meta', {
+			name: 'event-attribute',
+			onclick: 'return false'
+		}));
+		context.steps[0](function () {});
+
+		const meta = document.querySelector('head meta[name="event-attribute"]');
+		assert.equal(meta.getAttribute('onclick'), 'return false');
+	});
+
 	test('Wicket.Head.Contributor.processScript - external script', assert => {
 		const done = assert.async();
 		assert.expect(2);
@@ -231,6 +349,23 @@ Wicket.Event.add(window, 'domready', function() {
 		Wicket.Head.Contributor.processScript(context, xmlElement('script', {
 			type: 'text/javascript',
 			src: 'data/start.js?contribution'
+		}));
+		context.steps[0](done);
+	});
+
+	test('Wicket.Head.Contributor.processScript - an event attribute and a text attribute', assert => {
+		const done = assert.async();
+		assert.expect(2);
+		Wicket.testDone = function () {
+			assert.ok(true, 'The external script is executed');
+		};
+		const context = { steps: [] };
+
+		Wicket.Head.Contributor.processScript(context, xmlElement('script', {
+			src: 'data/start.js?contribution-attributes',
+			// replaced with the one of Wicket
+			onload: 'return false',
+			text: 'ignored'
 		}));
 		context.steps[0](done);
 	});
