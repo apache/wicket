@@ -16,9 +16,14 @@
  */
 package org.apache.wicket.settings;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Set;
 
 import org.apache.wicket.MockPageWithLink;
 import org.apache.wicket.core.request.handler.BookmarkablePageRequestHandler;
@@ -41,6 +46,24 @@ import org.junit.jupiter.api.Test;
  */
 class ISecuritySettingsTest extends WicketTestCase
 {
+
+	@Test
+	void externalLinkSchemes()
+	{
+		SecuritySettings settings = new SecuritySettings();
+		assertTrue(settings.getExternalLinkSchemes().containsAll(Set.of("http", "https", "mailto")));
+		assertFalse(settings.getExternalLinkSchemes().contains("javascript"));
+		assertFalse(settings.getExternalLinkSchemes().contains("data"));
+
+		settings.setExternalLinkSchemes(List.of("HTTPS"));
+		assertEquals(Set.of("https"), settings.getExternalLinkSchemes());
+
+		settings.addExternalLinkSchemes("Slack");
+		assertEquals(Set.of("https", "slack"), settings.getExternalLinkSchemes());
+
+		assertThrows(IllegalArgumentException.class, () -> settings.setExternalLinkSchemes(null));
+		assertThrows(IllegalArgumentException.class, () -> settings.addExternalLinkSchemes(""));
+	}
 
 	/**
 	 * https://issues.apache.org/jira/browse/WICKET-3849

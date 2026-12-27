@@ -26,6 +26,9 @@ import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.UrlUtils;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.flow.RedirectToUrlException;
+import org.apache.wicket.settings.SecuritySettings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import static org.apache.wicket.core.util.string.JavaScriptUtils.escapeQuotes;
 
@@ -44,12 +47,22 @@ import static org.apache.wicket.core.util.string.JavaScriptUtils.escapeQuotes;
  * , e.g. "/myapp/redirecting-resource?url=...") which on its side redirects to the new URL using
  * {@link RedirectToUrlException}. Another option is to use <code>rel="noreferrer"</code> attribute
  * in your markup but this will work only in the modern browsers (supporting HTML5 standard).
+ * </p>
+ *
+ * <p>
+ * The URL can come from data that a user entered, so a URL with a scheme is only rendered if
+ * {@link #isSchemeAllowed(String)} accepts the scheme. By default these are the schemes of
+ * {@link SecuritySettings#getExternalLinkSchemes()}, which leave out <code>javascript:</code>. A link
+ * with any other scheme is rendered like a disabled link.
+ * </p>
  * 
  * @author Juergen Donnerstag
  */
 public class ExternalLink extends AbstractLink
 {
 	private static final long serialVersionUID = 1L;
+
+	private static final Logger log = LoggerFactory.getLogger(ExternalLink.class);
 
 	private boolean contextRelative = false;
 
@@ -165,8 +178,14 @@ public class ExternalLink extends AbstractLink
 		else if (getDefaultModel() != null)
 		{
 			String url = renderUrl();
+			if (!isUrlAllowed(url))
+			{
+				log.warn("The URL of {} is not rendered because its scheme '{}' is not allowed, "
+					+ "see SecuritySettings#getExternalLinkSchemes()", this, UrlUtils.getScheme(url));
+				disableLink(tag);
+			}
 			// if the tag is an anchor proper
-			if (url != null
+			else if (url != null
 				&& (tag.getName().equalsIgnoreCase("a") || tag.getName().equalsIgnoreCase("link")
 					|| tag.getName().equalsIgnoreCase("area")))
 			{
@@ -187,7 +206,7 @@ public class ExternalLink extends AbstractLink
 		}
 
 		String url = renderUrl();
-		if (url != null)
+		if (url != null && isUrlAllowed(url))
 		{
 			if (popupSettings != null)
 			{
@@ -215,6 +234,29 @@ public class ExternalLink extends AbstractLink
 				return;
 			}
 		}
+	}
+
+	private boolean isUrlAllowed(String url)
+	{
+		String scheme = UrlUtils.getScheme(url);
+		return scheme == null || isSchemeAllowed(scheme);
+	}
+
+	/**
+	 * Decides whether a URL with the given scheme is rendered. Override this method to accept
+	 * another scheme for this link only. Accept <code>javascript</code> only if the application
+	 * writes the URL itself: the browser runs such a URL as a script of the page.
+	 *
+	 * @param scheme
+	 *            the scheme of the URL, in lower case and without the colon
+	 * @return <code>true</code> if the URL is rendered, <code>false</code> if the link is rendered
+	 *         like a disabled link
+	 * @see SecuritySettings#getExternalLinkSchemes()
+	 * @since 12.0.0
+	 */
+	protected boolean isSchemeAllowed(String scheme)
+	{
+		return getApplication().getSecuritySettings().getExternalLinkSchemes().contains(scheme);
 	}
 
 	/**

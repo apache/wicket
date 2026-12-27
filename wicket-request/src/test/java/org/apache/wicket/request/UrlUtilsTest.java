@@ -18,6 +18,7 @@ package org.apache.wicket.request;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,42 @@ class UrlUtilsTest
 		assertFalse(UrlUtils.isRelative("http://example.com"));
 		assertFalse(UrlUtils.isRelative("https://example.com"));
 		assertFalse(UrlUtils.isRelative("ftp://example.com"));
+	}
+
+	@Test
+	void getScheme()
+	{
+		assertEquals("http", UrlUtils.getScheme("http://example.com"));
+		assertEquals("https", UrlUtils.getScheme("HTTPS://example.com"));
+		assertEquals("mailto", UrlUtils.getScheme("mailto:user@example.com"));
+		assertEquals("svn+ssh", UrlUtils.getScheme("svn+ssh://example.com"));
+		assertEquals("javascript", UrlUtils.getScheme("javascript:alert(1)"));
+	}
+
+	@Test
+	void getSchemeIgnoresWhatABrowserIgnores()
+	{
+		assertEquals("javascript", UrlUtils.getScheme(" \u0001\n javascript:alert(1)"));
+		assertEquals("javascript", UrlUtils.getScheme("java\tscr\r\nipt\n:alert(1)"));
+		assertEquals("javascript", UrlUtils.getScheme("JavaScript:alert(1)"));
+	}
+
+	@Test
+	void getSchemeOfUrlWithoutScheme()
+	{
+		assertNull(UrlUtils.getScheme(null));
+		assertNull(UrlUtils.getScheme(""));
+		assertNull(UrlUtils.getScheme("path"));
+		assertNull(UrlUtils.getScheme("/path:1"));
+		assertNull(UrlUtils.getScheme("./path:1"));
+		assertNull(UrlUtils.getScheme("path/a:b"));
+		assertNull(UrlUtils.getScheme("?time=10:30"));
+		assertNull(UrlUtils.getScheme("#a:b"));
+		assertNull(UrlUtils.getScheme("//example.com:8080/"));
+		assertNull(UrlUtils.getScheme(":path"));
+		assertNull(UrlUtils.getScheme("1a:b"));
+		assertNull(UrlUtils.getScheme("java script:alert(1)"));
+		assertNull(UrlUtils.getScheme("java\u00a0script:alert(1)"));
 	}
 
 	/**	 */

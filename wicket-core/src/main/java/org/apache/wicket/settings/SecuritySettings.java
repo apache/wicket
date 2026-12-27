@@ -29,6 +29,9 @@ import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration.CoopMode;
 import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.wicket.core.random.DefaultSecureRandomSupplier;
 import org.apache.wicket.core.random.ISecureRandomSupplier;
@@ -36,6 +39,7 @@ import org.apache.wicket.core.util.crypt.AesGcmCryptScheme;
 import org.apache.wicket.core.util.crypt.ICryptFactory;
 import org.apache.wicket.core.util.crypt.ICryptScheme;
 import org.apache.wicket.core.util.crypt.KeyInSessionCryptFactory;
+import org.apache.wicket.markup.html.link.ExternalLink;
 import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.util.lang.Args;
 
@@ -53,6 +57,16 @@ import org.apache.wicket.util.lang.Args;
  */
 public class SecuritySettings
 {
+	/**
+	 * http, https and the <a href=
+	 * "https://html.spec.whatwg.org/multipage/system-state.html#safelisted-scheme">safelisted
+	 * schemes</a> of the HTML Standard
+	 */
+	private static final Set<String> DEFAULT_EXTERNAL_LINK_SCHEMES = Set.of("http", "https",
+		"bitcoin", "ftp", "ftps", "geo", "im", "irc", "ircs", "magnet", "mailto", "matrix", "mms",
+		"news", "nntp", "openpgp4fpr", "sftp", "sip", "sms", "smsto", "ssh", "tel", "urn", "webcal",
+		"wtai", "xmpp");
+
 	/** The authorization strategy. */
 	private IAuthorizationStrategy authorizationStrategy = IAuthorizationStrategy.ALLOW_ALL;
 
@@ -75,6 +89,9 @@ public class SecuritySettings
 	 * This setting basically disables {@link org.apache.wicket.core.request.mapper.BookmarkableMapper}
 	 */
 	private boolean enforceMounts = false;
+
+	/** the schemes of the urls an {@link ExternalLink} renders */
+	private Set<String> externalLinkSchemes = DEFAULT_EXTERNAL_LINK_SCHEMES;
 
 	/**
 	 * Represents the configuration for X-Content-Type-Options headers
@@ -344,6 +361,62 @@ public class SecuritySettings
 				DEFAULT_UNAUTHORIZED_RESOURCE_REQUEST_LISTENER :
 				listener;
 		return this;
+	}
+
+	/**
+	 * Returns the schemes of the urls that an {@link ExternalLink} renders. By default these are
+	 * {@code http}, {@code https} and the
+	 * <a href="https://html.spec.whatwg.org/multipage/system-state.html#safelisted-scheme">safelisted
+	 * schemes</a> of the HTML Standard, such as {@code mailto} and {@code tel}. The url of a link can
+	 * come from data that a user entered, and a {@code javascript:} url runs as a script of the page
+	 * when the link is followed.
+	 *
+	 * @return the schemes in lower case, as an unmodifiable set
+	 * @see ExternalLink
+	 * @since 12.0.0
+	 */
+	public Set<String> getExternalLinkSchemes()
+	{
+		return externalLinkSchemes;
+	}
+
+	/**
+	 * Replaces the schemes of the urls that an {@link ExternalLink} renders. A url without a scheme
+	 * is always rendered.
+	 *
+	 * @param schemes
+	 *            the schemes without the colon, in any case, must not be null
+	 * @return {@code this} object for chaining
+	 * @see #getExternalLinkSchemes()
+	 * @since 12.0.0
+	 */
+	public SecuritySettings setExternalLinkSchemes(Collection<String> schemes)
+	{
+		Args.notNull(schemes, "schemes");
+		Set<String> lowerCaseSchemes = new TreeSet<>();
+		for (String scheme : schemes)
+		{
+			lowerCaseSchemes.add(Args.notEmpty(scheme, "scheme").toLowerCase(Locale.ROOT));
+		}
+		externalLinkSchemes = Set.copyOf(lowerCaseSchemes);
+		return this;
+	}
+
+	/**
+	 * Adds schemes to those of the urls that an {@link ExternalLink} renders, for example the one of
+	 * a desktop application the users of the application have installed.
+	 *
+	 * @param schemes
+	 *            the schemes without the colon, in any case
+	 * @return {@code this} object for chaining
+	 * @see #getExternalLinkSchemes()
+	 * @since 12.0.0
+	 */
+	public SecuritySettings addExternalLinkSchemes(String... schemes)
+	{
+		Set<String> allSchemes = new TreeSet<>(externalLinkSchemes);
+		allSchemes.addAll(List.of(schemes));
+		return setExternalLinkSchemes(allSchemes);
 	}
 
 	/**

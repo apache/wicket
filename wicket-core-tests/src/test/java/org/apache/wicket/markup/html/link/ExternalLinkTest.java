@@ -16,11 +16,15 @@
  */
 package org.apache.wicket.markup.html.link;
 
-import org.apache.wicket.MockPageWithOneComponent;
-import org.apache.wicket.core.util.string.JavaScriptUtils;
-import org.apache.wicket.markup.ComponentTag;
+import org.apache.wicket.MarkupContainer;
+import org.apache.wicket.markup.IMarkupResourceStreamProvider;
+import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.util.resource.IResourceStream;
+import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.apache.wicket.MockPageWithOneComponent.COMPONENT_ID;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,47 +37,130 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ExternalLinkTest extends WicketTestCase
 {
 
-	@Test
-	void allowsJavascriptScheme() throws Exception
+	private static final String JAVASCRIPT_URL = "javascript:alert(1)";
+
+	@ParameterizedTest
+	@ValueSource(strings = { JAVASCRIPT_URL, "JavaScript:alert(1)", " \u0001javascript:alert(1)",
+			"java\tscript:alert(1)", "javascript\n:alert(1)", "data:text/html,alert(1)",
+			"vbscript:alert(1)" })
+	void doesNotRenderUrlWithOtherScheme(String url)
 	{
-		String uri = "javascript:alert(1)";
-		MockPageWithOneComponent page = new MockPageWithOneComponent();
-		page.add(new ExternalLink(COMPONENT_ID, uri){
-			@Override
-			protected void onComponentTag(ComponentTag tag)
-			{
-				super.onComponentTag(tag);
-				tag.setName("a");
-			}
-		});
+		assertThat(renderAnchor(new ExternalLink(COMPONENT_ID, url)))
+			.contains("label")
+			.doesNotContain("href")
+			.doesNotContain("alert(1)");
+	}
 
-		tester.startPage(page);
-
-		assertThat(tester.getLastResponseAsString()).contains(uri);
+	@ParameterizedTest
+	@ValueSource(strings = { "http://example.com/", "HTTPS://example.com/", "//example.com/",
+			"mailto:user@example.com", "tel:+31201234567", "page?time=10:30", "/path:1", "#a:b", "" })
+	void rendersUrlWithoutSchemeOrWithDefaultScheme(String url)
+	{
+		assertThat(renderAnchor(new ExternalLink(COMPONENT_ID, url)))
+			.contains("href=\"" + url + "\"");
 	}
 
 	@Test
-	void escapesJavascriptQuotes() throws Exception
+	void doesNotRenderClickHandlerForOtherScheme()
 	{
-		String unescaped = "javascript:alert('foo')";
-		MockPageWithOneComponent page = new MockPageWithOneComponent();
-		page.add(new ExternalLink(COMPONENT_ID, unescaped));
-
-		tester.startPage(page);
-
-		assertThat(tester.getLastResponseAsString()).contains("javascript:alert(\\'foo\\')");
+		assertThat(renderSpan(new ExternalLink(COMPONENT_ID, JAVASCRIPT_URL)))
+			.doesNotContain("window.location.href")
+			.doesNotContain("alert(1)");
 	}
 
 	@Test
-	void allowsJavascriptSchemeInPopupTarget() throws Exception
+	void doesNotRenderPopupForOtherScheme()
 	{
-		String uri = "javascript:alert(1)";
-		MockPageWithOneComponent page = new MockPageWithOneComponent();
-		page.add(new ExternalLink(COMPONENT_ID, uri));
+		ExternalLink link = new ExternalLink(COMPONENT_ID, JAVASCRIPT_URL);
+		link.setPopupSettings(new PopupSettings());
 
+		assertThat(renderAnchor(link)).doesNotContain("window.open").doesNotContain("alert(1)");
+	}
+
+	@Test
+	void rendersSchemeAddedToSettings()
+	{
+		tester.getApplication().getSecuritySettings().addExternalLinkSchemes("Slack");
+
+		assertThat(renderAnchor(new ExternalLink(COMPONENT_ID, "slack://open")))
+			.contains("href=\"slack://open\"");
+	}
+
+	@Test
+	void rendersSchemeAllowedByOverride()
+	{
+		assertThat(renderAnchor(new JavaScriptLink(JAVASCRIPT_URL)))
+			.contains("href=\"" + JAVASCRIPT_URL + "\"");
+	}
+
+	@Test
+	void escapesQuotesInClickHandler()
+	{
+		assertThat(renderSpan(new JavaScriptLink("javascript:alert('foo')")))
+			.contains("window.location.href='javascript:alert(\\'foo\\')'");
+	}
+
+	@Test
+	void escapesQuotesInPopupTarget()
+	{
+		ExternalLink link = new JavaScriptLink("javascript:alert('foo')");
+		link.setPopupSettings(new PopupSettings());
+
+		assertThat(renderSpan(link)).contains("window.open('javascript:alert(\\'foo\\')'");
+	}
+
+	private String renderAnchor(ExternalLink link)
+	{
+		return render(link, "a");
+	}
+
+	private String renderSpan(ExternalLink link)
+	{
+		return render(link, "span");
+	}
+
+	private String render(ExternalLink link, String tagName)
+	{
+		LinkPage page = new LinkPage(tagName);
+		page.add(link);
 		tester.startPage(page);
+		return tester.getLastResponseAsString();
+	}
 
-		assertThat(tester.getLastResponseAsString()).contains(uri);
+	private static class LinkPage extends WebPage implements IMarkupResourceStreamProvider
+	{
+		private static final long serialVersionUID = 1L;
+
+		private final String tagName;
+
+		private LinkPage(String tagName)
+		{
+			this.tagName = tagName;
+		}
+
+		@Override
+		public IResourceStream getMarkupResourceStream(MarkupContainer container,
+			Class<?> containerClass)
+		{
+			return new StringResourceStream("<html><head></head><body><" + tagName + " wicket:id=\"" +
+				COMPONENT_ID + "\">label</" + tagName + "></body></html>");
+		}
+	}
+
+	private static class JavaScriptLink extends ExternalLink
+	{
+		private static final long serialVersionUID = 1L;
+
+		private JavaScriptLink(String url)
+		{
+			super(COMPONENT_ID, url);
+		}
+
+		@Override
+		protected boolean isSchemeAllowed(String scheme)
+		{
+			return "javascript".equals(scheme);
+		}
 	}
 
 	/**

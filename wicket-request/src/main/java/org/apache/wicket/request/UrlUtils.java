@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.request;
 
+import java.util.Locale;
+
 import org.apache.wicket.util.string.Strings;
 
 /**
@@ -52,6 +54,61 @@ public class UrlUtils
 		{
 			return false;
 		}
+	}
+
+	/**
+	 * Returns the scheme of a url the way a browser reads it. As the
+	 * <a href="https://url.spec.whatwg.org/#concept-basic-url-parser">URL Standard</a> prescribes,
+	 * control characters and spaces before the url and tabs and newlines anywhere in it are ignored,
+	 * so the scheme of <code>" java\tscript:alert(1)"</code> is <code>javascript</code>.
+	 *
+	 * @param url
+	 *            the url, may be <code>null</code>
+	 * @return the scheme in lower case and without the colon, or <code>null</code> if the url has
+	 *         none and is resolved against the url of the page
+	 * @since 12.0.0
+	 */
+	public static String getScheme(final String url)
+	{
+		if (url == null)
+		{
+			return null;
+		}
+
+		int start = 0;
+		while (start < url.length() && url.charAt(start) <= ' ')
+		{
+			start++;
+		}
+
+		StringBuilder scheme = new StringBuilder();
+		for (int i = start; i < url.length(); i++)
+		{
+			char c = url.charAt(i);
+			if (c == ':')
+			{
+				return scheme.isEmpty() ? null : scheme.toString().toLowerCase(Locale.ROOT);
+			}
+			else if (isAsciiLetter(c) || (!scheme.isEmpty() && isSchemeSymbol(c)))
+			{
+				scheme.append(c);
+			}
+			else if (c != '\t' && c != '\n' && c != '\r')
+			{
+				return null;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isAsciiLetter(char c)
+	{
+		return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+	}
+
+	private static boolean isSchemeSymbol(char c)
+	{
+		return (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.';
 	}
 
 	/**

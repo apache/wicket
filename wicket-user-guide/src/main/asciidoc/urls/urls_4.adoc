@@ -70,3 +70,18 @@ Generated anchor:
 <a href="http://www.google.com/search?q=John+Smith">Search 'John Smith' on Google.</a>
 ----
 
+The URL of an external link often comes from data that a user entered, and a _javascript:_ URL would run as a script of our page when the link is followed. For this reason _ExternalLink_ renders a URL with a scheme only if the scheme is one of _SecuritySettings.getExternalLinkSchemes()_. By default these are _http_, _https_ and the https://html.spec.whatwg.org/multipage/system-state.html#safelisted-scheme[safelisted schemes] of the HTML Standard, such as _mailto_ and _tel_. A link with another scheme is rendered like a disabled link and Wicket logs a warning. URLs without a scheme are always rendered.
+
+If our application links to other schemes, we can add them in the _init()_ method of the application class:
+
+[source,java]
+----
+@Override
+protected void init()
+{
+	super.init();
+	getSecuritySettings().addExternalLinkSchemes("slack");
+}
+----
+
+To accept a scheme for a single link we can override _ExternalLink.isSchemeAllowed(String)_. The check does not tell whether the site a link leads to can be trusted.

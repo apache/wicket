@@ -318,3 +318,15 @@ The settings of the Content Security Policy of the pages are now reached with `g
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
+
+## `ExternalLink` only renders URLs with a known scheme
+
+`ExternalLink` now renders a URL that has a scheme only if that is `http`, `https` or one of the [safelisted schemes](https://html.spec.whatwg.org/multipage/system-state.html#safelisted-scheme) of the HTML Standard, such as `mailto` and `tel`. A link with another scheme, such as `javascript:`, `data:` or `file:`, is rendered like a disabled link, and Wicket logs a warning that names the link and the scheme. Before, every URL was rendered, so a `javascript:` URL that a user had entered ran as a script of the page when the link was followed, unless the Content Security Policy blocked it. URLs without a scheme are not changed.
+
+An application that links to other schemes adds them in `init()`:
+
+```java
+getSecuritySettings().addExternalLinkSchemes("slack", "file");
+```
+
+To accept a scheme for one link only, override `ExternalLink#isSchemeAllowed(String)`.

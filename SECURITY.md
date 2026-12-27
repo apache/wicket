@@ -490,6 +490,13 @@ Wicket does not automatically escape a value the application places into a
 JavaScript context — through `TextTemplate` variable substitution, for example —
 so the application has to encode it.
 
+From Wicket 12 on, `ExternalLink` does check the scheme of its URL. It renders a URL
+without a scheme, or with one of `SecuritySettings#getExternalLinkSchemes()`, which do
+not include `javascript:` by default, and otherwise renders the link as a disabled one.
+The check covers the scheme only: which site a link leads to is up to the application,
+and so is any URL it writes into the markup in another way, with an `AttributeModifier`
+for example. In Wicket 10 and 11 `ExternalLink` renders the URL whatever its scheme is.
+
 ### A CSV export contains values, not formulas
 
 `CSVDataExporter` writes the data of a table as CSV, quoted as RFC 4180 describes.
