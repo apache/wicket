@@ -190,7 +190,7 @@ operating systems, and you can bet it won't work on Windows...
 REQUIREMENTS:
 
  - A Java version $JAVA_VERSION configured through the Maven toolchain
- - Maven 3.3.0 (older releases are b0rked, just don't bother)
+ - Maven 3.9.0 or later
  - gpg, gpg-agent and pinentry for signing
 "
 
