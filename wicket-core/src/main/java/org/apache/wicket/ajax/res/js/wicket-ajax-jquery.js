@@ -2521,8 +2521,9 @@
 		Event: {
 			idCounter: 0,
 
-			// maps element -> { eventType -> [{ fn, wrapper }] } so that remove() can
-			// find the wrapper registered for a given original handler in add()
+			// maps element -> { eventType -> [{ fn, wrapper, target }] } so that remove() can
+			// find the wrapper registered for a given original handler in add(), and the
+			// target it is bound to, which is not always the element
 			_listenerRegistry: (typeof(WeakMap) !== 'undefined') ? new WeakMap() : null,
 
 			getId: function (element) {
@@ -2621,7 +2622,9 @@
 						return fn.call(this, jqEvent, extraData);
 					};
 
-					jQuery(el).on(type, selector, wrapper);
+					// window has no descendants a selector can match
+					const target = selector && Wicket.isWindow(el) ? document : el;
+					jQuery(target).on(type, selector, wrapper);
 
 					if (el && Wicket.Event._listenerRegistry) {
 						let map = Wicket.Event._listenerRegistry.get(el);
@@ -2634,7 +2637,7 @@
 							if (!map[types[t]]) {
 								map[types[t]] = [];
 							}
-							map[types[t]].push({ fn: fn, wrapper: wrapper });
+							map[types[t]].push({ fn: fn, wrapper: wrapper, target: target });
 						}
 					}
 				}
@@ -2670,7 +2673,7 @@
 					}
 					for (let i = entries.length - 1; i >= 0; i--) {
 						if (!fn || entries[i].fn === fn) {
-							jQuery(el).off(types[t], entries[i].wrapper);
+							jQuery(entries[i].target).off(types[t], entries[i].wrapper);
 							entries.splice(i, 1);
 						}
 					}
