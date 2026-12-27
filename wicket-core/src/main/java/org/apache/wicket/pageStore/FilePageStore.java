@@ -288,6 +288,13 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 			.comparingLong(PageFile::lastModified).reversed();
 	}
 
+	/**
+	 * Sorts files by their modification time, newest first. It reads the times from disk on each
+	 * comparison, so a sort can fail when one of them changes meanwhile.
+	 *
+	 * @deprecated no longer used by Wicket: read the time of each file once and sort by those values
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public static class LastModifiedComparator implements Comparator<File>
 	{
 		@Override
