@@ -77,6 +77,14 @@ import org.apache.wicket.util.string.Strings;
  * Additionally due to the reason above it is not possible to assert that children in Enclosure are
  * not visible to WicketTester.
  * </p>
+ * <p>
+ * For the same reason, a hidden enclosure does not protect what is inside it. A component that was
+ * added to the parent with {@code add()} is not rendered, but a client can still invoke its
+ * listeners, and submit a value for it when it is a form component. The URL of an Ajax behavior may
+ * even be in the page. Restrict the component itself, add it with
+ * {@link MarkupContainer#queue(Component...)}, which makes it a child of the enclosure, or use an
+ * {@link EnclosureContainer}.
+ * </p>
  * 
  * @see EnclosureHandler
  * @see EnclosureContainer

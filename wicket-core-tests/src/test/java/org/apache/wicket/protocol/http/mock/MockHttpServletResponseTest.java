@@ -18,10 +18,13 @@ package org.apache.wicket.protocol.http.mock;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import jakarta.servlet.http.Cookie;
 
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
+import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,5 +111,35 @@ class MockHttpServletResponseTest
 		cookie6.setDomain("example.com");
 		response.addCookie(cookie6);
 		assertEquals(3, response.getCookies().size());
+	}
+
+	@Test
+	void getHeadersOfAMissingHeader()
+	{
+		assertTrue(response.getHeaders("X-Missing").isEmpty());
+	}
+
+	@Test
+	void getHeadersReturnsEachValue()
+	{
+		response.addHeader("Cache-Control", "private");
+		response.addHeader("Cache-Control", "max-age=60");
+
+		assertEquals(List.of("private", "max-age=60"),
+			List.copyOf(response.getHeaders("Cache-Control")));
+	}
+
+	@Test
+	void writeMetaDataCopiesEachHeaderValue()
+	{
+		response.addHeader("Cache-Control", "private");
+		response.addHeader("Cache-Control", "max-age=60");
+		MockHttpServletResponse copy = new MockHttpServletResponse(null);
+
+		response.writeMetaData(new ServletWebResponse(
+			new ServletWebRequest(new MockHttpServletRequest(null, null, null), ""), copy));
+
+		assertEquals(List.of("private", "max-age=60"),
+			List.copyOf(copy.getHeaders("Cache-Control")));
 	}
 }
