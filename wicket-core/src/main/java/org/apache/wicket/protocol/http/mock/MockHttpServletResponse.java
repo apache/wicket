@@ -28,8 +28,10 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
@@ -40,7 +42,6 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.protocol.http.IMetaDataBufferingWebResponse;
 import org.apache.wicket.request.http.WebResponse;
-import org.apache.wicket.util.value.ValueMap;
 
 
 /**
@@ -65,7 +66,7 @@ public class MockHttpServletResponse implements HttpServletResponse, IMetaDataBu
 
 	private String errorMessage = null;
 
-	private final ValueMap headers = new ValueMap();
+	private final Map<String, List<String>> headers = new LinkedHashMap<>();
 
 	private Locale locale = null;
 
@@ -138,10 +139,9 @@ public class MockHttpServletResponse implements HttpServletResponse, IMetaDataBu
 	 *            The value for the header
 	 */
 	@Override
-	@SuppressWarnings("unchecked")
 	public void addHeader(final String name, final String value)
 	{
-		List<String> list = (List<String>)headers.get(name);
+		List<String> list = headers.get(name);
 		if (list == null)
 		{
 			list = new ArrayList<String>(1);
@@ -308,10 +308,9 @@ public class MockHttpServletResponse implements HttpServletResponse, IMetaDataBu
 	 * @return The value, or null
 	 */
 	@Override
-	@SuppressWarnings("unchecked")
 	public String getHeader(final String name)
 	{
-		List<String> l = (List<String>)headers.get(name);
+		List<String> l = headers.get(name);
 		if (l == null || l.size() < 1)
 		{
 			return null;
@@ -810,12 +809,12 @@ public class MockHttpServletResponse implements HttpServletResponse, IMetaDataBu
 
 	/**
 	 * @param name
-	 * @return headers with given name
+	 * @return the values of the header with the given name, empty if there is no such header
 	 */
 	@Override
 	public Collection<String> getHeaders(String name)
 	{
-		return Collections.singletonList(headers.get(name).toString());
+		return Collections.unmodifiableList(headers.getOrDefault(name, Collections.emptyList()));
 	}
 
 	@Override
@@ -825,10 +824,10 @@ public class MockHttpServletResponse implements HttpServletResponse, IMetaDataBu
 		{
 			webResponse.addCookie(cookie);
 		}
-		for (String name : headers.keySet())
-		{
-			webResponse.setHeader(name, headers.get(name).toString());
-		}
+		headers.forEach((name, values) -> {
+			webResponse.setHeader(name, values.get(0));
+			values.stream().skip(1).forEach(value -> webResponse.addHeader(name, value));
+		});
 		webResponse.setStatus(status);
 	}
 }

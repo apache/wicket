@@ -16,6 +16,7 @@
  */
 package org.apache.wicket.core.request.mapper;
 
+import java.lang.reflect.Modifier;
 import java.util.List;
 
 import org.apache.wicket.Application;
@@ -118,7 +119,9 @@ public class BookmarkableMapper extends AbstractBookmarkableMapper
 
 			Class<? extends IRequestablePage> pageClass = getPageClass(className);
 
-			if (pageClass != null && IRequestablePage.class.isAssignableFrom(pageClass))
+			if (pageClass != null &&
+				Modifier.isAbstract(pageClass.getModifiers()) == false &&
+				IRequestablePage.class.isAssignableFrom(pageClass))
 			{
 				// extract the PageParameters from URL if there are any
 				PageParameters pageParameters = extractPageParameters(request, 3,

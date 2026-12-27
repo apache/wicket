@@ -335,6 +335,10 @@ public class ListMultipleChoice<T> extends AbstractChoice<Collection<T>, T>
 		if (isRetainDisabledSelected())
 		{
 			Collection<T> unchangedModel = getModelObject();
+			if (unchangedModel == null)
+			{
+				return;
+			}
 			String selected;
 			{
 				StringBuilder builder = new StringBuilder();

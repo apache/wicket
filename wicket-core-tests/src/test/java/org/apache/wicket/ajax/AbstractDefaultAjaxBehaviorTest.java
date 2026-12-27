@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.MockPageWithLink;
@@ -29,9 +30,11 @@ import org.apache.wicket.MockPageWithOneComponent;
 import org.apache.wicket.ajax.attributes.AjaxAttributeName;
 import org.apache.wicket.ajax.attributes.AjaxCallListener;
 import org.apache.wicket.ajax.attributes.AjaxRequestAttributes;
+import org.apache.wicket.ajax.markup.html.ajaxLink.AjaxLinkPage;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.link.Link;
+import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -258,5 +261,19 @@ class AbstractDefaultAjaxBehaviorTest extends WicketTestCase
 		tester.executeBehavior(behavior);
 
 		assertTrue(respondMethodCalled.get());
+	}
+
+	/**
+	 * The base url is written into a script, where the browser does not decode character entities,
+	 * so the parameters of the page have to stay separated by a plain ampersand.
+	 */
+	@Test
+	void baseUrlIsNotEscapedAsMarkup()
+	{
+		tester.startPage(AjaxLinkPage.class,
+			new PageParameters().add("first", "1").add("second", "2"));
+
+		tester.assertContains(Pattern.quote("Wicket.Ajax.baseUrl=\"wicket/bookmarkable/" +
+			AjaxLinkPage.class.getName() + "?0&first=1&second=2\";"));
 	}
 }

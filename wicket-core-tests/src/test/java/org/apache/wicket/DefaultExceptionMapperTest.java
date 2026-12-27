@@ -17,7 +17,10 @@
 package org.apache.wicket;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.mock;
+
+import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -27,6 +30,8 @@ import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.mock.MockWebResponse;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.protocol.http.servlet.ResponseIOException;
+import org.apache.wicket.request.handler.EmptyRequestHandler;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.settings.ExceptionSettings;
 import org.apache.wicket.util.resource.IResourceStream;
@@ -171,5 +176,17 @@ class DefaultExceptionMapperTest extends WicketTestCase
 
 	}
 
+	/**
+	 * A library that writes to the response may wrap the exception of a lost connection.
+	 */
+	@Test
+	void lostConnectionIsRecognizedAsCause()
+	{
+		ResponseIOException lostConnection = new ResponseIOException(new IOException("Broken pipe"));
 
+		assertInstanceOf(EmptyRequestHandler.class,
+			new DefaultExceptionMapper().map(lostConnection));
+		assertInstanceOf(EmptyRequestHandler.class, new DefaultExceptionMapper()
+			.map(new IllegalStateException("Cannot write the document", lostConnection)));
+	}
 }

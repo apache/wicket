@@ -17,6 +17,7 @@
 package org.apache.wicket.examples.websocket;
 
 import org.apache.wicket.Session;
+import org.apache.wicket.csp.CSPDirective;
 import org.apache.wicket.examples.WicketExampleApplication;
 import org.apache.wicket.examples.websocket.charts.ChartWebSocketResource;
 import org.apache.wicket.protocol.http.WebApplication;
@@ -84,11 +85,12 @@ public class JSR356Application extends WicketExampleApplication
 
 			webSocketSettings.setPort(8000);
 			webSocketSettings.setSecurePort(8443);
-		}
 
-		// The websocket example loads JS from ajax.googleapis.com, which is not allowed by the CSP.
-		// This now serves as an example on how to disable CSP
-		getPageCspSettings().blocking().disabled();
+			// the default policy lets a page connect to its own port only
+			String host = System.getenv("OPENSHIFT_APP_DNS");
+			getPageCspSettings().blocking()
+				.add(CSPDirective.CONNECT_SRC, "ws://" + host + ":8000", "wss://" + host + ":8443");
+		}
 	}
 
 	@Override

@@ -150,7 +150,7 @@ public class BaseWebSocketBehavior extends Behavior
 		else
 		{
 			variables.put("resourceName", resourceName);
-			variables.put("connectionToken", connectionToken);
+			variables.put("connectionToken", connectionToken != null ? connectionToken : "");
 			variables.put("pageId", false);
 		}
 

@@ -128,6 +128,26 @@ Replace `my-autocomplete` with the field's rendered HTML ID. Register the listen
 
 The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
 
+## `Wicket.Ajax` no longer compiles strings
+
+The attributes given to `Wicket.Ajax.ajax()`, `get()`, `post()` and `Wicket.Ajax.Call` in the browser could have a string where a function is expected: a call listener (`ih`, `bh`, `bsh`, `ah`, `sh`, `fh`, `coh`, `dh`, `qh`, `drh`), a precondition (`pre`) or a dynamic extra parameter (`dep`). Wicket compiled it with `new Function(...)`, which a Content Security Policy without `'unsafe-eval'` blocks. Now they have to be functions. A string given as a listener or as a dynamic extra parameter is ignored, and reported in the console when the Ajax debug mode is enabled. A precondition that is a string stops the request, and is always reported in the console. Empty entries, as in `pre: [condition ? check : null]`, are skipped.
+
+The default policy already blocks these strings, so only applications that allow `'unsafe-eval'` or disable the policy are affected. The `CSPHeaderConfiguration#unsafeInline()` preset allows `'unsafe-eval'`, so applications that use it are the ones to check.
+
+What an `AjaxRequestAttributes` or an `IAjaxCallListener` returns as JavaScript code on the server is not affected: Wicket renders it as a function. This affects JavaScript of your own that calls `Wicket.Ajax` with strings, and an `AbstractDefaultAjaxBehavior` that puts strings in the attributes in `postprocessConfiguration(...)`:
+
+```javascript
+// before
+Wicket.Ajax.get({ u: url, pre: ["return confirm('Delete it?');"] });
+
+// after
+Wicket.Ajax.get({ u: url, pre: [ function (attrs) { return confirm('Delete it?'); } ] });
+```
+
+In `postprocessConfiguration(...)`, wrap the function in a `JSONFunction`, because a plain string is written as a string: `attributesJson.append("pre", new JSONFunction("function(attrs) { return confirm('Delete it?'); }"))`.
+
+The arguments that a string found in `arguments` are the parameters of the function, and `this` is the same as before. An application that allowed `'unsafe-eval'` only for these strings can remove it from its policy.
+
 ## New abstract methods for the data part of an Ajax response
 
 An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
@@ -307,6 +327,16 @@ This affects:
 - an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
 - an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
 
+## A page gets a new Content Security Policy nonce each time it is rendered
+
+A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the most recent complete render, and a WebSocket message gets the nonce that the page had when the connection was opened. An Ajax request that creates the page again, such as one of a stateless page, gets a nonce that its document does not have, as before.
+
+Header items and automatically linked resources need no change. This affects:
+
+- a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
+- an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
+- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. An update of that tab has the nonce of the other tab in two cases: its WebSocket connection was opened after the other tab was rendered, or the update comes from a custom Ajax behavior whose `rendersPage()` returns `false`. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
+
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 
 The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.
@@ -318,3 +348,17 @@ The settings of the Content Security Policy of the pages are now reached with `g
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
+
+## `FolderUploadsFileManager` keeps uploads private to their owner
+
+On a POSIX file system, `FolderUploadsFileManager` now creates files with the permissions `rw-------` and the uploads folder and its sub-folders with `rwx------`, where the umask used to decide. Files and folders that already exist keep their permissions.
+
+If another user of the machine reads the uploads, such as a web server that serves them, grant that access in the application after the upload. A default ACL on the uploads folder no longer grants it on its own: these permissions set the mask of the ACL a new file or sub-folder inherits to `---`. Setting the group permissions sets that mask, for example with `Files.setPosixFilePermissions(...)` to `rw-r-----` on the file and `rwxr-x---` on its sub-folder. The uploads folder itself needs `rwxr-x---` as well when Wicket created it, as on a new server. That also lets the owning group in as far as its own ACL entry allows.
+
+## `DeflatedJavaSerializer` ends `Deflater` and `Inflater` instances
+
+`DeflatedJavaSerializer` now ends the `Deflater` and `Inflater` instances it uses when its serialization streams are closed, or when stream construction fails ([#2257](https://github.com/apache/wicket/pull/2257)). Before, those instances stayed open until garbage collection freed their native zlib resources.
+
+Subclasses that override `createDeflater()` must return a fresh, non-`null` `Deflater` instance on every call. An override that resets and returns a single shared `Deflater` worked in Wicket 11, but now the first `serialize` call ends that instance, and subsequent `serialize` calls log an error and return `null`, so pages are no longer stored.
+
+`DeflatedJavaSerializer` also adds a protected `createInflater()` hook mirroring `createDeflater()` for subclasses that need to customize decompression. Overrides of `createInflater()` must likewise return a fresh, non-`null` `Inflater` instance per call.

@@ -19,6 +19,8 @@ package org.apache.wicket.examples.encodings;
 import java.util.Locale;
 
 import org.apache.wicket.examples.WicketExamplePage;
+import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.OnDomReadyHeaderItem;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
@@ -41,6 +43,14 @@ public class Home extends WicketExamplePage
 	{
 		// the non-printable characters are: &#65533;&#65533;&#65533;
 		add(new Label("message", "Hello world! Test: ���"));
+	}
+
+	@Override
+	public void renderHead(IHeaderResponse response)
+	{
+		super.renderHead(response);
+		response.render(OnDomReadyHeaderItem.forScript(
+			"document.getElementById('characterSet').textContent = document.characterSet;"));
 	}
 
 	/**

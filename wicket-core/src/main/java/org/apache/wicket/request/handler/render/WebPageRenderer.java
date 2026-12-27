@@ -19,9 +19,11 @@ package org.apache.wicket.request.handler.render;
 import java.util.List;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.core.request.handler.RenderPageRequestHandler.RedirectPolicy;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.feedback.FeedbackCollector;
 import org.apache.wicket.feedback.FeedbackMessage;
 import org.apache.wicket.protocol.http.BufferedWebResponse;
@@ -121,6 +123,12 @@ public class WebPageRenderer extends PageRenderer
 		try
 		{
 			requestCycle.setResponse(response);
+			if (requestablePage instanceof Page page)
+			{
+				// the browser gets a new document, with a policy of its own
+				page.setMetaData(ContentSecurityPolicySettings.NONCE_KEY, null);
+				requestCycle.setMetaData(ContentSecurityPolicySettings.DOCUMENT_NONCE_KEY, null);
+			}
 			requestablePage.renderPage();
 
 			if (requestCycle.getRequestHandlerScheduledAfterCurrent() != null)
