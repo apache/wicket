@@ -131,7 +131,7 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	 */
 	public static <T extends Component> void authorizeAll(final Class<T> componentClass)
 	{
-		Application application = Application.get();
+		final Application application = Application.get();
 		InstantiationPermissions authorizedRoles = application.getMetaData(INSTANTIATION_PERMISSIONS);
 		if (authorizedRoles != null)
 		{
