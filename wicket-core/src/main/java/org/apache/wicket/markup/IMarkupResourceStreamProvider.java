@@ -26,6 +26,11 @@ import org.apache.wicket.util.resource.IResourceStream;
  * Since 1.5 you may also use Component.setMarkup() or getMarkup() to attach Markup to your
  * component.
  * <p>
+ * <b>The stream it returns is the container's template: it is rendered as markup, without
+ * escaping, and is trusted exactly like a markup file.</b> An implementation that builds it from
+ * user input or other dynamic content, or loads it from somewhere an untrusted party can write,
+ * takes that trust on itself.
+ * <p>
  * Note: IResourceStreamLocators should be used in case the strategy to find a markup resource is
  * meant to be applied to ALL components of your application.
  * <p>

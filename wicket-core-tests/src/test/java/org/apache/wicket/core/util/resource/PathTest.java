@@ -59,21 +59,12 @@ class PathTest extends WicketTestCase
 
 	private static File createTempFile(String contents) throws IOException
 	{
-		FileOutputStream out = null;
-		try
+		File tmp = File.createTempFile("temp", "temp");
+		tmp.deleteOnExit();
+		try (FileOutputStream out = new FileOutputStream(tmp))
 		{
-			File tmp = File.createTempFile("temp", "temp");
-			tmp.deleteOnExit();
-			out = new FileOutputStream(tmp);
 			out.write(contents.getBytes(Charset.defaultCharset()));
 			return tmp;
-		}
-		finally
-		{
-			if (out != null)
-			{
-				out.close();
-			}
 		}
 	}
 

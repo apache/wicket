@@ -1,0 +1,41 @@
+{
+  "name": "@apache-wicket/vite-plugin-islands",
+  "version": "12.0.0-SNAPSHOT",
+  "description": "Vite plugin that builds Wicket Islands and serves them to Wicket in development",
+  "keywords": [
+    "apache-wicket",
+    "wicket",
+    "islands",
+    "vite-plugin"
+  ],
+  "homepage": "https://wicket.apache.org",
+  "bugs": "https://github.com/apache/wicket/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apache/wicket.git",
+    "directory": "wicket-experimental/wicket-islands/npm/packages/vite-plugin"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/copy.mjs dist src/index.js src/index.d.ts",
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+  },
+  "peerDependencies": {
+    "vite": ">=6.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

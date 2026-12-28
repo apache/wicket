@@ -26,6 +26,7 @@ import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration;
 import org.apache.wicket.coep.CrossOriginEmbedderPolicyConfiguration.CoepMode;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration;
 import org.apache.wicket.coop.CrossOriginOpenerPolicyConfiguration.CoopMode;
+import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import java.util.Collection;
 import java.util.List;
 
@@ -35,6 +36,7 @@ import org.apache.wicket.core.util.crypt.AesGcmCryptScheme;
 import org.apache.wicket.core.util.crypt.ICryptFactory;
 import org.apache.wicket.core.util.crypt.ICryptScheme;
 import org.apache.wicket.core.util.crypt.KeyInSessionCryptFactory;
+import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.util.lang.Args;
 
 /**
@@ -75,6 +77,12 @@ public class SecuritySettings
 	private boolean enforceMounts = false;
 
 	/**
+	 * Represents the configuration for X-Content-Type-Options headers
+	 */
+	private final ContentTypeOptionsConfiguration contentTypeOptionsConfiguration =
+		new ContentTypeOptionsConfiguration();
+
+	/**
 	 * Represents the configuration for Cross-Origin-Opener-Policy headers
 	 */
 	private CrossOriginOpenerPolicyConfiguration crossOriginOpenerPolicyConfiguration = new CrossOriginOpenerPolicyConfiguration(
@@ -85,6 +93,9 @@ public class SecuritySettings
 	 */
 	private CrossOriginEmbedderPolicyConfiguration crossOriginEmbedderPolicyConfiguration = new CrossOriginEmbedderPolicyConfiguration(
 		CoepMode.REPORTING);
+
+	private final ResourceIsolationConfiguration resourceIsolationConfiguration =
+		new ResourceIsolationConfiguration();
 
 	/** Authorizer for component instantiations */
 	private static final IUnauthorizedComponentInstantiationListener DEFAULT_UNAUTHORIZED_COMPONENT_INSTANTIATION_LISTENER = new IUnauthorizedComponentInstantiationListener()
@@ -335,6 +346,18 @@ public class SecuritySettings
 		return this;
 	}
 
+	/**
+	 * @return the configuration of the {@code X-Content-Type-Options: nosniff} header, which is set
+	 *         on every response unless it is turned off with
+	 *         {@link ContentTypeOptionsConfiguration#setEnabled(boolean)}
+	 * @see ContentTypeOptionsConfiguration
+	 * @since 12.0.0
+	 */
+	public ContentTypeOptionsConfiguration getContentTypeOptionsConfiguration()
+	{
+		return contentTypeOptionsConfiguration;
+	}
+
 	public CrossOriginOpenerPolicyConfiguration getCrossOriginOpenerPolicyConfiguration()
 	{
 		return crossOriginOpenerPolicyConfiguration;
@@ -347,7 +370,8 @@ public class SecuritySettings
 	 * @param mode
 	 *            CoopMode, one of the 4 values: UNSAFE_NONE, SAME_ORIGIN, SAME_ORIGIN_ALLOW_POPUPS, DISABLED
 	 * @param exemptions
-	 *            exempted paths for which COOP will be disabled
+	 *            exempted paths for which COOP will be disabled, in the form described at
+	 *            {@link CrossOriginOpenerPolicyConfiguration#addExemptedPath(String)}
 	 * @return
 	 */
 	public SecuritySettings setCrossOriginOpenerPolicyConfiguration(
@@ -371,7 +395,8 @@ public class SecuritySettings
 	 * @param mode
 	 *            CoepMode, one of the 3 values: ENFORCING, REPORTING, DISABLED
 	 * @param exemptions
-	 *            exempted paths for which COEP will be disabled
+	 *            exempted paths for which COEP will be disabled, in the form described at
+	 *            {@link CrossOriginEmbedderPolicyConfiguration#addExemptedPath(String)}
 	 * @return
 	 */
 	public SecuritySettings setCrossOriginEmbedderPolicyConfiguration(CoepMode mode,
@@ -380,6 +405,23 @@ public class SecuritySettings
 		crossOriginEmbedderPolicyConfiguration = new CrossOriginEmbedderPolicyConfiguration(mode,
 			exemptions);
 		return this;
+	}
+
+	/**
+	 * Returns the configuration of the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener} that
+	 * {@link org.apache.wicket.protocol.http.WebApplication} registers to protect the application
+	 * against <em>Cross-Site Request Forgery</em>. Change it in {@code init()}: the listener is
+	 * created from it once, at the end of the initialization of the application, so changes made
+	 * later have no effect.
+	 *
+	 * @return the configuration, never {@code null}
+	 * @see ResourceIsolationConfiguration
+	 * @since 12.0.0
+	 */
+	public ResourceIsolationConfiguration getResourceIsolationConfiguration()
+	{
+		return resourceIsolationConfiguration;
 	}
 
 }

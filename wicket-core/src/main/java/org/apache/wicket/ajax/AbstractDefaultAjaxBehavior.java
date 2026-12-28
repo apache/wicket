@@ -30,6 +30,7 @@ import org.apache.wicket.ajax.attributes.ThrottlingSettings;
 import org.apache.wicket.ajax.json.JSONFunction;
 import org.apache.wicket.ajax.json.JsonUtils;
 import org.apache.wicket.behavior.AbstractAjaxBehavior;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.IComponentAwareHeaderContributor;
@@ -77,6 +78,8 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 	private static final String BEFORE_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
 	private static final String INIT_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
 	private static final String DONE_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
+	private static final String QUEUED_HANDLER_FUNCTION_SIGNATURE = "function(attrs, channel)";
+	private static final String DROPPED_HANDLER_FUNCTION_SIGNATURE = "function(attrs, reason)";
 
 	/**
 	 * Subclasses should call super.onBind()
@@ -104,7 +107,7 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 
 		RequestCycle requestCycle = component.getRequestCycle();
 		Url baseUrl = requestCycle.getUrlRenderer().getBaseUrl();
-		CharSequence ajaxBaseUrl = Strings.escapeMarkup(baseUrl.toString());
+		CharSequence ajaxBaseUrl = JavaScriptUtils.escapeQuotes(baseUrl.toString());
 		response.render(JavaScriptHeaderItem.forScript("Wicket.Ajax.baseUrl=\"" + ajaxBaseUrl
 			+ "\";", "wicket-ajax-base-url"));
 
@@ -312,6 +315,16 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 					appendListenerHandler(doneHandler, attributesJson,
 						AjaxAttributeName.DONE_HANDLER.jsonName(),
 						DONE_HANDLER_FUNCTION_SIGNATURE);
+
+					CharSequence queuedHandler = ajaxCallListener.getQueuedHandler(component);
+					appendListenerHandler(queuedHandler, attributesJson,
+						AjaxAttributeName.QUEUED_HANDLER.jsonName(),
+						QUEUED_HANDLER_FUNCTION_SIGNATURE);
+
+					CharSequence droppedHandler = ajaxCallListener.getDroppedHandler(component);
+					appendListenerHandler(droppedHandler, attributesJson,
+						AjaxAttributeName.DROPPED_HANDLER.jsonName(),
+						DROPPED_HANDLER_FUNCTION_SIGNATURE);
 
 				}
 			}

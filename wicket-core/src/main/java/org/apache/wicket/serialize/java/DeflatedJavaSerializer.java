@@ -18,6 +18,7 @@ package org.apache.wicket.serialize.java;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
@@ -25,6 +26,8 @@ import java.util.zip.Deflater;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
+
+import org.apache.wicket.util.lang.Args;
 
 /**
  * A {@link JavaSerializer} that deflates the outputstream on the fly, reducing page store size by
@@ -54,16 +57,46 @@ public class DeflatedJavaSerializer extends JavaSerializer
 		super(applicationKey);
 	}
 
+	/**
+	 * Construct with an optional {@link ObjectInputFilter} applied during deserialization.
+	 *
+	 * @param applicationKey
+	 *            the name of the application
+	 * @param objectInputFilter
+	 *            the filter to apply when deserializing, or {@code null} to rely solely on the
+	 *            JVM-wide serialization filter
+	 * @since 12.0.0
+	 */
+	public DeflatedJavaSerializer(String applicationKey, ObjectInputFilter objectInputFilter)
+	{
+		super(applicationKey, objectInputFilter);
+	}
+
 	@Override
 	protected ObjectOutputStream newObjectOutputStream(OutputStream out) throws IOException
 	{
-		return super.newObjectOutputStream(new DeflaterOutputStream(out, createDeflater(),
-			COMPRESS_BUF_SIZE));
+		Deflater deflater = Args.notNull(createDeflater(), "deflater");
+		boolean success = false;
+		try
+		{
+			ObjectOutputStream oos = super.newObjectOutputStream(
+				new EndingDeflaterOutputStream(out, deflater, COMPRESS_BUF_SIZE));
+			success = true;
+			return oos;
+		}
+		finally
+		{
+			if (!success)
+			{
+				deflater.end();
+			}
+		}
 	}
 
 	/**
 	 * Creates the {@code Deflater}. Override this method to customize the deflater, for example to
-	 * change the compression level and/or strategy.
+	 * change the compression level and/or strategy. The serializer ends the returned deflater when
+	 * the stream is closed or if stream creation fails, so each call must return a fresh instance.
 	 * 
 	 * @return the {@code Deflater}
 	 */
@@ -75,7 +108,90 @@ public class DeflatedJavaSerializer extends JavaSerializer
 	@Override
 	protected ObjectInputStream newObjectInputStream(InputStream in) throws IOException
 	{
-		return super.newObjectInputStream(new InflaterInputStream(in, new Inflater(),
-			COMPRESS_BUF_SIZE));
+		Inflater inflater = Args.notNull(createInflater(), "inflater");
+		boolean success = false;
+		try
+		{
+			ObjectInputStream ois = super.newObjectInputStream(
+				new EndingInflaterInputStream(in, inflater, COMPRESS_BUF_SIZE));
+			success = true;
+			return ois;
+		}
+		finally
+		{
+			if (!success)
+			{
+				inflater.end();
+			}
+		}
+	}
+
+	/**
+	 * Creates the {@code Inflater}. Override this method to customize the inflater, for example to
+	 * match a custom {@link #createDeflater()}. The serializer ends the returned inflater when the
+	 * stream is closed or if stream creation fails, so each call must return a fresh instance.
+	 *
+	 * @return the {@code Inflater}
+	 * @since 12.0.0
+	 */
+	protected Inflater createInflater()
+	{
+		return new Inflater();
+	}
+
+	private static final class EndingDeflaterOutputStream extends DeflaterOutputStream
+	{
+		private boolean closed;
+
+		private EndingDeflaterOutputStream(OutputStream out, Deflater def, int size)
+		{
+			super(out, def, size);
+		}
+
+		@Override
+		public void close() throws IOException
+		{
+			if (closed)
+			{
+				return;
+			}
+			closed = true;
+			try
+			{
+				super.close();
+			}
+			finally
+			{
+				def.end();
+			}
+		}
+	}
+
+	private static final class EndingInflaterInputStream extends InflaterInputStream
+	{
+		private boolean closed;
+
+		private EndingInflaterInputStream(InputStream in, Inflater inf, int size)
+		{
+			super(in, inf, size);
+		}
+
+		@Override
+		public void close() throws IOException
+		{
+			if (closed)
+			{
+				return;
+			}
+			closed = true;
+			try
+			{
+				super.close();
+			}
+			finally
+			{
+				inf.end();
+			}
+		}
 	}
 }

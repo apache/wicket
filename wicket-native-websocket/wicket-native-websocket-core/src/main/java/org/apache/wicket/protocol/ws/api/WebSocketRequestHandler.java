@@ -27,6 +27,7 @@ import org.apache.wicket.core.request.handler.AbstractPartialPageRequestHandler;
 import org.apache.wicket.core.request.handler.logger.PageLogData;
 import org.apache.wicket.page.PartialPageUpdate;
 import org.apache.wicket.page.XmlPartialPageUpdate;
+import org.apache.wicket.protocol.http.IResourceIsolationExempt;
 import org.apache.wicket.request.ILogData;
 import org.apache.wicket.request.IRequestCycle;
 import org.apache.wicket.response.StringResponse;
@@ -36,10 +37,14 @@ import org.slf4j.LoggerFactory;
 
 /**
  * A handler of WebSocket requests.
+ * <p>
+ * It is {@link IResourceIsolationExempt}: a message carries no headers of its own, and the
+ * handshake of the connection it arrives over is checked when the connection is opened.
  *
  * @since 6.0
  */
-public class WebSocketRequestHandler extends AbstractPartialPageRequestHandler implements IWebSocketRequestHandler
+public class WebSocketRequestHandler extends AbstractPartialPageRequestHandler
+	implements IWebSocketRequestHandler, IResourceIsolationExempt
 {
 	private static final Logger LOG = LoggerFactory.getLogger(WebSocketRequestHandler.class);
 

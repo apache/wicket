@@ -16,9 +16,14 @@
  */
 package org.apache.wicket.pageStore.disk;
 
+import java.io.DataInput;
+import java.io.DataOutput;
+import java.io.IOException;
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.apache.wicket.pageStore.IPersistedPage;
 import org.apache.wicket.util.collections.IntHashMap;
@@ -490,5 +495,95 @@ public class PageWindowManager implements Serializable
 	public synchronized int getTotalSize()
 	{
 		return totalSize;
+	}
+
+	/**
+	 * Writes the layout of the windows to the given output, so it can be restored with
+	 * {@link #read(DataInput, long)}.
+	 * <p>
+	 * Only the id, type and size of each window are written: the windows are adjacent, so their
+	 * offsets follow from the sizes.
+	 * 
+	 * @param out
+	 *            output to write to
+	 * @throws IOException
+	 *             if writing fails
+	 * @since 10.13.0
+	 */
+	public synchronized void write(DataOutput out) throws IOException
+	{
+		out.writeInt(indexPointer);
+		out.writeInt(windows.size());
+		for (FileWindow window : windows)
+		{
+			out.writeInt(window.id);
+			out.writeBoolean(window.type != null);
+			if (window.type != null)
+			{
+				out.writeUTF(window.type);
+			}
+			out.writeInt(window.filePartSize);
+		}
+	}
+
+	/**
+	 * Reads a layout of windows written by {@link #write(DataOutput)}.
+	 * <p>
+	 * The layout is only checked to be consistent in itself, not against the file it describes: a
+	 * caller reading untrusted input has to check {@link #getTotalSize()} against that file.
+	 * 
+	 * @param in
+	 *            input to read from
+	 * @param maxSize
+	 *            maximum page size, see {@link #PageWindowManager(long)}
+	 * @return the restored manager
+	 * @throws IOException
+	 *             if reading fails or the input does not describe a valid layout
+	 * @since 10.13.0
+	 */
+	public static PageWindowManager read(DataInput in, long maxSize) throws IOException
+	{
+		PageWindowManager manager = new PageWindowManager(maxSize);
+
+		int indexPointer = in.readInt();
+		int count = in.readInt();
+		if (count < 0)
+		{
+			throw new IOException("Invalid window count " + count);
+		}
+		if (count == 0 ? indexPointer != -1 : indexPointer < 0 || indexPointer >= count)
+		{
+			throw new IOException("Invalid index pointer " + indexPointer);
+		}
+
+		Set<Integer> ids = new HashSet<>();
+		long offset = 0;
+		for (int i = 0; i < count; i++)
+		{
+			FileWindow window = new FileWindow();
+			window.id = in.readInt();
+			if (window.id != -1 && ids.add(window.id) == false)
+			{
+				throw new IOException("Duplicate page id " + window.id);
+			}
+			window.type = in.readBoolean() ? in.readUTF() : null;
+			window.filePartSize = in.readInt();
+			if (window.filePartSize < 0)
+			{
+				throw new IOException("Invalid window size " + window.filePartSize);
+			}
+			window.filePartOffset = (int)offset;
+			offset += window.filePartSize;
+			if (offset > Integer.MAX_VALUE)
+			{
+				throw new IOException("Total size exceeds " + Integer.MAX_VALUE);
+			}
+			manager.windows.add(window);
+		}
+
+		manager.indexPointer = indexPointer;
+		manager.totalSize = (int)offset;
+
+		return manager;
 	}
 }

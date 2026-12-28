@@ -22,7 +22,8 @@ import java.io.IOException;
 import org.apache.commons.io.FileDeleteStrategy;
 
 /**
- * A {@link FileDeleteStrategy} that can delete folders.
+ * A {@link FileDeleteStrategy} that can delete folders. Symbolic links are removed themselves
+ * without following them.
  */
 public class FolderDeleteStrategy extends FileDeleteStrategy
 {
@@ -37,7 +38,17 @@ public class FolderDeleteStrategy extends FileDeleteStrategy
 	@Override
 	public boolean deleteQuietly(final File folder)
 	{
-		if (folder == null || folder.isFile())
+		if (folder == null)
+		{
+			return false;
+		}
+
+		if (Files.isSymbolicLink(folder))
+		{
+			return Files.remove(folder);
+		}
+
+		if (folder.isFile())
 		{
 			return false;
 		}
@@ -47,7 +58,11 @@ public class FolderDeleteStrategy extends FileDeleteStrategy
 		{
 			for (File file : files)
 			{
-				if (file.isDirectory())
+				if (Files.isSymbolicLink(file))
+				{
+					Files.remove(file);
+				}
+				else if (file.isDirectory())
 				{
 					deleteQuietly(file);
 				}
@@ -64,7 +79,18 @@ public class FolderDeleteStrategy extends FileDeleteStrategy
 	@Override
 	public void delete(final File folder) throws IOException
 	{
-		if (folder == null || folder.isFile())
+		if (folder == null)
+		{
+			return;
+		}
+
+		if (Files.isSymbolicLink(folder))
+		{
+			java.nio.file.Files.deleteIfExists(folder.toPath());
+			return;
+		}
+
+		if (folder.isFile())
 		{
 			return;
 		}
@@ -74,10 +100,21 @@ public class FolderDeleteStrategy extends FileDeleteStrategy
 		{
 			for (File file : files)
 			{
-				super.delete(file);
+				if (Files.isSymbolicLink(file))
+				{
+					java.nio.file.Files.deleteIfExists(file.toPath());
+				}
+				else if (file.isDirectory())
+				{
+					delete(file);
+				}
+				else
+				{
+					super.delete(file);
+				}
 			}
 		}
+
+		super.delete(folder);
 	}
-
-
 }

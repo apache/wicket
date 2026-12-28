@@ -311,6 +311,29 @@ Wicket.Event.add(window, 'domready', function() {
 		Wicket.Event.add(window, 'domready', handler);
 	});
 
+	test('add - delegate from window', assert => {
+		assert.expect(2);
+
+		const el = createTestElement();
+		el.innerHTML = '<a class="delegated"><span>inner</span></a><b>other</b>';
+		const link = el.querySelector('.delegated');
+
+		const handler = function() {
+			assert.strictEqual(this, link, 'the handler runs for the element that matches the selector');
+		};
+
+		Wicket.Event.add(window, 'click', handler, null, '#addTestId .delegated');
+
+		link.click();
+		link.querySelector('span').click();
+		el.querySelector('b').click();
+
+		Wicket.Event.remove(window, 'click', handler);
+		link.click();
+
+		el.remove();
+	});
+
 
 	module('Wicket.Event.triggerSubmit');
 

@@ -16,15 +16,9 @@
 -->
 # Migration to Wicket 12
 
-This guide lists the changes in Wicket 12.0.0 that break code written for Wicket 11, or change what a running application does, and what you have to do about them. Wicket 12 is in development, and the guide grows with every change that lands on master.
+This guide lists the changes in Wicket 12.0.0 that break code written for Wicket 11, or deliberately change its intended behaviour, and what you have to do about them. Wicket 12 is in development, and the guide grows with every change that lands on master.
 
 To come from Wicket 10, migrate to Wicket 11 first, with the [migration guide to Wicket 11](https://github.com/apache/wicket/blob/wicket-11.x/migration-to-11.md).
-
-## `PageParameters` in hash-based collections
-
-`PageParameters.hashCode()` now agrees with `equals()`, which ignores the order of the named parameters ([#1866](https://github.com/apache/wicket/issues/1866)). The fix is backported to Wicket 11.1.0 and 10.13.0, so an application already on one of those sees no change. Before, two `PageParameters` that differed only in that order were equal but had different hashes, so a `HashMap` or `HashSet` kept them as two keys.
-
-This shows in rendered pages. When a page renders a CSS or JavaScript reference header item twice for the same resource, with the same page parameters added in a different order, it now gets one `<link>` or `<script>` tag, with the URL of the first item. Before, it got two. An application that keeps `PageParameters` in a hash-based collection of its own now finds reordered parameters under the same entry.
 
 ## Pages render `lang` and `dir` on `<html>`
 
@@ -53,6 +47,16 @@ protected void onHtmlTag(ComponentTag tag)
 
 The same method adds other attributes that belong to the whole document, such as a theme class. To render neither `lang` nor `dir`, override it without calling `super`. The `<html>` tag is not rendered again on an Ajax request, so an attribute that has to change during one, such as a theme switched by an `AjaxLink`, has to be changed in the browser with JavaScript as well.
 
+The pages Wicket ships with English text, `PageExpiredErrorPage`, `AccessDeniedPage`, `InternalErrorPage`, `ExceptionErrorPage` and `BrowserInfoPage`, have `lang="en"` in their markup, so they render `lang="en"` and no `dir` in every locale ([#1924](https://github.com/apache/wicket/issues/1924)). Their doctype is now `<!DOCTYPE html>` instead of HTML 4.01 Transitional. A subclass that renders the markup of one of these pages gets the same; a subclass with markup of its own is not affected. To show them in the language of the user, replace them with pages of your own: `PageExpiredErrorPage`, `AccessDeniedPage` and `InternalErrorPage` in `ApplicationSettings`, `BrowserInfoPage` by overriding `WebSession#newBrowserInfoPage()`.
+
+## Development mode markup ids separate the component id from the sequence
+
+In development mode, `DefaultMarkupIdGenerator` now puts an underscore between the component id and the hexadecimal sequence number ([#1951](https://github.com/apache/wicket/issues/1951), WICKET-7114). A link with the id `link` now gets the markup id `link_1` where it got `link1`. Before, nothing separated the two parts, so two components could get the same id: component `1` with sequence `1a` and component `11` with sequence `a` both got `id11a`. Repeater children have numeric ids, so this happened in list views, and the duplicate id made an Ajax update replace the wrong element.
+
+Deployment mode is unchanged: ids are still `id` followed by the sequence, such as `id1a`.
+
+If your tests compare rendered pages with expected files, or look components up by a generated markup id written into the test, update those ids. A markup id you set yourself with `setMarkupId` is not affected.
+
 ## Markup encoding from `<meta charset>`
 
 Wicket now reads the character encoding of a markup file from an HTML5 `<meta charset="...">` tag, or from `<meta http-equiv="Content-Type" content="text/html; charset=...">`, when the file has no XML declaration ([#1953](https://github.com/apache/wicket/issues/1953)). Before, it only looked at `<?xml version="1.0" encoding="..."?>` and otherwise read the file with `MarkupSettings#getDefaultMarkupEncoding()`, or the JVM default when that is not set.
@@ -71,20 +75,313 @@ Whitespace inside quotes is now part of an attribute value, including Wicket's o
 
 The other changes:
 
-- An unquoted value runs up to the next whitespace. `<a href=foo/bar.html>` used to give `href="foo"` and a stray attribute `bar.html`; it now gives `href="foo/bar.html"`.
-- An attribute name keeps every character HTML allows, so `(click)`, `[value]`, `#ref`, `*ngIf` and `on:click|once` are rendered as written instead of stripped or split.
-- Text in a tag that is not an attribute is kept the way HTML recovers it: `<tag a="1" "junk">` gets an attribute named `"junk"`. A duplicate attribute is still an error.
 - A backslash no longer escapes a quote. `title="C:\dir\"` is the value `C:\dir\`; markup that used `\"` inside a quoted value now has the value end at that quote.
 - The body of a `<script>` with an empty type, a JavaScript MIME type such as `application/javascript`, or a JSON type such as `application/ld+json` is raw text and passed through untouched. Before, such a script was parsed as a template, so a Wicket component inside one is no longer found. Scripts of other types, such as `text/x-handlebars-template`, are still templates.
-- A custom element whose name only starts with `script` or `style`, such as `<script-loader>`, is parsed as markup. Before, its content was skipped up to the next `</script>` or `</style>`, Wicket components included.
 
-## Property expressions on non-public classes
+## `ModalDialog` is accessible by default
 
-A property expression whose getter or setter is public but declared on a class that is not, such as `size()` on `Collections.unmodifiableList(...)` or `key` on an entry of `Collections.unmodifiableMap(...)`, now works without `--add-opens` ([#1993](https://github.com/apache/wicket/issues/1993)). `PropertyResolver` invokes such a method through a public superclass or interface that declares it, here `Collection.size()` and `Map.Entry.getKey()`. Before, it threw `InaccessibleObjectException`, and a setter on such a class was ignored. `getPropertyGetter()` and `getPropertySetter()` return the method of the class itself, so invoking that `Method` reflectively still fails without `--add-opens`. Where `getPropertySetter()` returned `null` because the setter was ignored, it now returns that setter.
+`ModalDialog` now follows the [WAI-ARIA pattern of a modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) ([#1927](https://github.com/apache/wicket/issues/1927)). Before, it was a plain `<div>` that screen readers did not announce as a dialog, and focus handling and Escape only worked after `trapFocus()` and `closeOnEscape()`.
 
-A class with a non-public field named like the property still fails this way, because `PropertyResolver` looks the field up as well ([#1991](https://github.com/apache/wicket/issues/1991)). That includes `key` and `value` on the entries of a `HashMap` or `TreeMap`.
+These changes need nothing from you:
 
-Two failures that used to be silent now throw a `WicketRuntimeException`:
+- The dialog element, the one with the class `modal-dialog`, renders `role="dialog"`, `aria-modal="true"` and a markup id. A `role` or `aria-modal` that your markup sets, or an `AttributeModifier` that you add in `newDialog`, is kept, so the workaround of setting them yourself keeps working and can go. If your tests compare rendered pages with expected files, the dialog `<div>` of an open dialog has these attributes now.
+- When the dialog opens, the focus moves into it: to an element with `autofocus`, else to its first element that can be focused, else to the dialog itself. When it closes, the focus goes back to the element that had it before. A dialog's content that moves the focus itself, or a `focusComponent` on the `AjaxRequestTarget`, still decides where it goes.
 
-- A setter that can't be invoked because neither its class nor a public supertype declares it publicly fails when it is called. Before, `PropertyResolver` ignored the setter and set the field directly, or failed with "no set method defined".
-- Setting a nested property such as `address.street` when `address` is `null` fails when the setter that stores the new `Address` throws, with that exception as the cause. Before, Wicket logged a warning and set the street on an `Address` that was never stored, so the value was lost.
+These change what users see, and can be switched off:
+
+- Tab and Shift+Tab cycle through the dialog. Before, Tab moved on from the last element of the dialog to the page behind the overlay, unless you called `trapFocus()`. `trapFocus(false)` gives the old behaviour back. `trapFocus()` still adds a `TrapFocusBehavior`, which in addition pulls the focus back into the dialog when it moves outside, for example into a popup that a widget renders at the end of the page's body.
+- Escape closes the dialog, through `close(AjaxRequestTarget)`. Before, it did only after `closeOnEscape()`, which is now the default and can stay. A dialog that has to stay open until the user makes a choice calls `closeOnEscape(false)`. So does a dialog whose Cancel button does more than `close()`, unless you move that work into an override of `close(AjaxRequestTarget)`.
+- Escape closes only the innermost open dialog, also when no element has the focus, and a dialog no longer stops the propagation of every key pressed in it. The request that Escape sends is no longer bound to a `keydown` event of the overlay: `postProcessCloseBehaviorAjaxAttributes` now gets its attributes for every open dialog that closes on Escape, and `attrs.event` is the keyboard event in the browser.
+- An open dialog that closes on Escape has an Ajax behavior, so a stateless page that renders one open becomes stateful. `closeOnEscape(false)` keeps it stateless.
+
+## Dependencies
+
+Wicket's modules no longer bring in libraries they don't use themselves. If your application or its tests use one of these, declare it as a dependency of your own.
+
+| Module | No longer brings in |
+|---|---|
+| `wicket-tester`, `wicket-extensions-tester`, `wicket-native-websocket-tester` | AssertJ (`org.assertj:assertj-core`), the JUnit Jupiter engine (`org.junit.jupiter:junit-jupiter-engine`) and JUnit Jupiter params (`org.junit.jupiter:junit-jupiter-params`). They bring in only `org.junit.jupiter:junit-jupiter-api`. |
+| `wicket-ioc`, and through it `wicket-spring` and `wicket-guice` | ASM (`org.ow2.asm:asm`) |
+
+Check that your build declares a JUnit engine in test scope, `org.junit.jupiter:junit-jupiter-engine` or `org.junit.jupiter:junit-jupiter`. Without one, Maven Surefire finds no tests to run and the build still passes. Projects created from the quickstart archetype declare the engine.
+
+## `IPageAndComponentProvider#hasComponent()`
+
+`IPageAndComponentProvider` has a new method without a default implementation, `hasComponent()` ([#1653](https://github.com/apache/wicket/issues/1653)). Wicket's `PageAndComponentProvider` implements it, so a provider that extends that class needs no change. A class of your own that implements the interface directly no longer compiles until it implements the method.
+
+Return `true` only when `getComponent()` can return the component without creating the page or running any of its lifecycle callbacks: because the provider has resolved the component already, or because a page instance it holds already contains it. Return `false` otherwise. Wicket asks while it collects the log data of a listener request, after the response has been written, and only calls `getComponent()` when the answer is `true`; with `false`, the log data has no component class, behavior class or submitting component.
+
+## Autocomplete choices use the selection event
+
+Wicket 12 removes `AbstractAutoCompleteRenderer#getOnSelectJavaScriptExpression(T)` ([#2050](https://github.com/apache/wicket/issues/2050)). Wicket no longer evaluates a choice's `onselect` attribute when the user selects that choice.
+
+Search your application code and custom renderers for `getOnSelectJavaScriptExpression`. An override without `@Override` can still compile after the upgrade. Wicket no longer calls that method, so remove it and move its selection logic into a `wicket-autocomplete-select` listener on the input. Return any per-choice values from `getChoiceData(T)`. In this example the listener uses the renderer's `code` entry as the selected text.
+
+```javascript
+const input = document.getElementById('my-autocomplete');
+input.addEventListener('wicket-autocomplete-select', event => {
+    event.detail.value = event.detail.item.dataset.code;
+});
+```
+
+Replace `my-autocomplete` with the field's rendered HTML ID. Register the listener after the input is in the DOM. For an example using the field's `renderHead()` with `OnDomReadyHeaderItem`, see the [`AbstractAutoCompleteRenderer` Javadoc](wicket-extensions/src/main/java/org/apache/wicket/extensions/ajax/markup/html/autocomplete/AbstractAutoCompleteRenderer.java).
+
+The initial `event.detail.value` is the choice's text value. Call `event.preventDefault()` to leave the input unchanged. If Ajax replaces the input, attach the listener when the field is rendered again, or listen on a stable ancestor and check `event.target`.
+
+## `Wicket.Ajax` no longer compiles strings
+
+The attributes given to `Wicket.Ajax.ajax()`, `get()`, `post()` and `Wicket.Ajax.Call` in the browser could have a string where a function is expected: a call listener (`ih`, `bh`, `bsh`, `ah`, `sh`, `fh`, `coh`, `dh`, `qh`, `drh`), a precondition (`pre`) or a dynamic extra parameter (`dep`). Wicket compiled it with `new Function(...)`, which a Content Security Policy without `'unsafe-eval'` blocks. Now they have to be functions. A string given as a listener or as a dynamic extra parameter is ignored, and reported in the console when the Ajax debug mode is enabled. A precondition that is a string stops the request, and is always reported in the console. Empty entries, as in `pre: [condition ? check : null]`, are skipped.
+
+The default policy already blocks these strings, so only applications that allow `'unsafe-eval'` or disable the policy are affected. The `CSPHeaderConfiguration#unsafeInline()` preset allows `'unsafe-eval'`, so applications that use it are the ones to check.
+
+What an `AjaxRequestAttributes` or an `IAjaxCallListener` returns as JavaScript code on the server is not affected: Wicket renders it as a function. This affects JavaScript of your own that calls `Wicket.Ajax` with strings, and an `AbstractDefaultAjaxBehavior` that puts strings in the attributes in `postprocessConfiguration(...)`:
+
+```javascript
+// before
+Wicket.Ajax.get({ u: url, pre: ["return confirm('Delete it?');"] });
+
+// after
+Wicket.Ajax.get({ u: url, pre: [ function (attrs) { return confirm('Delete it?'); } ] });
+```
+
+In `postprocessConfiguration(...)`, wrap the function in a `JSONFunction`, because a plain string is written as a string: `attributesJson.append("pre", new JSONFunction("function(attrs) { return confirm('Delete it?'); }"))`.
+
+The arguments that a string found in `arguments` are the parameters of the function, and `this` is the same as before. An application that allowed `'unsafe-eval'` only for these strings can remove it from its policy.
+
+## New abstract methods for the data part of an Ajax response
+
+An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
+
+An application that uses `AjaxRequestTarget`, the web socket request handler or `XmlPartialPageUpdate` sees no change. A class that implements `IPartialPageRequestHandler` without extending `AbstractPartialPageRequestHandler`, or that extends `PartialPageUpdate` without extending `XmlPartialPageUpdate`, no longer compiles until it implements the new method.
+
+## The CDI `BeanManager` is passed to the `CdiConfiguration` constructor
+
+`CdiConfiguration` no longer has `setBeanManager`, `setFallbackBeanManager` and `getFallbackBeanManager` (WICKET-7126). Pass the `BeanManager` to the new constructor instead: `new CdiConfiguration(beanManager).configure(this)`. Without one, `configure(Application)` looks the `BeanManager` up once, through JNDI or `CDI.current()`, and the application keeps using it. When the lookup finds none, `configure` throws an `IllegalStateException`. To keep a fallback, look the `BeanManager` up yourself:
+
+```java
+BeanManager beanManager = BeanManagerLookup.lookup();
+new CdiConfiguration(beanManager != null ? beanManager : fallbackBeanManager).configure(this);
+```
+
+The `BeanManager` is no longer looked up again for every injection. Code that set the private field `BeanManagerLookup.lastSuccessful` by reflection to avoid those lookups must be removed: the field no longer exists.
+
+The methods that remain changed as well:
+
+- `CdiConfiguration.get(Application)` throws an `IllegalStateException` for an application that is not configured for CDI, where it returned `null`.
+- `CdiConfiguration#getBeanManager()` throws an `IllegalStateException` when no `BeanManager` was passed to the constructor and `configure` has not run yet, where it returned `null`.
+- `BeanManagerLookup.lookup()` returns `null` when none of its strategies finds a `BeanManager`, where it threw an `IllegalStateException`. It no longer remembers the strategy that succeeded, so every call does the lookups again.
+- `NonContextual` takes the `BeanManager` from the configuration of the application bound to the current thread, so injecting with it always needs `Application.get()` to work. Outside a request, bind the application with `ThreadContext.setApplication` first.
+
+## `PackageMapper` no longer serves subpackages by default
+
+A package mount now serves only the pages directly in the mounted package ([#2089](https://github.com/apache/wicket/pull/2089)). Before, it also served the pages in its subpackages: after `mountPackage("/app", HomePage.class)` with `HomePage` in `com.example`, the URL `/app/admin.UsersPage` rendered `com.example.admin.UsersPage`, although the mapper never generated that URL itself. Such a URL now gets a 404, whether it is bookmarkable, carries a page instance (`?15`) or is a listener URL.
+
+This affects:
+
+- links or bookmarks pointing into a subpackage of a mounted package;
+- subclasses of `PackageMapper` whose `transformFromUrl()` maps a name into a subpackage;
+- subclasses of `PackageMapper` overriding `checkPageClass()`, which now also decides which URLs the mapper accepts, not only which ones it generates.
+
+To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpackages(true)`, or `setIncludeSubpackages(true)` on a `PackageMapper` you construct yourself. The mapper then also generates the URLs for those pages, ahead of mappers that were mounted before it, so a page in a subpackage that was mounted on a path of its own before the package was, or that rendered as `wicket/bookmarkable/...`, now gets a URL under the package mount.
+
+Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
+
+## CSRF protection is on by default
+
+`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.
+
+The listener is configured through `getSecuritySettings().getResourceIsolationConfiguration()` in `init()`, and is created from that configuration when the application has been initialized:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true))
+	.setUnknownOutcomeAction(CsrfAction.ALLOW)
+	.addExemptedPaths("/callback");
+```
+
+`setEnabled(false)` turns it off. A subclass of the listener, for example one that overrides `isChecked`, is registered with `setListenerFactory(MyListener::new)`; its constructor takes the configuration.
+
+### An application that registers the listener itself does not start
+
+If `init()` adds a `ResourceIsolationRequestCycleListener` to `getRequestCycleListeners()`, the application now fails to start with an `IllegalStateException`, also when the configuration is disabled, because the listener Wicket registers is the only one there may be. Move its configuration to the settings: the arguments of the constructor become `setPolicies(...)`, and `setUnknownOutcomeAction`, `setDisallowedOutcomeAction`, `setErrorCode`, `setErrorMessage` and `addExemptedPaths` move to the configuration unchanged. Those methods, and the constructor that takes policies, are deprecated on the listener. A subclass is registered with `setListenerFactory`. A listener added after `init()` is not detected, and then runs next to the default one.
+
+The default listener is registered ahead of the request cycle listeners the application adds, so it sees every request before they do.
+
+`WebSocketAwareResourceIsolationRequestCycleListener` has been removed: remove its registration. The default listener does not check the messages sent over a WebSocket connection, because `WebSocketRequestHandler` and `WebSocketMessageBroadcastHandler` implement `IResourceIsolationExempt`, which is all the subclass did.
+
+### Requests without Fetch Metadata are aborted
+
+By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Until Wicket 11, its default constructor also added `OriginResourceIsolationPolicy`, which decided requests without `Sec-Fetch-*` headers by their `Origin` or `Referer`. Now the outcome of such a request is unknown, and an unknown outcome aborts a listener invocation. This affects:
+
+- browsers that send no Fetch Metadata;
+- pages served over plain HTTP to a host other than `localhost`, because browsers send Fetch Metadata only to secure origins. The listener logs a warning the first time it refuses such a request;
+- HTTP clients other than browsers, and proxies that remove these headers.
+
+`setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
+
+### WebSocket connections
+
+With `wicket-native-websocket`, the opening of a WebSocket connection to a page is judged by the same configuration. Chromium sends no Fetch Metadata with a WebSocket handshake, so `wicket-native-websocket` adds a fallback policy that judges a handshake without it by its `Origin`. It is added with `addFallbackPolicies`, so it stays when the application calls `setPolicies`.
+
+That fallback accepts only an `Origin` that matches the scheme, host and port the servlet container reports for the handshake. Behind a proxy that terminates TLS, the container itself has to handle the forwarded headers, for example with Tomcat's `RemoteIpValve` or Jetty's `ForwardedRequestCustomizer`. Otherwise every connection from Chromium is closed with code 1008, while other browsers, which do send Fetch Metadata, connect. `XForwardedRequestWrapperFactory` does not apply to WebSocket connections.
+
+An application that accepts other origins as well, for example with `setSameSiteAllowed(true)`, accepts them on a handshake without Fetch Metadata with a handshake policy of its own, which is consulted before the fallback:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new FetchMetadataResourceIsolationPolicy().setSameSiteAllowed(true),
+		new WebSocketHandshakePolicy(new OriginResourceIsolationPolicy().addAcceptedOrigin("example.com")));
+```
+
+`addAcceptedOrigin("example.com")` accepts `example.com` and every subdomain of it.
+
+### Tests
+
+`WicketTester` now sends the `Sec-Fetch-Site`, `Sec-Fetch-Mode` and `Sec-Fetch-Dest` headers a browser would send: `same-origin` for a link click, a form submit or an Ajax request, `none` for a page or URL the test starts itself. Tests that invoke listeners therefore pass with the listener in place, and tests that set `sec-fetch-site` themselves no longer have to. A header the test sets is kept, so a test that sets `same-site` now gets that request aborted, as a browser would: set `same-origin` instead, or configure `setSameSiteAllowed(true)` on the policy. `WicketTester#setFetchMetadataEnabled(false)` sends no Fetch Metadata, to test a client without it. `WebSocketTester` opens its connections with the headers of a same-origin handshake.
+
+## Stored pages are encrypted by default
+
+`StoreSettings#isEncrypted()` is now `true` by default, so the default page manager encrypts a page before `DiskPageStore` writes it to disk. Before, the serialized page was written as it was: the values in its models could be read in the file, and a changed file was handed to Java deserialization. A page that was changed on disk is now treated as if it were no longer stored.
+
+The pages are encrypted with AES-256-GCM and a random key that is kept in the user's session. Nothing has to be configured. This affects:
+
+- an application that reads the files of the page store itself, or that shares them with something that doesn't have the session. It can no longer read the pages;
+- an application that overrides `DefaultPageManagerProvider#newPersistentStore()`. Its store now gets encrypted pages. A store that has to read the content of a page needs the encryption turned off;
+- an application that overrides `DefaultPageManagerProvider#newSerializingStore()` to keep pages that are not serialized. `CryptingPageStore` accepts serialized pages only and throws an exception for others, which `AsynchronousPageStore` logs, so these pages are not stored. Turn the encryption off.
+
+Two cases concern sessions that survive a restart. A page that was stored before the encryption was turned on can't be read any more, and counts as no longer stored. When the encryption is turned off again, reading a page that was stored encrypted throws an exception: clear the page store and the persisted sessions when you turn it off.
+
+An application with an `IPageManagerProvider` of its own that doesn't extend `DefaultPageManagerProvider` is not affected. To store the pages without encryption, call this in `init()`:
+
+```java
+getStoreSettings().setEncrypted(false);
+```
+
+## Byte ranges: suffix ranges in `CONTENT_RANGE_STARTBYTE`, and 416 for unsatisfiable ranges
+
+`AbstractResource` now answers the byte ranges of RFC 9110 the way it defines them ([#1676](https://github.com/apache/wicket/issues/1676)). A suffix range such as `bytes=-500` gets the last 500 bytes, where it got the first 501. A range that starts at or past the end of the content gets `416 Range Not Satisfiable` with `Content-Range: bytes */<length>`, no body and caching disabled, where it got a 206 with an empty body. An invalid range such as `bytes=20-10`, or a header that cannot be parsed, is ignored and the whole content is served with 200, where it got a wrong part of the content or a 500. Of a header with several ranges only the first is served, as before; if it starts past the end, the whole content is served with 200.
+
+This changes the values behind `AbstractResource.CONTENT_RANGE_STARTBYTE` and `CONTENT_RANGE_ENDBYTE`:
+
+- For a suffix range, `CONTENT_RANGE_STARTBYTE` holds the negated suffix length, `-500`, and `CONTENT_RANGE_ENDBYTE` holds -1. Before, they held 0 and 500. For `bytes=-0`, which selects no bytes, the start is `Long.MAX_VALUE`.
+- Neither key is set for an invalid range, including `bytes=-`, or for a header that cannot be parsed.
+- `CONTENT_RANGE_ENDBYTE` may still lie past the end of the content.
+
+A resource that passes both values to `PartWriterCallback`, as `PackageResource` and `FileSystemResource` do, needs no change. A resource that skips to the start of the range itself, or writes a `Content-Range` from the values, has to resolve the start against the content length first, with `AbstractResource.firstBytePosition(startbyte, contentLength)`, and end the range at `contentLength - 1` at the latest. Otherwise its body no longer matches the `Content-Range` that `AbstractResource` writes: for `bytes=-5` on 25 bytes the header says `bytes 20-24/25`, while `skip(-5)` skips nothing and the whole content goes out.
+
+`AbstractResource` no longer runs the write callback for a 416, so no body goes out with it. A `PartWriterCallback` that was to close its stream closes it unread.
+
+`PartWriterCallback` applies a range only when its content length is known and greater than 0 and the range starts before the end of the content, the cases that `AbstractResource` answers with 206. Otherwise it copies the whole stream. Before, it applied a range to a stream of unknown length as well, so the body of a 200 without a `Content-Range` was only a part of the content. It also no longer writes past `contentLength - 1`.
+
+## Resources are served with a Content Security Policy of their own
+
+A resource that extends `AbstractResource` now sends a `Content-Security-Policy` header with its response. Before, only pages did. The policy is not the one of the pages: it is configured in `WebApplication#getResourceCspSettings()` and is `default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox` by default, whatever `getPageCspSettings()` holds.
+
+For the stylesheets, scripts and images that a page loads nothing changes. This affects:
+
+- a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`. Allowing a font or a frame of the application is not enough under `sandbox`: the browser requests such a font from the `null` origin of the document and blocks it, and a page or a resource of the application shown in the frame has `frame-ancestors 'self'`, which does not match that origin. Exclude the resource in these cases;
+- the scripts of such a document. Because of `sandbox`, a looser `script-src` alone does not bring them back: the browser still blocks them for the missing `allow-scripts`. Allow both, with `getResourceCspSettings().blocking().sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS).add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or exclude the resource with the filter. Allowed scripts still run in an opaque origin;
+- a form, a popup or a link that targets the top-level page in such a document. The sandbox blocks them, and gives the document an opaque origin, so a page of the application can't read into it in a frame. Allow what is needed with `sandbox(CSPDirectiveSandboxValue.ALLOW_FORMS)` and the other values of `CSPDirectiveSandboxValue`;
+- an audio or video file that is served by a resource and opened on its own, in a tab or in a frame. Chromium does not play it under `default-src 'none'`, and `media-src 'self'` does not bring it back under `sandbox`: Chromium then loads the file from the `null` origin of the document and blocks it. Exclude such a resource with the filter. An image opened on its own is still shown, and so is anything a page loads with `<audio>`, `<video>` or `<img>`;
+- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. Images, scripts and stylesheets that another origin loads are not affected;
+- a script that is served by a resource and started as a worker, with `new Worker(url)`, as a shared worker or as a service worker. The worker runs under the policy of its own response, so its `importScripts()`, `fetch()` and WebSocket connections are blocked. Exclude the resource with the filter;
+- an application that disabled the Content Security Policy with `getPageCspSettings().blocking().disabled()`. That call still disables the policy of the pages only. To serve the resources without the header as well, add `getResourceCspSettings().blocking().disabled()`;
+- the `UploadProgressBar`. It reads the progress with `fetch` instead of an iframe, because a page can't read into a sandboxed document. A page policy of your own has to allow `'self'` in `connect-src`, or in `default-src` if it has no `connect-src`; the default one does. A script that replaces `update()` of `Wicket.WUPB` now gets the HTML of the body of the response as its argument, and `_createIFrame()` is gone;
+- an `IResource` that does not extend `AbstractResource`. It is served without the header, as before. To send it, call `getResourceCspSettings().getHeaderWriter().write(response, cycle)` where the resource responds.
+
+In development mode the violations are reported back to the application and logged, as they are for pages.
+
+## `X-Content-Type-Options: nosniff` is set on every response
+
+`ServletWebResponse` now sets the response header `X-Content-Type-Options: nosniff` when it is created and again after `reset()`, so every response of Wicket has it, whatever its content type: pages, Ajax responses, resources, redirects, `304 Not Modified`, error pages and responses without a content type. The response to a request that Wicket passes on to the next filter or servlet has it as well. A browser takes the content type of such a response as it is: it does not guess a type from the content, and it refuses a script or a stylesheet that does not have the content type its context asks for.
+
+A script or stylesheet that your application serves with a wrong content type or without one, such as a JavaScript file served as `text/plain` by a resource, no longer runs in the browser, and the console says that it was refused because of its MIME type. A file served without a content type and opened on its own is no longer shown as what its content looks like: Chromium shows it as plain text. Correct the content type of the resource.
+
+A resource that adds `X-Content-Type-Options: nosniff` to the headers of its `ResourceResponse` now sends the header twice, because `AbstractResource` adds those headers with `addHeader`. Remove the header from such resources.
+
+A deployment that sets the header itself, in a filter or a proxy, can turn Wicket's header off in `init()`:
+
+```java
+getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+```
+
+## `CookieUtils` saves cookies as `HttpOnly` by default
+
+`CookieDefaults#isHttpOnly()` is now `true` by default, so the scripts of a page can no longer read a cookie that is saved with `CookieUtils`. Before, a script that is injected into a page could read the value and send it away.
+
+An application that reads such a cookie in its own JavaScript turns it off for that cookie:
+
+```java
+CookieDefaults defaults = new CookieDefaults();
+defaults.setHttpOnly(false);
+new CookieUtils(defaults).save("theme", "dark");
+```
+
+A cookie that the application creates itself and adds to the response is not changed.
+
+## The strict Content Security Policy has the embedding protection
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes the directives of `enableStrictEmbeddingProtection()`: `frame-ancestors 'self'` and `object-src 'none'`. Before, any site could show a page of the application in a frame. `unsafeInline()` is not changed.
+
+This affects:
+
+- an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
+- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
+
+## The strict Content Security Policy submits forms to the current host only
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, now includes `form-action 'self'`. Before, the browser submitted a form to any host, because `form-action` does not fall back to `default-src`. `unsafeInline()` is not changed.
+
+This affects an application where a form ends up at another origin. The browser no longer submits it, and reports the violation in its console:
+
+- a form with an `action` on another host, such as a search engine or a SAML identity provider that is reached with a POST;
+- a form that is submitted to Wicket, without Ajax, and redirects to another host from `onSubmit()`, with a `RedirectToUrlException` to a payment provider for example. Chromium also applies the directive to the redirect. An Ajax submit is not affected;
+- a form on a page with `@RequireHttps` that redirects to a page that `HttpsMapper` serves over HTTP: `'self'` of an HTTPS page does not match the same host over HTTP.
+
+Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again.
+
+## A page gets a new Content Security Policy nonce each time it is rendered
+
+A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the most recent complete render, and a WebSocket message gets the nonce that the page had when the connection was opened. An Ajax request that creates the page again, such as one of a stateless page, gets a nonce that its document does not have, as before.
+
+Header items and automatically linked resources need no change. This affects:
+
+- a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
+- an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
+- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. An update of that tab has the nonce of the other tab in two cases: its WebSocket connection was opened after the other tab was rendered, or the update comes from a custom Ajax behavior whose `rendersPage()` returns `false`. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
+
+## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
+
+The settings of the Content Security Policy of the pages are now reached with `getPageCspSettings()` and replaced with `setPageCspSettings(...)`, next to `getResourceCspSettings()` for the resources. `getCspSettings()` and `setCspSettings(...)` still work: they are deprecated, return or set the same settings, and will be removed. The `org.apache.wicket.MigrateToWicket12` OpenRewrite recipe renames the calls.
+
+## `ContentSecurityPolicySettings` has the type of what it protects
+
+`ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.
+
+## The application's own WebSocket endpoints are deployed next to Wicket's
+
+`wicket-native-websocket-javax` no longer contains `WicketServerApplicationConfig` ([#2183](https://github.com/apache/wicket/issues/2183)). Because it was a `ServerApplicationConfig`, a container that found it in `WEB-INF/lib` deployed only what it returned, and it returned none of the `@ServerEndpoint` classes of the application: they answered every handshake with 404. Now `WicketEndpointInitializer` adds Wicket's endpoint at `/wicket/websocket` programmatically, in the same applications, and the container deploys the application's own endpoints as it would without Wicket.
+
+This affects:
+
+- an application with `@ServerEndpoint` classes that Wicket kept from being deployed. They are now deployed and answer handshakes. Remove the ones that are not meant to be reachable, or leave them out with a `ServerApplicationConfig` of your own, which Wicket no longer overrides;
+- an application that extends `WicketServerApplicationConfig`. Implement `ServerApplicationConfig` instead, and leave Wicket's endpoint out of what it returns, because `WicketEndpointInitializer` deploys it;
+- an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, so the application does not start. Remove the call. This includes an embedded Tomcat with a web application added by `Tomcat#addWebapp`, which scans its class path, and a Spring Boot application deployed as a WAR. The embedded container of Spring Boot and an embedded Jetty without annotation scanning do not scan Wicket's jars, so there the application still adds the endpoint itself, as before.
+
+## `wicket-velocity` enables `SecureUberspector` by default
+
+The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
+
+## `FolderUploadsFileManager` keeps uploads private to their owner
+
+On a POSIX file system, `FolderUploadsFileManager` now creates files with the permissions `rw-------` and the uploads folder and its sub-folders with `rwx------`, where the umask used to decide. Files and folders that already exist keep their permissions.
+
+If another user of the machine reads the uploads, such as a web server that serves them, grant that access in the application after the upload. A default ACL on the uploads folder no longer grants it on its own: these permissions set the mask of the ACL a new file or sub-folder inherits to `---`. Setting the group permissions sets that mask, for example with `Files.setPosixFilePermissions(...)` to `rw-r-----` on the file and `rwxr-x---` on its sub-folder. The uploads folder itself needs `rwxr-x---` as well when Wicket created it, as on a new server. That also lets the owning group in as far as its own ACL entry allows.
+
+## `DeflatedJavaSerializer` ends `Deflater` and `Inflater` instances
+
+`DeflatedJavaSerializer` now ends the `Deflater` and `Inflater` instances it uses when its serialization streams are closed, or when stream construction fails ([#2257](https://github.com/apache/wicket/pull/2257)). Before, those instances stayed open until garbage collection freed their native zlib resources.
+
+Subclasses that override `createDeflater()` must return a fresh, non-`null` `Deflater` instance on every call. An override that resets and returns a single shared `Deflater` worked in Wicket 11, but now the first `serialize` call ends that instance, and subsequent `serialize` calls log an error and return `null`, so pages are no longer stored.
+
+`DeflatedJavaSerializer` also adds a protected `createInflater()` hook mirroring `createDeflater()` for subclasses that need to customize decompression. Overrides of `createInflater()` must likewise return a fresh, non-`null` `Inflater` instance per call.

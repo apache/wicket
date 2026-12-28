@@ -19,6 +19,7 @@ package org.apache.wicket.ajax;
 import java.util.List;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.head.HeaderItem;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.cycle.RequestCycle;
@@ -64,8 +65,8 @@ public class WicketAjaxResourceReference extends JavaScriptResourceReference
 		List<HeaderItem> dependencies = super.getDependencies();
 		if (Application.exists() && Application.get() instanceof WebApplication application)
 		{
-			application.getCspSettings()
-				.getTrustedTypesHeaderItem(RequestCycle.get())
+			ContentSecurityPolicySettings
+				.getTrustedTypesHeaderItem(application.getPageCspSettings(), RequestCycle.get())
 				.ifPresent(dependencies::add);
 		}
 		return dependencies;

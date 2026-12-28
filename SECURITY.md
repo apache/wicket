@@ -21,8 +21,8 @@ Apache Wicket follows the [Apache Software Foundation security process](https://
 ## Reporting a Vulnerability
 
 **Please do not report security vulnerabilities through GitHub issues, GitHub
-discussions, pull requests, JIRA, or the public mailing lists.** Doing so
-discloses the issue publicly before a fix is available.
+discussions, pull requests, or the public mailing lists.** Doing so discloses
+the issue publicly before a fix is available.
 
 Report suspected vulnerabilities privately to:
 
@@ -60,6 +60,27 @@ example the package resource guard, or an authorization strategy — is a
 vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
+
+### Patches supplied with a report are not used
+
+You are welcome to include a patch or a proposed fix with your report when it
+helps explain the issue. A patch often shows what you believe is wrong more
+precisely than a description does, and we will read it with that in mind.
+
+We will not apply it, however. The fix for a security issue is written by the
+Wicket maintainers. It has to address the root cause rather than the one path a
+report took to reach it, fit the design of the code around it, apply to every
+supported line, and sometimes change a contract in a way only the project can
+decide on. Working from a submitted patch narrows those choices before we have
+made them, and evaluating, discussing and attributing patches would add work to
+every report, while the fix we eventually release seldom resembles the patch
+that came with it.
+
+Credit follows from this. We credit you for finding and reporting the
+vulnerability, in the announcement and in the CVE record, and not for a patch,
+whether or not the released fix resembles it. Please do not ask for your patch
+to be used, or for separate credit for it: including one neither helps nor hurts
+the assessment of your report.
 
 ## Supported Versions
 
@@ -118,7 +139,9 @@ says which of the two applies, so it is clear before reporting.
 
 Wicket ships two `IResourceIsolationPolicy` implementations, and only one of them
 carries the boundary described in
-[Another origin may not invoke a listener](#another-origin-may-not-invoke-a-listener).
+[Another origin may not invoke a listener](#another-origin-may-not-invoke-a-listener),
+apart from one use of the other on WebSocket handshakes, described at the end of
+this section.
 
 `FetchMetadataResourceIsolationPolicy`, added in 9.1.0, is the supported one. It
 reads the `Sec-Fetch-*` request headers, which the browser sets and which page
@@ -153,22 +176,34 @@ headers rather than in the implementation:
 
 We therefore do not assess a report that a request can get past this policy, and
 we will not harden it. The remedy is `FetchMetadataResourceIsolationPolicy`, which
-is what the framework claims; a deployment that does not want the fallback at all
-can construct the listener without it:
+is what the framework claims. From Wicket 12 on it is the only policy the listener
+consults by default. In Wicket 10 and 11 the default policy list is
+`FetchMetadataResourceIsolationPolicy` followed by `OriginResourceIsolationPolicy`,
+and a deployment that does not want the fallback can construct the listener
+without it:
 `new ResourceIsolationRequestCycleListener(new FetchMetadataResourceIsolationPolicy())`.
-The class is not marked `@Deprecated` only because it remains a reasonable
-fallback for a legacy client, where the alternative is to refuse the request
-outright.
 
-What this exclusion does not cover is the chain around it. The default policy list
-is `FetchMetadataResourceIsolationPolicy` followed by
-`OriginResourceIsolationPolicy`, checked in order, and the first policy to return
-an outcome other than `UNKNOWN` decides. A request carrying `Sec-Fetch-Site` is
-consequently always settled by the fetch-metadata policy and never reaches the
-origin policy, and another document cannot make a browser omit that header. So a
-report showing that a request *with* `Sec-Fetch-Site` present is nonetheless
-decided by the origin policy is in scope, as is anything else in
-`ResourceIsolationRequestCycleListener` itself.
+What this exclusion does not cover is the chain around it. Policies are checked in
+order, and the first policy to return an outcome other than `UNKNOWN` decides. A
+request carrying `Sec-Fetch-Site` is consequently always settled by the
+fetch-metadata policy and never reaches the origin policy, and another document
+cannot make a browser omit that header. So a report showing that a request *with*
+`Sec-Fetch-Site` present is nonetheless decided by the origin policy is in scope,
+as is anything else in `ResourceIsolationRequestCycleListener` itself.
+
+Nor does it cover the WebSocket handshake. From Wicket 12 on,
+`wicket-native-websocket` adds `OriginResourceIsolationPolicy` as a fallback
+policy, wrapped in a `WebSocketHandshakePolicy` that consults it only for a
+handshake: the request the WebSocket support marks as the handshake the container
+accepted, which over HTTP/2 carries no `Upgrade` or `Sec-WebSocket-Key`, or a
+request carrying `Upgrade: websocket`, `Sec-WebSocket-Key` and
+`Sec-WebSocket-Version`. Chromium sends no Fetch Metadata with a WebSocket
+handshake, so this is what decides its handshakes. The limits listed above do not
+apply there: a browser always sends `Origin` with a handshake, a page can neither
+change nor suppress it, and a page cannot set the headers that make a request a
+handshake. A report that a browser's handshake from another origin gets past the
+policy in this position is in scope, as is a report that a request a page can
+make is taken for a handshake.
 
 ### `wicket-examples` is sample code, not production code
 
@@ -191,9 +226,9 @@ the framework, so:
 - the PMC will not request a CVE for it;
 - it is fixed on `master` only. `wicket-examples` ships as a WAR in every
   release, and we knowingly leave the released examples as they are;
-- once we have confirmed the problem is example-only, it is tracked in public
-  [JIRA](https://issues.apache.org/jira/projects/WICKET), since there is nothing
-  to embargo.
+- once we have confirmed the problem is example-only, it is tracked in a public
+  [GitHub issue](https://github.com/apache/wicket/issues), since there is
+  nothing to embargo.
 
 The same reasoning covers `wicket-devutils`, a development aid rather than a
 production module (see
@@ -293,9 +328,10 @@ knows its own canonical hostnames; the framework cannot infer them. Note in
 particular that the third item means the container-reported host is a trusted
 input to a request-forgery defence — a deployment that lets arbitrary `Host`
 values through weakens more than URL rendering. That policy is the legacy one and
-is [out of scope](#originresourceisolationpolicy-is-out-of-scope);
-`FetchMetadataResourceIsolationPolicy`, the supported one, does not consult the
-host at all.
+is [out of scope](#originresourceisolationpolicy-is-out-of-scope) except on a
+WebSocket handshake, where `wicket-native-websocket` relies on it from Wicket 12
+on; `FetchMetadataResourceIsolationPolicy`, the supported one, does not consult
+the host at all.
 
 **Therefore the deployment is responsible for ensuring that only expected
 `Host` values reach the application.** Concretely:
@@ -358,30 +394,43 @@ production; it is out of scope for the same reason the examples are (see
 ### Serialized data is trusted
 
 Wicket serializes page instances and session data to its page store. Java
-deserialization is not a safe operation on untrusted input, and by default
-Wicket's page store does not defend against it. Treat the page store and the
-session store as trusted, private storage: do not point them at storage that
-untrusted parties can write to, and do not accept externally supplied
+deserialization is not a safe operation on untrusted input. Treat the page store
+and the session store as trusted, private storage: do not point them at storage
+that untrusted parties can write to, and do not accept externally supplied
 serialized page or session data.
 
-The partial exception is a page store configured with encryption
-(`StoreSettings#setEncrypted(true)`). Every `ICryptScheme` Wicket ships is
+The partial exception is a page store with encryption
+(`StoreSettings#setEncrypted(boolean)`), which is on by default from Wicket 12
+on. In Wicket 10 and 11 it is off by default, and a page store without it does
+not defend against changed data. Every `ICryptScheme` Wicket ships is
 authenticated (AEAD), so encrypted pages are tamper-evident as well as
-confidential: modified or substituted bytes fail to decrypt and the page is
-treated as absent instead of being handed to the deserializer. Each page is
-additionally bound to the page id it was stored under, so a stored page cannot
-be replayed as a different one. The scheme marker prefixing each ciphertext is
-authenticated too, and is refused unless it is one of the schemes accepted by
-`SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot force
-decryption with a weaker scheme.
+confidential: modified bytes, and bytes from another session, fail to decrypt
+and the page is treated as absent instead of being handed to the deserializer.
+Each page is additionally bound to the page id it was stored under, so a stored
+page cannot be replayed as a different one. The scheme marker prefixing each
+ciphertext is authenticated too, and is refused unless it is one of the schemes
+accepted by `SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot
+force decryption with a weaker scheme.
 
-Three limits on that exception are worth stating. The key lives in the user's
+Five limits on that exception are worth stating. The key lives in the user's
 session, so this protects the stored pages against a party who can read or
 write the store, not against one who already controls the session. It covers
 the page store only — the container's session store, and anything else holding
-serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
+serialized Wicket data, remains trusted storage. A custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
+Encryption also does not detect that a stored page was replaced by an older
+version of the same page from the same session, so a party who can write to the
+store can return a page to an earlier state. And it covers the contents of a
+page only: its id, size and class name can remain readable in the store.
+
+For defence in depth on the deserialization path itself, applications using
+`JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
+`JavaSerializer#setObjectInputFilter(ObjectInputFilter)` (or the two-argument
+constructor) to restrict permitted classes and stream limits (`maxdepth`,
+`maxarray`, `maxrefs`, `maxbytes`). When a JVM-wide serialization filter is
+also active, `JavaSerializer` composes both via `ObjectInputFilter.merge` so
+that neither filter weakens the other.
 
 ### Model data and bundle values are escaped; markup is trusted
 
@@ -441,6 +490,24 @@ Wicket does not automatically escape a value the application places into a
 JavaScript context — through `TextTemplate` variable substitution, for example —
 so the application has to encode it.
 
+### A CSV export contains values, not formulas
+
+`CSVDataExporter` writes the data of a table as CSV, quoted as RFC 4180 describes.
+That is the escaping the format needs: whatever a value contains, it stays within
+its own field. CSV has no formulas. A value that starts with `=`, `+`, `-` or `@` is
+a value like any other, and it is exported unchanged.
+
+Some spreadsheet applications interpret such a value as a formula when they open
+the file. That interpretation is a feature of the spreadsheet, and the spreadsheet
+is the place to ask the user who imports a CSV file how to deal with it. Wicket does
+not prefix or otherwise alter the value to prevent it, because that would corrupt
+the data for every consumer that reads the file as CSV.
+
+We therefore do not treat it as a vulnerability that an exported value can be
+interpreted as a formula, also known as CSV injection or formula injection
+(CWE-1236). A value that breaks out of its field, and so adds or changes other
+fields or rows, is a bug in the exporter, and we do want to hear about that.
+
 ### Another origin may not invoke a listener
 
 Where `ResourceIsolationRequestCycleListener` is registered, a request originating
@@ -463,20 +530,46 @@ Two things sit deliberately outside that boundary:
   origin on its own site can allow it; sibling-origin actions are then that
   deployment's decision rather than a framework vulnerability.
 
-The boundary is `FetchMetadataResourceIsolationPolicy`'s. The listener also
-consults `OriginResourceIsolationPolicy` by default, for clients that send no
-`Sec-Fetch-*` headers, and that policy is
+The boundary is `FetchMetadataResourceIsolationPolicy`'s, and on a WebSocket
+handshake without Fetch Metadata that of `OriginResourceIsolationPolicy` behind
+`WebSocketHandshakePolicy`. In Wicket 10 and 11 the listener also consults
+`OriginResourceIsolationPolicy` by default for every request that carries no
+`Sec-Fetch-*` headers, and that use of it is
 [out of scope](#originresourceisolationpolicy-is-out-of-scope).
 
-This listener is opt-in and is not registered by default. Without it Wicket
-enforces no cross-origin boundary on listener invocation at all. `CryptoMapper`
-raises the cost of forging a URL but is not a substitute for it, for the reason
-below.
+From Wicket 12 on, `WebApplication` registers this listener by default, configured
+through `SecuritySettings#getResourceIsolationConfiguration()`, and a deployment
+that disables it there enforces no cross-origin boundary on listener invocation.
+In Wicket 10 and 11 the listener is opt-in and is not registered by default.
+Without it Wicket enforces no cross-origin boundary on listener invocation at all.
+
+CSRF protection is guaranteed only by `ResourceIsolationRequestCycleListener`
+with `FetchMetadataResourceIsolationPolicy`. `CryptoMapper` provides none, and
+is not a substitute for the listener. It works on the text of the URL, on
+behalf of whatever request mappers it wraps, and has no knowledge of how those
+mappers select a listener, so it cannot guarantee that a request invokes only
+the listener its URL was issued for. The listener decides on the request
+handler the URL was mapped to, which holds regardless of which mappers are
+installed and how they encode their URLs.
+
+### Restrictions follow the component hierarchy, not the markup
+
+A client cannot invoke a listener of a component, or submit a value for it, when that
+component or one of its parents is hidden, disabled, or denied by the
+`IAuthorizationStrategy`. The parents are those in the component hierarchy, as
+`Component#getParent()` returns them.
+
+A `TransparentWebMarkupContainer` and a `wicket:enclosure` can have components in their
+markup that are not their children. When such a container is hidden, these components
+are not rendered, but they are not restricted either: their listeners can still be
+invoked. This is documented on both classes and is not treated as a vulnerability. An
+application has to restrict the components themselves, or make them children of the
+container.
 
 ### `CryptoMapper` is not an authorization mechanism
 
-`CryptoMapper` encrypts URLs so that page and component identifiers are not
-guessable. It raises the cost of forging a URL, but it is not an access-control
+`CryptoMapper` only keeps the contents of a URL confidential, such as page
+classes, page ids and component paths. It is not an access-control
 mechanism. Authorization must be enforced with `IAuthorizationStrategy` (or
 equivalent) so that it holds regardless of whether a URL was guessed,
 replayed, leaked through a referrer, or found in a log.
@@ -491,16 +584,16 @@ equal URLs are recognisable as equal, and that anyone holding the key can
 confirm a guessed URL by encrypting it themselves. With the default
 `KeyInSessionCryptFactory` the key is per session, so this is confined to a
 single user; with an application-wide key it is not. Encrypted URLs are
-therefore an obfuscation and a per-session CSRF token, never a secret in their
-own right — which is the same reason they are not an authorization mechanism.
+therefore an obfuscation, never a secret in their own right — which is the same
+reason they are not an authorization mechanism.
 Everything Wicket encrypts elsewhere, such as the page store, uses the randomized
 path and does not have this property.
 
 ## Reporting Something That Is Not a Vulnerability
 
 Findings that are real but not vulnerabilities are still welcome — please raise
-them publicly in [JIRA](https://issues.apache.org/jira/projects/WICKET) or as a
-pull request rather than through the private security channel, so they can be
+them publicly as a [GitHub issue](https://github.com/apache/wicket/issues) or as
+a pull request rather than through the private security channel, so they can be
 discussed and fixed in the open. Hardening suggestions, defence-in-depth
 improvements, and clarifications to this document all fall into that category.
 

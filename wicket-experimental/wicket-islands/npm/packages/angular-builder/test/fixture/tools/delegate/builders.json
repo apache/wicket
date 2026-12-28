@@ -1,0 +1,9 @@
+{
+  "builders": {
+    "application": {
+      "implementation": "./index.js",
+      "schema": "./schema.json",
+      "description": "Builds the application with an esbuild plugin, as @angular-builders/custom-esbuild does."
+    }
+  }
+}

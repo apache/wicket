@@ -24,6 +24,12 @@ import org.apache.wicket.util.string.interpolator.MapVariableInterpolator;
 
 /**
  * Represents a text template that can do variable interpolation.
+ * <p>
+ * <b>Variables are interpolated as is, without escaping.</b> A template usually holds JavaScript
+ * or CSS, so the code that supplies a value must escape it for the context it ends up in, for
+ * example with {@link org.apache.wicket.core.util.string.JavaScriptUtils#escapeQuotes(CharSequence)
+ * JavaScriptUtils#escapeQuotes(CharSequence)} for a JavaScript string literal.
+ * </p>
  * 
  * @see org.apache.wicket.util.string.interpolator.VariableInterpolator
  * 
@@ -59,7 +65,8 @@ public abstract class TextTemplate extends AbstractStringResourceStream
 	 * <code>String</code> without replacing the content. Variables are denoted in this string by
 	 * the syntax <code>${variableName}</code>. The contents will be altered by replacing each
 	 * variable of the form <code>${variableName}</code> with the value returned by
-	 * <code>variables.getValue("variableName")</code>.
+	 * <code>variables.getValue("variableName")</code>. The values are inserted as is, without
+	 * escaping.
 	 * 
 	 * @param variables
 	 *            the variables to interpolate
@@ -92,7 +99,8 @@ public abstract class TextTemplate extends AbstractStringResourceStream
 	public abstract String getString();
 
 	/**
-	 * Interpolates values into this <code>TextTemplate</code>.
+	 * Interpolates values into this <code>TextTemplate</code>. The values are inserted as is,
+	 * without escaping.
 	 * 
 	 * @param variables
 	 *            variables to interpolate into this <code>TextTemplate</code>

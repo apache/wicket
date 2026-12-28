@@ -16,6 +16,9 @@
  */
 package org.apache.wicket.metrics;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.IApplicationListener;
+
 import com.codahale.metrics.MetricRegistry;
 import com.codahale.metrics.jmx.JmxReporter;
 
@@ -31,6 +34,16 @@ public class WicketMetricsSettings
 	private boolean enabled = true;
 
 	private String prefix = "application/";
+
+	private JmxReporter reporter = null;
+	private final IApplicationListener jmxReporterCleaner = new IApplicationListener()
+	{
+		@Override
+		public void onBeforeDestroyed(Application application)
+		{
+			stopJmxReporter();
+		}
+	};
 
 	/**
 	 * If the metrics should be enabled
@@ -79,20 +92,35 @@ public class WicketMetricsSettings
 	}
 
 	/**
-	 * Starts the jmx reporter
+	 * Starts the jmx reporter.
+	 * The reporter is stopped automatically when the application is destroyed
 	 */
-	public void startJmxReporter()
+	public synchronized void startJmxReporter()
 	{
-		MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
-		JmxReporter.forRegistry(metricRegistry).build().start();
+		if (reporter == null)
+		{
+			MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
+			reporter = JmxReporter.forRegistry(metricRegistry).build();
+			reporter.start();
+			Application.get(WicketMetrics.getFilterName()).getApplicationListeners()
+				.add(jmxReporterCleaner);
+		}
 	}
 
 	/**
 	 * Stops the jmx reporter
 	 */
-	public void stopJmxReporter()
+	public synchronized void stopJmxReporter()
 	{
-		MetricRegistry metricRegistry = WicketMetrics.getMetricRegistry();
-		JmxReporter.forRegistry(metricRegistry).build().stop();
+		if (reporter != null)
+		{
+			reporter.stop();
+			reporter = null;
+			Application application = Application.get(WicketMetrics.getFilterName());
+			if (application != null)
+			{
+				application.getApplicationListeners().remove(jmxReporterCleaner);
+			}
+		}
 	}
 }

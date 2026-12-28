@@ -21,10 +21,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.security.SecureRandom;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 
 import org.apache.wicket.pageStore.disk.PageWindowManager.FileWindow;
 import org.junit.jupiter.api.Test;
@@ -184,6 +191,69 @@ public class PageWindowManagerTest
 		assertWindow(window, 8, 50, 10);
 	}
 
+
+	/**
+	 * A manager restored with {@link PageWindowManager#read(java.io.DataInput, long)} has the
+	 * same layout and keeps behaving like the original.
+	 *
+	 * @throws IOException
+	 */
+	@Test
+	void writeRead() throws IOException
+	{
+		PageWindowManager manager = new PageWindowManager(300);
+		for (int i = 0; i < 12; i++)
+		{
+			manager.createPageWindow(i, "type" + i, 20 + (i * 13) % 50);
+		}
+		manager.removePage(9);
+		manager.removePage(11);
+
+		PageWindowManager copy = copy(manager);
+		assertSameLayout(manager, copy);
+
+		for (int i = 12; i < 20; i++)
+		{
+			int size = 15 + (i * 7) % 60;
+			manager.createPageWindow(i, null, size);
+			copy.createPageWindow(i, null, size);
+			assertSameLayout(manager, copy);
+		}
+		manager.removePage(18);
+		copy.removePage(18);
+		assertSameLayout(manager, copy);
+
+		assertSameLayout(manager, copy(manager));
+	}
+
+	private static PageWindowManager copy(PageWindowManager manager) throws IOException
+	{
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (DataOutputStream out = new DataOutputStream(bytes))
+		{
+			manager.write(out);
+		}
+		try (DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())))
+		{
+			PageWindowManager copy = PageWindowManager.read(in, 300);
+			assertEquals(-1, in.read(), "all input consumed");
+			return copy;
+		}
+	}
+
+	private static void assertSameLayout(PageWindowManager expected, PageWindowManager actual)
+	{
+		assertEquals(describe(expected.getFileWindows()), describe(actual.getFileWindows()));
+		assertEquals(expected.getTotalSize(), actual.getTotalSize());
+	}
+
+	private static List<String> describe(List<FileWindow> windows)
+	{
+		return windows.stream()
+			.map(w -> w.getPageId() + ":" + w.getPageType() + ":" + w.getFilePartOffset() + ":" +
+				w.getFilePartSize())
+			.collect(Collectors.toList());
+	}
 
 	private void assertWindow(FileWindow window, int pageId, int filePartOffset, int filePartSize)
 	{

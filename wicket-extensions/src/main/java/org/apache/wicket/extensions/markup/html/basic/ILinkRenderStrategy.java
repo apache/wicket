@@ -27,6 +27,13 @@ public interface ILinkRenderStrategy
 {
 	/**
 	 * Uses the <code>linkTarget</code> to build a proper html link.
+	 * <p>
+	 * <b>The returned link is written to the markup as is, without escaping.</b> The link target is
+	 * taken from text that {@link SmartLinkLabel} and {@link SmartLinkMultiLineLabel} have already
+	 * escaped while their escapeModelStrings flag is set, so it can be put into an attribute value
+	 * or the body of the link without escaping it again. With the flag cleared, it is passed in as
+	 * it came from the model.
+	 * </p>
 	 * 
 	 * @param linkTarget
 	 *            the target of the link.

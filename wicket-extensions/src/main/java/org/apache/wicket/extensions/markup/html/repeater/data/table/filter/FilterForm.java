@@ -91,6 +91,11 @@ public class FilterForm<T> extends Form<T>
 
 	/**
 	 * Generates the Markup for the hidden input. Can be overridden by subclasses if necessary.
+	 * <p>
+	 * <b>The return value is written to the markup as is, without escaping.</b> The default
+	 * implementation escapes the values it writes; an override must escape any part of its markup
+	 * that comes from user input or other dynamic content.
+	 * </p>
 	 *
 	 * @return The markup to be appended to the response
 	 */

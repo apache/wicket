@@ -622,7 +622,7 @@ public final class AutoLinkResolver implements IComponentResolver
 				tag.put(attribute, url);
 
 				// add nonce if required
-				final var csp = getWebApplication().getCspSettings();
+				final var csp = getWebApplication().getPageCspSettings();
 				if(csp.isNonceEnabled())
 				{
 					tag.put(JavaScriptUtils.ATTR_CSP_NONCE, csp.getNonce(getRequestCycle()));

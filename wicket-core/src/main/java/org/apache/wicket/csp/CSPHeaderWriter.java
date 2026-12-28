@@ -28,9 +28,9 @@ import org.apache.wicket.request.http.WebResponse;
  */
 public class CSPHeaderWriter
 {
-	private final ContentSecurityPolicySettings settings;
+	private final ContentSecurityPolicySettings<?> settings;
 
-	public CSPHeaderWriter(ContentSecurityPolicySettings settings)
+	public CSPHeaderWriter(ContentSecurityPolicySettings<?> settings)
 	{
 		this.settings = settings;
 	}

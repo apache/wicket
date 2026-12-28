@@ -262,6 +262,23 @@ class WebSocketResourceAuthorizationTest
 		assertEquals("Rejected", webSocketTester.getCloseReason());
 	}
 
+	/**
+	 * A strategy that fails does not leave the connection open without it ever being accepted: the
+	 * client is disconnected with the internal error code and can connect again.
+	 */
+	@Test
+	public void aFailingStrategyClosesTheConnection()
+	{
+		strategy.failure = new IllegalStateException("Expected by the test");
+
+		WebSocketTester webSocketTester = new WebSocketTester(tester, TestWebSocketResource.TEXT);
+
+		assertFalse(TestWebSocketResource.ON_CONNECT_CALLED.get());
+		assertFalse(webSocketTester.isConnectionOpen());
+		assertEquals(1011, webSocketTester.getCloseCode());
+		assertTrue(connections().isEmpty());
+	}
+
 	private List<?> connections()
 	{
 		return new ArrayList<>(WebSocketSettings.Holder.get(tester.getApplication())
@@ -273,6 +290,8 @@ class WebSocketResourceAuthorizationTest
 	{
 		private boolean allow = true;
 
+		private RuntimeException failure;
+
 		private final List<IResource> resources = new ArrayList<>();
 		private final List<PageParameters> parameters = new ArrayList<>();
 
@@ -281,6 +300,10 @@ class WebSocketResourceAuthorizationTest
 		{
 			resources.add(resource);
 			parameters.add(pageParameters);
+			if (failure != null)
+			{
+				throw failure;
+			}
 			return allow;
 		}
 	}

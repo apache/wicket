@@ -16,8 +16,11 @@
  */
 package org.apache.wicket.core.util.template;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.util.Map;
 
+import org.apache.wicket.core.util.string.CssUtils;
 import org.apache.wicket.util.template.CssTemplate;
 import org.apache.wicket.util.template.TextTemplate;
 import org.junit.jupiter.api.Test;
@@ -53,5 +56,52 @@ class CssTemplateTest
 				return "";
 			}
 		});
+	}
+
+	@Test
+	void endTagsInInterpolatedValuesCannotCloseTheStyleElement()
+	{
+		CssTemplate template = new CssTemplate(
+			new StringTextTemplate("p::after { content: '${content}'; }"));
+
+		assertEquals(CssUtils.INLINE_OPEN_TAG +
+			"p::after { content: '<\\/style><script>alert(1)<\\/script>'; }" +
+			CssUtils.INLINE_CLOSE_TAG,
+			template.asString(Map.of("content", "</style><script>alert(1)</script>")));
+	}
+
+	@Test
+	void endTagsInContentCannotCloseTheStyleElement()
+	{
+		CssTemplate template = new CssTemplate(
+			new StringTextTemplate("p::after { content: '</style>'; }"));
+
+		assertEquals(CssUtils.INLINE_OPEN_TAG + "p::after { content: '<\\/style>'; }" +
+			CssUtils.INLINE_CLOSE_TAG, template.asString());
+		assertEquals("p::after { content: '<\\/style>'; }", template.getString());
+	}
+
+	private static class StringTextTemplate extends TextTemplate
+	{
+		private static final long serialVersionUID = 1L;
+
+		private final String content;
+
+		StringTextTemplate(String content)
+		{
+			this.content = content;
+		}
+
+		@Override
+		public TextTemplate interpolate(Map<String, ?> variables)
+		{
+			return this;
+		}
+
+		@Override
+		public String getString()
+		{
+			return content;
+		}
 	}
 }

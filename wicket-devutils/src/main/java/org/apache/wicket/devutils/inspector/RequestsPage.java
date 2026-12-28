@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.devutils.DevUtilsPage;
+import org.apache.wicket.devutils.GoBackLink;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.image.NonCachingImage;
@@ -54,6 +55,7 @@ public class RequestsPage extends DevUtilsPage
 	public RequestsPage(final SessionData sessionData)
 	{
 		add(new NonCachingImage("bug"));
+		add(new GoBackLink("goBack"));
 		if (sessionData == null)
 		{
 			add(new Label("id").setVisible(false));
@@ -122,7 +124,7 @@ public class RequestsPage extends DevUtilsPage
 					.getClass()
 					.getName() : "";
 				item.add(new Label("responseTarget", new Model<>(responseTarget)));
-				item.add(new Label("alteredObjects", new Model<>(rd.getAlteredObjects())).setEscapeModelStrings(false));
+				item.add(new Label("alteredObjects", new Model<>(rd.getAlteredObjects())));
 				item.add(new Label("sessionSize", new Model<>(Bytes.bytes(rd.getSessionSize()))));
 			}
 		};
