@@ -110,9 +110,7 @@ import org.apache.wicket.util.string.Strings;
  * or leaving it empty, keeps the escaping.
  * <p>
  * The attribute says nothing about the tag body. That body is markup this label has just rendered
- * itself and is always written as is. Note also that <code>{@literal <wicket:message>}</code>
- * spells the same attribute the other way round: a message is written as markup by default and
- * <code>escape="true"</code> asks for it to be escaped.
+ * itself and is always written as is.
  * 
  * @author Carl-Eric Menzel
  * @author igor

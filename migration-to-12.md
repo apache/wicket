@@ -385,3 +385,18 @@ If another user of the machine reads the uploads, such as a web server that serv
 Subclasses that override `createDeflater()` must return a fresh, non-`null` `Deflater` instance on every call. An override that resets and returns a single shared `Deflater` worked in Wicket 11, but now the first `serialize` call ends that instance, and subsequent `serialize` calls log an error and return `null`, so pages are no longer stored.
 
 `DeflatedJavaSerializer` also adds a protected `createInflater()` hook mirroring `createDeflater()` for subclasses that need to customize decompression. Overrides of `createInflater()` must likewise return a fresh, non-`null` `Inflater` instance per call.
+
+## `<wicket:message>` escapes the message by default
+
+`<wicket:message key="...">` now escapes the message it renders. Before, it wrote the message to the page as markup, including every `${name}` it took from the model of the surrounding component or from a property of that component, so user input in the model could end up as markup. The attribute `escape` now defaults to `true`, as it does on `<wicket:label>`. The output of child components inside the tag is not escaped again: `Click ${link} to view the details` still renders the link.
+
+A message with markup or an HTML entity in the bundle, such as `Read the <b>manual</b>` or `Save&nbsp;as`, now shows that markup as text. To find these messages, search the bundles for values that contain `<` or `&`, and check whether their key is used in a `<wicket:message>`. Then:
+
+- For an entity, put the character itself in the bundle, for example `\u00a0` instead of `&nbsp;` and `&` instead of `&amp;`.
+- For markup, set `escape="false"` on the tag, which renders the message the way Wicket 11 did. First check the message for a `${name}` without a child component with that `wicket:id`: its value is then written without escaping. Add a `Label` for it, unless the value can be fully trusted.
+
+An application that escapes such a model value itself has to stop doing that, or the value is escaped twice.
+
+A tag with `escape="true"` used to escape the output of its child components as well, so their tags were shown as text. It now renders them. A tag with `escape=""` used to render the message as markup and now escapes it.
+
+The attribute form, `wicket:message="title:key"`, is not changed.
