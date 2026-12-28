@@ -98,29 +98,20 @@
 			window.setTimeout(Wicket.bind(this.load, this), 1000);
 		},
 
-		_createIFrame : function (iframeName) {
-			const iframe = document.createElement("iframe");
-			iframe.name = iframeName;
-			iframe.id = iframeName;
-			iframe.src = "about:blank";
-			iframe.setAttribute("hidden", "");
-			return iframe;
-		},
-
 		load : function() {
-			const URL = this.url;
+			// fetch refuses a URL with credentials, and a relative one inherits those of the page
+			const url = Object.assign(new URL(this.url, document.baseURI), { username: "", password: "" });
 
-	        this.iframe = this._createIFrame(""+Math.random());
-
-	        document.body.appendChild(this.iframe);
-
-			Wicket.Event.add(this.iframe, "load", Wicket.bind(this.update, this));
-			this.iframe.src = URL;
+			// without keepalive WebKit does not send the request while a form is submitted, see WICKET-3202
+			fetch(url, { keepalive: true })
+				.then(response => response.arrayBuffer())
+				.then(buffer => {
+					const html = new TextDecoder(document.characterSet).decode(buffer);
+					this.update(html.split(/<\/?body[^>]*>/i)[1] || "");
+				}, () => {});
 		},
 
-		update : function() {
-			const responseAsText = this.iframe.contentDocument.body.innerHTML;
-
+		update : function(responseAsText) {
 			const update = responseAsText.split('|');
 
 			const progressPercent = update[1];
@@ -128,9 +119,6 @@
 
 			this.setPercent(progressPercent);
 			this.setStatus( status );
-
-			this.iframe.parentNode.removeChild(this.iframe);
-			this.iframe = null;
 
 			if (progressPercent === '100') {
 				const $statusId = Wicket.$(this.statusid);
