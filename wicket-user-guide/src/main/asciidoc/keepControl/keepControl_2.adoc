@@ -24,17 +24,17 @@ As first example of attribute manipulation let's consider a _Label_ component bo
 <span wicket:id="simpleLabel"></span>
 ----
 
-Suppose we want to add some style to label content making it red and bolded. We can add to the label an _AttributeModifier_ which creates the tag attribute _style_ with value _color:red;font-weight:bold_:
+Suppose we want to add some style to label content making it red and bolded. With a CSS class _highlighted_ that does this in a stylesheet of the page, we can add to the label an _AttributeModifier_ which creates the tag attribute _class_ with value _highlighted_:
 [source,java]
 ----
-label.add(new AttributeModifier("style", "color:red;font-weight:bold"));
+label.add(new AttributeModifier("class", "highlighted"));
 ----
 
-If attribute _style_ already exists in the original markup, it will be replaced with the value specified by _AttributeModifier_. If we don't want to overwrite the existing value of an attribute we can use subclass _AttributeAppender_ which will append its value to the existing one:
+If attribute _class_ already exists in the original markup, it will be replaced with the value specified by _AttributeModifier_. If we don't want to overwrite the existing value of an attribute we can use subclass _AttributeAppender_ which will append its value to the existing one, after the given separator:
 
 [source,java]
 ----
-label.add(new AttributeAppender("style", "color:red;font-weight:bold"));
+label.add(new AttributeAppender("class", "highlighted", " "));
 ----
 
 We can also create attribute modifiers using factory methods provided by class _AttributeModifier_ and it's also possible to prepend a given value to an existing attribute:
@@ -42,12 +42,13 @@ We can also create attribute modifiers using factory methods provided by class _
 [source,java]
 ----
 //replaces existing value with the given one
-label.add(AttributeModifier.replace("style", "color:red;font-weight:bold"));
+label.add(AttributeModifier.replace("class", "highlighted"));
 
 //appends the given value to the existing one
-label.add(AttributeModifier.append("style", "color:red;font-weight:bold"));
+label.add(AttributeModifier.append("class", "highlighted"));
 
 //prepends the given value to the existing one
-label.add(AttributeModifier.prepend("style", "color:red;font-weight:bold"));
+label.add(AttributeModifier.prepend("class", "highlighted"));
 ----
 
+NOTE: An attribute modifier can also write a _style_ attribute or an event handler such as _onclick_, but the browser ignores both under the <<security.adoc#_content_security_policy_csp,default Content Security Policy>>.

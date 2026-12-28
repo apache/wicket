@@ -30,6 +30,7 @@ import java.util.Map;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 import org.apache.commons.fileupload2.core.AbstractFileUpload;
 import org.apache.commons.fileupload2.core.FileItem;
@@ -43,11 +44,14 @@ import org.apache.commons.fileupload2.jakarta.servlet5.JakartaServletFileUpload;
 import org.apache.commons.fileupload2.jakarta.servlet5.JakartaServletRequestContext;
 import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.util.file.FileCleanerTrackerAdapter;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.string.StringValue;
 import org.apache.wicket.util.value.ValueMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Servlet specific WebRequest subclass for multipart content uploads.
@@ -60,6 +64,8 @@ import org.apache.wicket.util.value.ValueMap;
  */
 public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 {
+	private static final Logger LOG = LoggerFactory.getLogger(MultipartServletWebRequestImpl.class);
+
 	/** Map of file items. */
 	private final Map<String, List<FileItem>> files;
 
@@ -92,6 +98,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            upload identifier for {@link UploadInfo}
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 										  Bytes maxSize, String upload) throws FileUploadException
@@ -120,6 +128,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            uploaded files
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 		Bytes maxSize, String upload, FileItemFactory factory) throws FileUploadException
@@ -137,8 +147,11 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			.isMultipartContent(withRawContentType(request));
 		if (!isMultipart)
 		{
-			throw new IllegalStateException(
-				"ServletRequest does not contain multipart content. One possible solution is to explicitly call Form.setMultipart(true), Wicket tries its best to auto-detect multipart forms but there are certain situations where it cannot.");
+			String message = "ServletRequest does not contain multipart content. One possible solution is " +
+				"to explicitly call Form.setMultiPart(true), Wicket tries its best to auto-detect " +
+				"multipart forms but there are certain situations where it cannot.";
+			LOG.warn(message);
+			throw new AbortWithHttpErrorCodeException(HttpServletResponse.SC_BAD_REQUEST, message);
 		}
 
 		setMaxSize(maxSize);

@@ -79,7 +79,7 @@ This method does the actual rendering -- you will rarely have to implement it, s
 
 === Method onComponentTag
 
-Method _onComponentTag(ComponentTag)_ is called to process a component tag, which can be freely manipulated through its argument of type _org.apache.wicket.markup.ComponentTag_. For example we can add/remove tag attributes with methods _put(String key, String value)_ and _remove(String key)_, or we can even decide to change the tag or rename it with method _setName(String)_ (the following code is taken from project OnComponentTagExample):
+Method _onComponentTag(ComponentTag)_ is called to process a component tag, which can be freely manipulated through its argument of type _org.apache.wicket.markup.ComponentTag_. For example we can add/remove tag attributes with methods _put(String key, String value)_ and _remove(String key)_, or we can even decide to change the tag or rename it with method _setName(String)_ (the following code is based on project OnComponentTagExample, and the CSS class _highlighted_ is defined in a stylesheet of the page):
 
 *Markup code:*
 
@@ -106,8 +106,8 @@ public class HomePage extends WebPage {
             super.onComponentTag(tag);
             //Turn the h1 tag to a span
             tag.setName("span");
-            //Add formatting style
-            tag.put("style", "font-weight:bold");
+            //Add CSS class
+            tag.put("class", "highlighted");
          }
       });
     }
@@ -123,7 +123,7 @@ public class HomePage extends WebPage {
   <title></title>
 </head>
 <body>
-  <span wicket:id="helloMessage" style="font-weight:bold">Hello World</span>
+  <span wicket:id="helloMessage" class="highlighted">Hello World</span>
 </body>
 ----
 

@@ -34,4 +34,45 @@ public interface IIslandModuleLoader
 	 *            the header response to render to
 	 */
 	void renderHead(String islandType, IHeaderResponse response);
+
+	/**
+	 * Renders the style sheets of the island type's build that apply to the whole page, for an
+	 * island that {@linkplain org.apache.wicket.islands.Island#setGlobalStyles(boolean) wants
+	 * them}. They are rendered before the island's own module and style sheets. None by default.
+	 *
+	 * @param islandType
+	 *            the island type
+	 * @param response
+	 *            the header response to render to
+	 */
+	default void renderGlobalStyles(String islandType, IHeaderResponse response)
+	{
+	}
+
+	/**
+	 * @param islandType
+	 *            the island type
+	 * @return whether {@link #renderGlobalStyles(String, IHeaderResponse)} renders anything for
+	 *         the type; {@code false} by default
+	 */
+	default boolean hasGlobalStyles(String islandType)
+	{
+		return false;
+	}
+
+	/**
+	 * The URL of a module in the root directory of the build serving the island type, for a build
+	 * that tells the runtime when all its island types are registered, as an Angular build does.
+	 * The runtime then reports an island routed to that build whose type it never registered,
+	 * which would otherwise stay empty without a word. Only the directory of the URL counts.
+	 *
+	 * @param islandType
+	 *            the island type
+	 * @return the URL, rendered as Wicket renders resource URLs; {@code null}, the default, for a
+	 *         build that registers its types one by one
+	 */
+	default CharSequence getBuildUrl(String islandType)
+	{
+		return null;
+	}
 }

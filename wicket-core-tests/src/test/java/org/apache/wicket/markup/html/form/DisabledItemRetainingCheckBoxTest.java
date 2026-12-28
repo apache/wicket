@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.PropertyModel;
@@ -105,6 +106,29 @@ class DisabledItemRetainingCheckBoxTest extends WicketTestCase
 		form.selectMultiple("choices2", new int[] { }, true);
 		form.submit();
 		assertEquals(0, page.selection2.size());
+	}
+
+	@Test
+	void retainDisabledSelected_NullModel()
+	{
+		TestPage page = new TestPage(new PageParameters());
+		page.selection = null;
+		tester.startPage(page);
+		FormTester form = tester.newFormTester("form");
+		form.selectMultiple("choices", new int[] { 0 }, true);
+		form.submit();
+		assertEquals(Arrays.asList(0), page.selection);
+	}
+
+	@Test
+	void retainDisabledSelected_NullModel_NoSelection()
+	{
+		TestPage page = new TestPage(new PageParameters());
+		page.selection = null;
+		tester.startPage(page);
+		FormTester form = tester.newFormTester("form");
+		form.submit();
+		assertEquals(Collections.emptyList(), page.selection);
 	}
 
 	/**

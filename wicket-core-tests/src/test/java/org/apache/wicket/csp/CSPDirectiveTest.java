@@ -250,6 +250,31 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void strictSubmitsFormsToTheCurrentHostOnly()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+        CSPHeaderConfiguration unsafeInline = new CSPHeaderConfiguration().unsafeInline();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FORM_ACTION));
+        assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FORM_ACTION));
+    }
+
+    @Test
+    void anotherHostCanBeAddedToTheOnesThatFormsAreSubmittedTo()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.FORM_ACTION, "https://login.example");
+
+        assertEquals(List.of("'self'", "https://login.example"),
+                strict.getDirectives()
+                        .get(CSPDirective.FORM_ACTION)
+                        .stream()
+                        .map(value -> value.render(null, null))
+                        .toList());
+    }
+
+    @Test
     void objectSrcOfStrictIsRemovedBeforeAValueIsAddedToIt()
     {
         assertThrows(IllegalArgumentException.class, () -> new CSPHeaderConfiguration().strict()
@@ -303,6 +328,41 @@ class CSPDirectiveTest {
                 configuration.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
         assertEquals(List.of(CSPDirectiveSrcValue.NONE),
                 configuration.getDirectives().get(CSPDirective.OBJECT_SRC));
+    }
+
+    @Test
+    void aSandboxWithoutValuesIsRenderedAsItsName()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
+                .sandbox()
+                .add(CSPDirective.REPORT_URI, "https://reports.example/csp");
+
+        assertEquals("default-src 'none'; sandbox; report-uri https://reports.example/csp",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void sandboxAddsTheValuesItIsGiven()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_POPUPS,
+                        CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox();
+
+        assertEquals("sandbox allow-scripts allow-popups",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void aValueOpensASandboxThatAllowedNothing()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().sandbox()
+                .sandbox()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_DOWNLOADS);
+
+        assertEquals("sandbox allow-downloads", configuration.renderHeaderValue(null, null));
     }
 
     @Test
