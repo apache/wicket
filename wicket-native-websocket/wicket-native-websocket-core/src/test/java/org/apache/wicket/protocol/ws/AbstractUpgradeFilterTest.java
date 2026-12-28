@@ -18,11 +18,14 @@ package org.apache.wicket.protocol.ws;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.util.List;
@@ -36,14 +39,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.ThreadContext;
+import org.apache.wicket.mock.MockWebResponse;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
 import org.apache.wicket.protocol.http.mock.MockHttpSession;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebResponse;
+import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 
 /**
  * Tests how {@link AbstractUpgradeFilter} answers a WebSocket handshake that reaches it.
@@ -78,13 +86,51 @@ class AbstractUpgradeFilterTest
 	}
 
 	@Test
-	void handshakeItDoesNotUpgradeIsPassedOn() throws Exception
+	void handshakeWicketDoesNotHandleIsPassedOnAfterItsRequestCycle() throws Exception
 	{
 		boolean processed = process(new AbstractUpgradeFilter());
 
 		assertFalse(processed);
-		verify(chain).doFilter(request, response);
-		verify(requestCycle, never()).processRequest();
+		InOrder inOrder = inOrder(requestCycle, chain);
+		inOrder.verify(requestCycle).processRequest();
+		inOrder.verify(requestCycle).detach();
+		inOrder.verify(chain).doFilter(request, response);
+	}
+
+	@Test
+	void handshakeWicketHandlesIsNotPassedOn() throws Exception
+	{
+		when(requestCycle.processRequest()).thenReturn(true);
+
+		boolean processed = process(new AbstractUpgradeFilter());
+
+		assertTrue(processed);
+		verify(chain, never()).doFilter(any(ServletRequest.class), any(ServletResponse.class));
+	}
+
+	@Test
+	void requestCycleListenersRunBeforeAHandshakeIsPassedOn() throws Exception
+	{
+		WicketTester tester = new WicketTester();
+		try
+		{
+			IRequestCycleListener listener = mock(IRequestCycleListener.class);
+			tester.getApplication().getRequestCycleListeners().add(listener);
+			request.setURL("own/endpoint");
+			requestCycle = tester.getApplication()
+				.createRequestCycle(new ServletWebRequest(request, ""), new MockWebResponse());
+
+			boolean processed = process(new AbstractUpgradeFilter());
+
+			assertFalse(processed);
+			InOrder inOrder = inOrder(listener, chain);
+			inOrder.verify(listener).onBeginRequest(requestCycle);
+			inOrder.verify(chain).doFilter(request, response);
+		}
+		finally
+		{
+			tester.destroy();
+		}
 	}
 
 	@Test
@@ -127,18 +173,41 @@ class AbstractUpgradeFilterTest
 	void subProtocolIsSelectedFromTheOnesTheClientOffers() throws Exception
 	{
 		request.addHeader("Sec-WebSocket-Protocol", "chat, superchat");
-		AbstractUpgradeFilter filter = new AbstractUpgradeFilter()
+		AbstractUpgradeFilter filter = new SelectingFilter()
 		{
 			@Override
-			protected String selectSubProtocol(List<String> subProtocols)
+			protected boolean acceptWebSocket(HttpServletRequest req, HttpServletResponse resp)
+				throws ServletException, IOException
 			{
-				return subProtocols.get(1);
+				boolean accepted = super.acceptWebSocket(req, resp);
+				resp.setStatus(HttpServletResponse.SC_SWITCHING_PROTOCOLS);
+				return accepted;
 			}
 		};
 
 		process(filter);
 
 		assertEquals("superchat", response.getHeader("Sec-WebSocket-Protocol"));
+	}
+
+	@Test
+	void subProtocolIsNotSelectedForAnotherEndpoint() throws Exception
+	{
+		request.addHeader("Sec-WebSocket-Protocol", "chat, superchat");
+
+		process(new SelectingFilter());
+
+		verify(chain).doFilter(request, response);
+		assertNull(response.getHeader("Sec-WebSocket-Protocol"));
+	}
+
+	private static class SelectingFilter extends AbstractUpgradeFilter
+	{
+		@Override
+		protected String selectSubProtocol(List<String> subProtocols)
+		{
+			return subProtocols.get(1);
+		}
 	}
 
 	private boolean process(AbstractUpgradeFilter filter) throws IOException, ServletException

@@ -68,11 +68,8 @@ public class AbstractUpgradeFilter extends WicketFilter
 
 		if (handshake)
 		{
-			if (chain != null)
-			{
-				chain.doFilter(httpServletRequest, httpServletResponse);
-			}
-			return false;
+			// whoever answers the handshake selects the sub-protocol
+			httpServletResponse.setHeader("Sec-WebSocket-Protocol", null);
 		}
 
 		return super.processRequestCycle(requestCycle, webResponse, httpServletRequest, httpServletResponse, chain);
@@ -82,9 +79,10 @@ public class AbstractUpgradeFilter extends WicketFilter
 	 * Checks whether the request is a WebSocket handshake and answers an invalid one with an
 	 * HTTP error.
 	 * <p>
-	 * A valid handshake is passed on down the filter chain, to the endpoint it is meant for,
-	 * unless this method upgrades the connection itself: commits the response or sets its status
-	 * to 101 Switching Protocols.
+	 * A valid handshake is then processed like any other request, so the request cycle listeners
+	 * run, and it is passed on down the filter chain, to the endpoint it is meant for, when Wicket
+	 * does not handle its URL. That does not happen when this method upgrades the connection
+	 * itself: commits the response or sets its status to 101 Switching Protocols.
 	 *
 	 * @param req
 	 *            the request
@@ -203,7 +201,9 @@ public class AbstractUpgradeFilter extends WicketFilter
 
 	/**
 	 * Intended to be overridden by sub-classes that wish to select a
-	 * sub-protocol if the client provides a list of supported protocols.
+	 * sub-protocol if the client provides a list of supported protocols. The selected one is only
+	 * sent to the client when {@link #acceptWebSocket(HttpServletRequest, HttpServletResponse)}
+	 * upgrades the connection itself.
 	 *
 	 * @param subProtocols  The list of sub-protocols supported by the client
 	 *                      in client preference order. The server is under no
