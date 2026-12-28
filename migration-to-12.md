@@ -405,4 +405,4 @@ A subclass of `MultipartServletWebRequestImpl` that overrides `onUploadStarted` 
 
 All scripts of a phase still go to the browser in one `<evaluate>` (or `<priority-evaluate>`), but each now runs through `Wicket.Ajax.run`. An exception in one script is thrown again from a `setTimeout`, so it still reaches the console and `window.onerror`, and the scripts after it run. Before, it stopped every later script of the block, among them the dom-ready scripts that bind the Ajax behaviors of the components in the response.
 
-The wrapper around each script changed from `(function(){...})();` to `$wr(()=>{...});`, inside `(function($wr){...})(Wicket.Ajax.run);`. A test that looks for the old wrapper text in an Ajax response has to look for the new one. A script that reads a global named `$wr`, or `arguments` at its top level, sees the parameter of the block instead.
+The wrapper around each script changed from `(function(){...})();` to `Wicket.Ajax.run(function(){...});`. A test that looks for the old wrapper text in an Ajax response has to look for the new one.

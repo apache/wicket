@@ -18,7 +18,7 @@
 <ajax-response>
 <evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function($wr){$wr(()=>{throw new Error('Wicket evaluation test');});$wr(()=>{Wicket.evaluationMarker = true;});})(Wicket.Ajax.run);
+Wicket.Ajax.run(function(){throw new Error('Wicket evaluation test');});Wicket.Ajax.run(function(){Wicket.evaluationMarker = true;});
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></evaluate>

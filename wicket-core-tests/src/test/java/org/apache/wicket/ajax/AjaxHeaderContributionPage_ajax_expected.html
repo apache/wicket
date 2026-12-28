@@ -11,12 +11,12 @@ test
 <script type="text/javascript" src="../resource/org.apache.wicket.ajax.AbstractDefaultAjaxBehavior/res/js/wicket-ajax-jquery.js"></script>
 </head>]]></header-contribution><priority-evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function($wr){$wr(()=>{prepend();});})(Wicket.Ajax.run);
+Wicket.Ajax.run(function(){prepend();});
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></priority-evaluate><evaluate><![CDATA[<head xmlns:wicket="http://wicket.apache.org"><script type="text/javascript">
 /*<![CDATA[*/
-(function($wr){$wr(()=>{domReady();});$wr(()=>{append();});$wr(()=>{onLoad();});})(Wicket.Ajax.run);
+Wicket.Ajax.run(function(){domReady();});Wicket.Ajax.run(function(){append();});Wicket.Ajax.run(function(){onLoad();});
 /*]]]]><![CDATA[>*/
 </script>
 </head>]]></evaluate></ajax-response>
