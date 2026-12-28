@@ -19,6 +19,7 @@ package org.apache.wicket.authroles.authorization.strategies.role.metadata;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.Page;
 import org.apache.wicket.authroles.authorization.strategies.role.IRoleCheckingStrategy;
@@ -84,50 +85,21 @@ class InstantiationPermissionsTest
 			permissions.getRolesForComponentClass().get(Page.class));
 	}
 
-	/**
-	 * Test for issue <a href="http://issues.apache.org/jira/browse/WICKET-1152">WICKET-1152</a>.
-	 * 
-	 */
-	@Test
-	void testRemove2()
-	{
-		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
-			new IRoleCheckingStrategy()
-			{
-				@Override
-				public boolean hasAnyRole(Roles roles)
-				{
-					return false;
-				}
-			});
-		tester.getApplication().setMetaData(
-			MetaDataRoleAuthorizationStrategy.INSTANTIATION_PERMISSIONS,
-			new InstantiationPermissions());
-		MetaDataRoleAuthorizationStrategy.unauthorize(Page.class, "martijn");
-		assertFalse(strategy.isInstantiationAuthorized(Page.class));
-	}
 
 	/**
-	 * Test consistency in behavior between authorizing a role for a class and then unauthorizing it
-	 * with {@link #testRemove2()}.
+	 * Unauthorizing a role denies access also when nothing was authorized in the application before.
 	 */
 	@Test
-	void testRemove3()
+	void unauthorizeWithoutEarlierPermissions()
 	{
 		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
-			new IRoleCheckingStrategy()
-			{
-				@Override
-				public boolean hasAnyRole(Roles roles)
-				{
-					return false;
-				}
-			});
-		tester.getApplication().setMetaData(
-			MetaDataRoleAuthorizationStrategy.INSTANTIATION_PERMISSIONS,
-			new InstantiationPermissions());
-		MetaDataRoleAuthorizationStrategy.authorize(Page.class, "martijn");
+			new Roles("martijn")::hasAnyRole);
+		assertTrue(strategy.isInstantiationAuthorized(Page.class));
+		
 		MetaDataRoleAuthorizationStrategy.unauthorize(Page.class, "martijn");
 		assertFalse(strategy.isInstantiationAuthorized(Page.class));
+		
+		MetaDataRoleAuthorizationStrategy.authorize(Page.class, "martijn");
+		assertTrue(strategy.isInstantiationAuthorized(Page.class));
 	}
 }

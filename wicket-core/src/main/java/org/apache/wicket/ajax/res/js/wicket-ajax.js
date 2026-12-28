@@ -821,8 +821,8 @@
 					const handler = handlers[i];
 					if (Wicket.isFunction(handler)) {
 						handler.apply(that, args);
-					} else {
-						new Function(handler).apply(that, args);
+					} else if (handler) {
+						Wicket.Log.error("Ajax call listener is ignored because it is not a function:", handler);
 					}
 				}
 			}
@@ -876,14 +876,11 @@
 
 			for (let i = 0; i < deps.length; i++) {
 				const dep = deps[i];
-				let extraParam;
 				if (Wicket.isFunction(dep)) {
-					extraParam = dep(attrs);
-				} else {
-					extraParam = new Function('attrs', dep)(attrs);
+					params = params.concat(this._asParamArray(dep(attrs)));
+				} else if (dep) {
+					Wicket.Log.error("Dynamic extra parameter is ignored because it is not a function:", dep);
 				}
-				extraParam = this._asParamArray(extraParam);
-				params = params.concat(extraParam);
 			}
 			return params;
 		},
@@ -976,12 +973,15 @@
 
 				for (let p = 0; p < preconditions.length; p++) {
 
+					// an empty entry, as in [condition ? check : null], has nothing to check
 					const precondition = preconditions[p];
 					let result;
 					if (Wicket.isFunction(precondition)) {
 						result = precondition.call(that, attrs);
-					} else {
-						result = new Function(precondition).call(that, attrs);
+					} else if (precondition) {
+						// Wicket.Log only prints when the Ajax debug mode is enabled
+						console.error("Ajax precondition fails because it is not a function:", precondition);
+						result = false;
 					}
 					if (result === false) {
 						Wicket.Log.info("Ajax request stopped because of precondition check, url: %s", attrs.u);
@@ -2804,6 +2804,9 @@
 					return element;
 				}
 
+				// window has no descendants a selector can match
+				const host = selector && Wicket.isWindow(el) ? document : el;
+
 				const types = type.split(/\s+/);
 				/* jshint loopfunc: true */
 				// the IIFE below intentionally captures each iteration's eventType by value
@@ -2813,14 +2816,14 @@
 							const extraData = (typeof(evt.wicketExtraData) !== 'undefined') ? evt.wicketExtraData : data;
 							if (selector) {
 								const target = evt.target && evt.target.closest ? evt.target.closest(selector) : null;
-								if (target && el.contains(target)) {
+								if (target && host.contains(target)) {
 									fn.call(target, evt, extraData);
 								}
 							} else {
 								fn.call(el, evt, extraData);
 							}
 						};
-						el.addEventListener(eventType, wrapper);
+						host.addEventListener(eventType, wrapper);
 						if (Wicket.Event._listenerRegistry) {
 							let map = Wicket.Event._listenerRegistry.get(el);
 							if (!map) {
@@ -2830,7 +2833,7 @@
 							if (!map[eventType]) {
 								map[eventType] = [];
 							}
-							map[eventType].push({ fn: fn, wrapper: wrapper });
+							map[eventType].push({ fn: fn, wrapper: wrapper, host: host });
 						}
 					})(types[t]);
 				}
@@ -2867,7 +2870,7 @@
 				}
 				for (let i = entries.length - 1; i >= 0; i--) {
 					if (!fn || entries[i].fn === fn) {
-						el.removeEventListener(types[t], entries[i].wrapper);
+						entries[i].host.removeEventListener(types[t], entries[i].wrapper);
 						entries.splice(i, 1);
 					}
 				}
