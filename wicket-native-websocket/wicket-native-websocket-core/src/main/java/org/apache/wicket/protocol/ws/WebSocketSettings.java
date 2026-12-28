@@ -410,6 +410,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>ws:</code> connections.
 	 * If unset then the current HTTP port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code ws://www.example.com:8080}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wsPort The custom port for WS connections
 	 */
@@ -429,6 +439,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>wss:</code> connections.
 	 * If unset then the current HTTPS port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code wss://www.example.com:8443}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wssPort The custom port for WSS connections
 	 */
