@@ -205,15 +205,16 @@ Wicket.Event.add(window, 'domready', function() {
 		return { result: result, added: added !== null };
 	};
 
-	// the values of FunctionsExecuter.DONE and FunctionsExecuter.ASYNC
-	var DONE = 1, ASYNC = 3;
-
 	['stylesheet', 'STYLESHEET', 'alternate stylesheet', 'stylesheet alternate'].forEach(function (rel, index) {
 		test('Wicket.Head.Contributor.processLink - waits for a link with rel "' + rel + '"', assert => {
 			var outcome = runProcessLink({ rel: rel, href: 'data/test.css?waits=' + index });
 
 			assert.ok(outcome.added, 'The link should be added to the head.');
-			assert.equal(outcome.result, ASYNC);
+			assert.equal(
+				outcome.result,
+				Wicket.ChannelManager.FunctionsExecuter.ASYNC,
+				'Stylesheet link with rel "' + rel + '" should return ASYNC.'
+			);
 		});
 	});
 
@@ -222,7 +223,44 @@ Wicket.Event.add(window, 'domready', function() {
 			var outcome = runProcessLink({ rel: rel, href: 'data/test.css?skips=' + index });
 
 			assert.ok(outcome.added, 'The link should be added to the head.');
-			assert.equal(outcome.result, DONE);
+			assert.equal(
+				outcome.result,
+				Wicket.ChannelManager.FunctionsExecuter.DONE,
+				'Non-stylesheet link with rel "' + rel + '" should return DONE.'
+			);
+		});
+	});
+
+	['load', 'error'].forEach(function (event) {
+		test('Wicket.Head.Contributor.processLink - ' + event + ' event on a non-stylesheet link does not resume a later Ajax step', assert => {
+			var FunctionsExecuter = Wicket.ChannelManager.FunctionsExecuter;
+			var context = { steps: [] };
+			var href = 'data/test.css?preload-' + event;
+			var link = createElement('link', { rel: 'preload', as: 'style', href: href });
+			var resume;
+			var finished = false;
+
+			Wicket.Head.Contributor.processLink(context, link);
+			context.steps.push(function (notify) {
+				resume = notify;
+				return FunctionsExecuter.ASYNC;
+			});
+			context.steps.push(function () {
+				finished = true;
+				return FunctionsExecuter.DONE;
+			});
+
+			new FunctionsExecuter(context.steps).start();
+			var added = document.head.querySelector('link[href="' + href + '"]');
+			assert.ok(added, 'The preload link should be added to the head.');
+			assert.strictEqual(typeof resume, 'function', 'The preload link should not block the next step.');
+
+			added.dispatchEvent(new Event(event));
+			added.parentNode.removeChild(added);
+			assert.notOk(finished, 'The executer should still be waiting for the pending ASYNC step.');
+
+			resume();
+			assert.ok(finished, 'The pending ASYNC step should resume the executer.');
 		});
 	});
 
