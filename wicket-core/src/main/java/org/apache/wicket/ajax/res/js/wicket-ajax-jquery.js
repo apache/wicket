@@ -522,6 +522,23 @@
 	Wicket.Ajax._currentSuspension = undefined;
 
 	/**
+	 * Runs a script of an Ajax response. An exception it throws is thrown again
+	 * outside of the response processing, so the browser still reports it and
+	 * the scripts after it still run.
+	 *
+	 * @param {Function} script - the script to run
+	 */
+	Wicket.Ajax.run = function (script) {
+		try {
+			script();
+		} catch (e) {
+			window.setTimeout(function () {
+				throw e;
+			});
+		}
+	};
+
+	/**
 	 * Suspend the currently evaluated Ajax call, fails if no Ajax call is currently
 	 * evaluated.
 	 */

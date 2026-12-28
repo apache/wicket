@@ -159,6 +159,32 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 
+		test('a script that throws does not stop the next script of its evaluation', assert => {
+			const done = assert.async();
+			const originalOnError = window.onerror;
+			let reportedError;
+			window.onerror = function (message, source, line, column, error) {
+				if (error && error.message === 'Wicket evaluation test') {
+					reportedError = error;
+					return true;
+				}
+				return originalOnError ? originalOnError.apply(this, arguments) : false;
+			};
+
+			execute({
+				u: 'data/ajax/failingEvaluation.xml',
+				sh: [function () {
+					assert.strictEqual(Wicket.evaluationMarker, true, 'The second script ran');
+					window.setTimeout(function () {
+						window.onerror = originalOnError;
+						delete Wicket.evaluationMarker;
+						assert.ok(reportedError, 'The error reached window.onerror');
+						done();
+					}, 10);
+				}]
+			}, assert, done);
+		});
+
 		test('processData publishes data entries in order, after evaluations.', assert => {
 			const done = assert.async();
 			assert.expect(5);
