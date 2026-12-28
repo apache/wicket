@@ -38,9 +38,9 @@ import java.lang.annotation.Target;
  * only way such a resource is reached.
  * <p>
  * This annotation does not independently authorize resources whose content is embedded
- * in another resource, such as images included as data URIs or resources concatenated
- * into a bundle. Access to such content is governed by authorization of the containing
- * resource.
+ * in a page or in another resource, such as images included as data URIs or resources
+ * concatenated into a bundle. Access to such content is governed by the authorization
+ * of that page or resource.
  *
  * @author Carl-Eric Menzel
  * @see org.apache.wicket.authorization.IAuthorizationStrategy

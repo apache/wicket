@@ -45,8 +45,8 @@ import org.apache.wicket.util.lang.Args;
  * are marked as rendered. A specific resource can only be part of one bundle.
  * <p>
  * Authorization is applied to the generated bundle as a whole, not to each
- * resource included in it. Only bundle resources that are appropriate for all
- * users authorized to access the bundle should be added.
+ * resource included in it. Make sure that every resource added to a bundle is
+ * suitable for all users who are allowed to access the bundle.
  * 
  * @author papegaaij
  */

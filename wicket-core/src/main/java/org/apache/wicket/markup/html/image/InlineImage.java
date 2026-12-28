@@ -31,9 +31,9 @@ import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
  * <p>
  * The image content is embedded directly in the page as a data URI. As a result,
  * {@link org.apache.wicket.authorization.IAuthorizationStrategy#isResourceAuthorized}
- * is not called for the image resource. The image is accessible to anyone who can
- * access the containing page. If the image needs to be authorized independently,
- * use {@link Image} with a resource reference instead.
+ * is not called for the image resource. Anyone who is allowed to see this component
+ * receives the image, so restrict access to the component or the page. To have the
+ * image authorized on its own, use {@link Image} with a resource reference instead.
  *
  * @author Tobias Soloschenko
  * @since 6.20.0
