@@ -67,6 +67,20 @@ from, and get started quickly:
     copy'n'paste the generated command line and Maven will do the job.
 
 
+Managing Wicket module versions
+-------------------------------
+
+Applications using multiple Wicket modules can import `org.apache.wicket:wicket-bom` in Maven's
+`<dependencyManagement>` section with `<type>pom</type>` and `<scope>import</scope>`, or use
+`implementation platform("org.apache.wicket:wicket-bom:<version>")` in Gradle. Wicket module
+dependencies can then omit their versions.
+
+The BOM manages only published Wicket modules, not third-party libraries. Prefer it over importing
+`wicket-parent`, whose dependency management covers the whole build. See the
+[Wicket user guide](wicket-user-guide/src/main/asciidoc/maven/maven_2.adoc#managing-wicket-module-versions-with-the-bom)
+for Maven and Gradle examples and the experimental-module group IDs.
+
+
 What does Wicket's download package contain?
 -----------------------
 
