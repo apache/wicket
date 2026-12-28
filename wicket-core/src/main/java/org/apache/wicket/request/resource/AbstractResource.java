@@ -47,6 +47,8 @@ import org.apache.wicket.util.io.Streams;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.string.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Convenience resource implementation. The subclass must implement
@@ -57,6 +59,8 @@ import org.apache.wicket.util.string.Strings;
  */
 public abstract class AbstractResource implements IResource
 {
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractResource.class);
+
 	private static final long serialVersionUID = 1L;
 
 	/** header values that are managed internally and must not be set directly */
@@ -725,7 +729,15 @@ public abstract class AbstractResource implements IResource
 		}
 		if (failure == null)
 		{
-			writeCallback.discard();
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (RuntimeException e)
+			{
+				// the response is complete without the data
+				LOG.error("Could not discard the data of a response without a body", e);
+			}
 		}
 		else
 		{
@@ -1178,7 +1190,8 @@ public abstract class AbstractResource implements IResource
 
 		/**
 		 * Called instead of {@link #writeData(Attributes)} when a response exits before writing a
-		 * body, so callbacks in this package can release resources they hold.
+		 * body, so callbacks in this package can release resources they hold. A callback outside
+		 * this package is not told about such a response.
 		 */
 		void discard()
 		{

@@ -453,6 +453,28 @@ class ResourceStreamResourceTest extends WicketTestCase
 	}
 
 	@Test
+	void notModifiedIsAnsweredWhenCloseFails()
+	{
+		TrackingInputResourceStream stream = new TrackingInputResourceStream("cached", null,
+			new NullPointerException("never opened"))
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Instant lastModifiedTime()
+			{
+				return LAST_MODIFIED;
+			}
+		};
+
+		MockHttpServletResponse response = respond(new ResourceStreamResource(stream),
+			LAST_MODIFIED.plusSeconds(86_400), null);
+
+		assertEquals(HttpServletResponse.SC_NOT_MODIFIED, response.getStatus());
+		assertEquals(1, stream.closeCount);
+	}
+
+	@Test
 	void notModifiedClosesResourceStreamWriterOnce()
 	{
 		AtomicInteger writeCalls = new AtomicInteger();
@@ -550,6 +572,30 @@ class ResourceStreamResourceTest extends WicketTestCase
 		assertEquals(HttpServletResponse.SC_REQUESTED_RANGE_NOT_SATISFIABLE, response.getStatus());
 		assertEquals("", response.getDocument());
 		assertEquals(1, stream.closeCount);
+	}
+
+	@Test
+	void bodylessStatusIsAnsweredWhenCloseFails()
+	{
+		TrackingWriterStream writer = new TrackingWriterStream("ignored", null,
+			new IllegalStateException("close failed"));
+		ResourceStreamResource resource = new ResourceStreamResource(writer)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected ResourceResponse newResourceResponse(Attributes attributes)
+			{
+				ResourceResponse data = super.newResourceResponse(attributes);
+				data.setStatusCode(HttpServletResponse.SC_NO_CONTENT);
+				return data;
+			}
+		};
+
+		MockHttpServletResponse response = respond(resource, null, null);
+
+		assertEquals(HttpServletResponse.SC_NO_CONTENT, response.getStatus());
+		assertEquals(1, writer.closeCount);
 	}
 
 	@Test

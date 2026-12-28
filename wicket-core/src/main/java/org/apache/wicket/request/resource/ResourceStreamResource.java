@@ -236,7 +236,15 @@ public class ResourceStreamResource extends AbstractResource
 		{
 			if (closeOnExit)
 			{
-				close(resourceStream, failure);
+				try
+				{
+					close(resourceStream, failure);
+				}
+				catch (RuntimeException e)
+				{
+					// the response is complete without the stream, which may not have been opened
+					logger.error("Couldn't close ResourceStream", e);
+				}
 			}
 		}
 	}
