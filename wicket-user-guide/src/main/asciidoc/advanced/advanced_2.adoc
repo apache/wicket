@@ -113,7 +113,7 @@ public void renderHead(Component component, IHeaderResponse response) {
 }
 ----
 
-The goal of _renderHead_ is to register a handler for event “change” that forces user's browser to move to the callback URL (modifying standard property window.location.href). Please note that we have appended the expected parameter (choiceId) to the URL retrieving its value with a JQuery selector suited for the current type of component (a drop-down menu or a radio group). Since we are using JQuery in our JavaScript code, the method also adds the bundled JQuery library to the current page.
+The goal of _renderHead_ is to register a handler for event “change” that forces user's browser to move to the callback URL (modifying standard property window.location.href). Please note that we have appended the expected parameter (choiceId) to the URL retrieving its value with a JQuery selector suited for the current type of component (a drop-down menu or a radio group). Since we are using JQuery in our JavaScript code, the method also adds the bundled JQuery library to the current page. _OnEventHeaderItem.forComponent_ finds the component by its markup id, so call _setOutputMarkupId(true)_ on it, for example in the _bind_ method of the behavior.
 
 Method _getCallbackUrl()_ is used to generate the callback URL for our custom behavior:
 
