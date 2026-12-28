@@ -81,6 +81,25 @@ class PackageResourceGuardTest extends WicketTestCase
 	}
 
 	/**
+	 * Test that a blocked file name is recognised whichever separator the path uses, so that the
+	 * list of blocked files applies on every platform.
+	 */
+	@Test
+	void acceptBlockedFileInPackage()
+	{
+		PackageResourceGuard guard = new PackageResourceGuard();
+		guard.setAllowAccessToRootResources(true);
+
+		assertFalse(guard.accept("org/apache/log4j.xml"));
+		assertFalse(guard.accept("org\\apache\\log4j.xml"));
+		assertFalse(guard.accept("org/apache/applicationContext.xml"));
+		assertFalse(guard.accept("org\\apache\\applicationContext.xml"));
+
+		assertTrue(guard.accept("org/apache/other.xml"));
+		assertTrue(guard.accept("org\\apache\\other.xml"));
+	}
+
+	/**
 	 * Allow access to non-component markup
 	 * 
 	 * @throws Exception

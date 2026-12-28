@@ -112,7 +112,8 @@ public class PackageResourceGuard implements IPackageResourceGuard
 			return false;
 		}
 
-		String filename = Strings.lastPathComponent(path, File.separatorChar);
+		int ixSeparator = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+		String filename = path.substring(ixSeparator + 1);
 		if (acceptFile(filename) == false)
 		{
 			log.warn("Access denied to shared (static) resource because of the file name: " + path);
