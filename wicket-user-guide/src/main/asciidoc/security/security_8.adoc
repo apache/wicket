@@ -34,13 +34,14 @@ protected void init()
          WebResponse response = (WebResponse) cycle.getResponse();
          response.setHeader("X-XSS-Protection", "1; mode=block");
          response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
-         response.setHeader("X-Content-Type-Options", "nosniff");
          response.setHeader("X-Frame-Options", "sameorigin");
          response.setHeader("Content-Security-Policy", "default-src https:");
       }
    });
 }
 ----
+
+Wicket sets the _X-Content-Type-Options_ header itself, see <<_content_type_sniffing,Content type sniffing>>.
 
 Add this configuration to your web.xml (or let your server redirect to https):
 [source,xml]

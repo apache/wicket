@@ -34,7 +34,7 @@ Here is a partial list of methods defined inside class _Behavior_ along with a b
 * *onRemove(Component component)*: called when the owner component has been removed from its container.
 * *renderHead(Component component, IHeaderResponse response)*: overriding this method behaviors can render resources to the header section of the page. 
 
-For example the following behavior prepends a red asterisk to the tag of a form component if this one  is required:
+For example the following behavior prepends an asterisk to the tag of a form component if this one  is required. The CSS class _required_ makes it red in a stylesheet of the page:
 
 [source,java]
 ----
@@ -47,7 +47,7 @@ public class RedAsteriskBehavior extends Behavior {
       
       if(component instanceof FormComponent 
             && ((FormComponent)component).isRequired()){
-        asteriskHtml.append(" <b style=\"color:red;font-size:medium\">*</b>");
+        asteriskHtml.append(" <b class=\"required\">*</b>");
       }  
       response.write(asteriskHtml);
   }

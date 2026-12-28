@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLDecoder;
@@ -46,7 +47,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -105,13 +108,37 @@ class TusHandlerTest
 	/** Where the bytes of a body break off, -1 never. */
 	private int breakAt = -1;
 
+	/** What other requests do while the next body arrives, {@code null} for nothing. */
+	private Runnable meanwhile;
+
+	/** The size of the disk, which holds nothing but the bytes of the uploads. */
+	private long diskSize = 1L << 40;
+
 	private TusAnswer answer;
 
 	@BeforeEach
 	void createTheRegistry()
 	{
 		clock = new MutableClock(Instant.parse("2026-11-24T10:00:00Z"));
-		registry = new UploadRegistry(folder.resolve("parts"), receiver).setMaxFileSize(100)
+		registry = new UploadRegistry(folder.resolve("parts"), receiver)
+		{
+			@Override
+			long usableSpace() throws IOException
+			{
+				try (Stream<Path> files = Files.list(getFolder()))
+				{
+					return diskSize - files.mapToLong(file -> file.toFile().length()).sum();
+				}
+			}
+
+			@Override
+			protected InputStream wrapBody(InputStream body, ResumableUpload upload)
+			{
+				Runnable others = meanwhile;
+				meanwhile = null;
+				return others != null ? new PausingStream(body, others) : body;
+			}
+		}.setMaxFileSize(100)
 			.setMaxChunkSize(40)
 			.setClock(clock);
 		handler = new TusHandler(registry);
@@ -142,6 +169,24 @@ class TusHandlerTest
 	{
 		return send("PATCH", id, Map.of("Upload-Offset", String.valueOf(offset), "Content-Type",
 			TusHandler.CHUNK_TYPE), bytes);
+	}
+
+	/**
+	 * Creates an upload and sends its whole file, which goes to the receiver.
+	 */
+	private String store(int length, String name)
+	{
+		String id = create(length, name);
+		assertEquals(204, patch(id, 0, bytes(length, 0)));
+		assertTrue(find(id).isStored());
+		return id;
+	}
+
+	private void assertStoredLimit(long length, String message)
+	{
+		assertEquals(429, send("POST", null, Map.of("Upload-Length", String.valueOf(length)),
+			null), message);
+		assertEquals(TusHandler.STORED_LIMIT, answer.getHeader(TusHandler.ERROR_HEADER));
 	}
 
 	private ResumableUpload find(String id)
@@ -459,6 +504,112 @@ class TusHandlerTest
 	}
 
 	@Test
+	void limitsTheNumberOfFilesAnOwnerStores()
+	{
+		registry.setMaxStoredFilesPerOwner(2);
+		String id = store(10, "a.txt");
+		assertEquals(201, send("POST", null, Map.of("Upload-Length", "0"), null));
+		assertStoredLimit(0, "an empty file counts too");
+		assertEquals(204, send("DELETE", id, Map.of(), null));
+		assertStoredLimit(10, "a file stays with the receiver though its upload is deleted");
+		assertEquals(2, stored.size());
+
+		owner = "user-1";
+		query = registry.newQuery("field", null, 100, owner);
+		store(10, "b.txt");
+	}
+
+	@Test
+	void limitsTheSizeOfTheFilesAnOwnerStores()
+	{
+		registry.setMaxStoredBytesPerOwner(50L);
+		store(40, "a.txt");
+		assertStoredLimit(11, "more than is left");
+		store(10, "b.txt");
+		assertStoredLimit(1, "nothing left");
+
+		registry.setMaxStoredBytesPerOwner(null);
+		assertEquals(UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER,
+			registry.getMaxStoredBytesPerOwner());
+		registry.setMaxFileSize(UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER);
+		assertEquals(4 * registry.getMaxBytesPerOwner(), registry.getMaxStoredBytesPerOwner(),
+			"four times what the unfinished uploads may have");
+	}
+
+	@Test
+	void countsTheFilesStoredTogetherWithTheUnfinishedUploads()
+	{
+		registry.setMaxStoredFilesPerOwner(3).setMaxStoredBytesPerOwner(60L);
+		store(20, "a.txt");
+		String id = create(20, "b.txt");
+		assertStoredLimit(21, "the length of an unfinished upload counts");
+		String other = create(20, "c.txt");
+		assertStoredLimit(0, "and so does its number");
+		assertEquals(204, send("DELETE", other, Map.of(), null));
+		other = create(20, "d.txt");
+		assertEquals(204, patch(id, 0, bytes(20, 0)), "an upload created is never refused");
+		assertEquals(204, patch(other, 0, bytes(20, 0)));
+		assertEquals(3, stored.size());
+		assertStoredLimit(0, "counted on, now as stored");
+	}
+
+	@Test
+	void countsTheFilesStoredForAPeriod()
+	{
+		registry.setMaxStoredFilesPerOwner(2).setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		clock.add(Duration.ofMinutes(6));
+		store(10, "b.txt");
+		clock.add(Duration.ofMinutes(4).minusMillis(1));
+		assertStoredLimit(10, "both stored less than ten minutes ago");
+		clock.add(Duration.ofMillis(1));
+		store(10, "c.txt");
+		assertStoredLimit(10, "only the first no longer counts");
+
+		clock.add(Duration.ofMinutes(10));
+		registry.deleteExpired();
+		registry.setStoredLimitPeriod(Duration.ofHours(1));
+		store(10, "d.txt");
+		store(10, "e.txt");
+		assertStoredLimit(10, "those before were forgotten, not only passed over");
+	}
+
+	@Test
+	void countsTheFilesOfASessionUntilItEnds()
+	{
+		registry.setMaxStoredFilesPerOwner(1);
+		store(10, "a.txt");
+		assertStoredLimit(10, "the session goes on");
+		registry.endSession(SESSION);
+		store(10, "b.txt");
+
+		owner = "user-1";
+		query = registry.newQuery("field", null, 100, owner);
+		store(10, "c.txt");
+		registry.endSession(SESSION);
+		assertStoredLimit(10, "the user outlives the session");
+	}
+
+	@Test
+	void countsNoFileStoredAsItsSessionEnds()
+	{
+		registry.setMaxStoredFilesPerOwner(1).setUploadsTracker(new EventsTracker()
+		{
+			@Override
+			public void onProgress(String context, TrackedUpload upload)
+			{
+				// the session ends, in another request, before the file goes to the receiver
+				Thread ending = new Thread(() -> registry.endSession(SESSION));
+				ending.start();
+				joinQuietly(ending);
+			}
+		});
+		assertEquals(204, patch(create(10, "a.txt"), 0, bytes(10, 0)));
+		assertEquals(1, stored.size());
+		create(10, "b.txt");
+	}
+
+	@Test
 	void refusesWhatItHasNoRoomFor()
 	{
 		registry.setMaxTotalBytes(30L);
@@ -494,6 +645,77 @@ class TusHandlerTest
 		assertEquals("12", answer.getHeader("Upload-Offset"));
 		assertEquals(204, patch(id, 12, bytes(38, 12)));
 		assertArrayEquals(bytes(50, 0), stored.get("field/a.txt"));
+	}
+
+	@Test
+	void leavesTheFreeSpaceToChunksArrivingTogether()
+	{
+		diskSize = 100;
+		registry.setMinFreeSpace(50);
+		String id = create(40, "a.txt");
+		String other = create(40, "b.txt");
+		meanwhile = () -> {
+			assertEquals(507, patch(other, 0, bytes(21, 0)), "10 bytes written, 20 to come");
+			assertEquals(TusHandler.NO_ROOM, answer.getHeader(TusHandler.ERROR_HEADER));
+			assertEquals(507, send("POST", null, Map.of("Upload-Length", "21"), null));
+			assertEquals(204, patch(other, 0, bytes(20, 0)), "the bytes written count once");
+		};
+		assertEquals(204, patch(id, 0, bytes(30, 0)));
+	}
+
+	@Test
+	void givesBackTheFreeSpaceOfAChunkThatBrokeOff()
+	{
+		diskSize = 100;
+		registry.setMinFreeSpace(50);
+		String id = create(40, "a.txt");
+		String other = create(40, "b.txt");
+		meanwhile = () -> assertEquals(507, patch(other, 0, bytes(38, 0)), "20 bytes to come");
+		breakAt = 12;
+		assertEquals(500, patch(id, 0, bytes(30, 0)));
+		breakAt = -1;
+		assertEquals(204, patch(other, 0, bytes(38, 0)), "only 12 bytes arrived");
+		assertEquals(507, patch(id, 12, bytes(1, 12)));
+	}
+
+	@Test
+	void countsAChunkOnceItIsWrittenOnlyAsUsedSpace()
+	{
+		diskSize = 100;
+		registry.setMinFreeSpace(50);
+		String id = create(40, "a.txt");
+		String other = create(40, "b.txt");
+		meanwhile = () -> assertEquals(507, patch(other, 0, bytes(21, 0)), "20 bytes to come");
+		assertEquals(204, patch(id, 0, bytes(30, 0)));
+		assertEquals(507, patch(other, 0, bytes(21, 0)));
+		assertEquals(204, patch(other, 0, bytes(20, 0)));
+	}
+
+	@Test
+	void checksAndReservesTheFreeSpaceInOneStep() throws Exception
+	{
+		AtomicBoolean alsoReserved = new AtomicBoolean();
+		Thread other = new Thread(() -> alsoReserved.set(registry.reserve(30)));
+		registry = new UploadRegistry(folder.resolve("others"), receiver)
+		{
+			@Override
+			long usableSpace()
+			{
+				if (other.getState() == Thread.State.NEW)
+				{
+					// goes on once the other chunk waits for its turn, or is done
+					other.start();
+					while (other.isAlive() && other.getState() != Thread.State.BLOCKED)
+					{
+						Thread.onSpinWait();
+					}
+				}
+				return 100;
+			}
+		}.setMinFreeSpace(50);
+		assertTrue(registry.reserve(30));
+		other.join();
+		assertFalse(alsoReserved.get(), "50 bytes may be used, 30 of them are reserved");
 	}
 
 	@Test
@@ -800,6 +1022,31 @@ class TusHandlerTest
 				left -= read;
 			}
 			return read;
+		}
+	}
+
+	/** A body that lets other requests go on once its first ten bytes are written. */
+	private static final class PausingStream extends FilterInputStream
+	{
+		private final Runnable meanwhile;
+
+		private int reads;
+
+		PausingStream(InputStream in, Runnable meanwhile)
+		{
+			super(in);
+			this.meanwhile = meanwhile;
+		}
+
+		@Override
+		public int read(byte[] bytes, int offset, int length) throws IOException
+		{
+			reads++;
+			if (reads == 2)
+			{
+				meanwhile.run();
+			}
+			return super.read(bytes, offset, reads == 1 ? Math.min(length, 10) : length);
 		}
 	}
 

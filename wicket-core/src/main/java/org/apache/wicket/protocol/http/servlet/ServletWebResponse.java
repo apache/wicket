@@ -21,7 +21,9 @@ import java.time.Instant;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.ContentTypeOptionsConfiguration;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
@@ -31,6 +33,10 @@ import org.apache.wicket.util.string.Strings;
 
 /**
  * WebResponse that wraps a {@link ServletWebResponse}.
+ * <p>
+ * It sets the {@code X-Content-Type-Options: nosniff} header on the response when it is created
+ * and again after {@link #reset()}, whatever the content type of the response, unless the
+ * {@link ContentTypeOptionsConfiguration} of the application turns it off.
  * 
  * @author Matej Knopp
  */
@@ -54,6 +60,7 @@ public class ServletWebResponse extends WebResponse
 
 		this.httpServletResponse = httpServletResponse;
 		this.webRequest = webRequest;
+		setContentTypeOptions();
 	}
 
 	@Override
@@ -170,6 +177,16 @@ public class ServletWebResponse extends WebResponse
 		catch (IOException e)
 		{
 			throw new WicketRuntimeException(e);
+		}
+	}
+
+	private void setContentTypeOptions()
+	{
+		if (Application.exists() && Application.get().getSecuritySettings()
+			.getContentTypeOptionsConfiguration().isEnabled())
+		{
+			httpServletResponse.setHeader(ContentTypeOptionsConfiguration.HEADER_NAME,
+				ContentTypeOptionsConfiguration.NOSNIFF);
 		}
 	}
 
@@ -329,6 +346,7 @@ public class ServletWebResponse extends WebResponse
 		super.reset();
 		httpServletResponse.reset();
 		redirect = false;
+		setContentTypeOptions();
 	}
 
 	@Override

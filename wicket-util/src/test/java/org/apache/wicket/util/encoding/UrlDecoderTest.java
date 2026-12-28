@@ -70,6 +70,25 @@ public class UrlDecoderTest
 	}
 
 	@Test
+	public void escapesAreAsciiOnly()
+	{
+		// a fullwidth '2' and 'F'
+		assertEquals("a\uFF12\uFF26b", UrlDecoder.PATH_INSTANCE.decode("a%\uFF12\uFF26b", CHARSET));
+		assertEquals("a\uFF12\uFF26b", UrlDecoder.QUERY_INSTANCE.decode("a%\uFF12\uFF26b", CHARSET));
+		// an arabic-indic '2' and a fullwidth 'F'
+		assertEquals("a\u0662\uFF26b", UrlDecoder.PATH_INSTANCE.decode("a%\u0662\uFF26b", CHARSET));
+	}
+
+	@Test
+	public void keepsACharacterOutsideAsciiNextToAnEscape()
+	{
+		assertEquals("T\u014dky\u014d x",
+			UrlDecoder.QUERY_INSTANCE.decode("T\u014dky\u014d%20x", CHARSET));
+		assertEquals("\u012f/", UrlDecoder.PATH_INSTANCE.decode("\u012f%2F", CHARSET));
+		assertEquals("\ud83d\ude00 ", UrlDecoder.QUERY_INSTANCE.decode("\ud83d\ude00%20", CHARSET));
+	}
+
+	@Test
 	public void decode()
 	{
 		assertEquals("", UrlDecoder.QUERY_INSTANCE.decode("", CHARSET));
