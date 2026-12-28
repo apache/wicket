@@ -72,8 +72,8 @@ public final class TestServer implements AutoCloseable
 	/** The path of the application without resource isolation. */
 	public static final String UNPROTECTED = "unprotected";
 
-	private static final Set<String> STATIC_PAGES = Set.of("navigate.html", "sandbox.html",
-		"socket.html");
+	private static final Set<String> STATIC_PAGES = Set.of("image.html", "navigate.html",
+		"sandbox.html", "socket.html");
 
 	private final Server server;
 
