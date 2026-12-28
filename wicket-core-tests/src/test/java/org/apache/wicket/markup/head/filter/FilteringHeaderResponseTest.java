@@ -41,6 +41,7 @@ import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests for FilteringHeaderResponse
@@ -167,6 +168,15 @@ class FilteringHeaderResponseTest extends WicketTestCase
 	void deferredScriptWithoutType()
 	{
 		HeaderItem item = JavaScriptHeaderItem.forScript("run();", "id").setType(null);
+
+		assertTrue(renderDeferred(item).contains("'DOMContentLoaded', function() { run();; }"));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "application/javascript", "TEXT/JavaScript" })
+	void deferredScriptWithAnotherNameForItsType(String type)
+	{
+		HeaderItem item = JavaScriptHeaderItem.forScript("run();", "id").setType(() -> type);
 
 		assertTrue(renderDeferred(item).contains("'DOMContentLoaded', function() { run();; }"));
 	}
