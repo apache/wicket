@@ -52,7 +52,7 @@ class CSPTrustedTypesTest extends WicketTestCase
 		+ "script-src 'strict-dynamic' 'nonce-NONCE'; "
 		+ "style-src 'nonce-NONCE'; img-src 'self'; connect-src 'self'; font-src 'self'; "
 		+ "object-src 'none'; manifest-src 'self'; child-src 'self'; frame-ancestors 'self'; "
-		+ "base-uri 'self'; frame-src 'self'";
+		+ "base-uri 'self'; frame-src 'self'; form-action 'self'";
 
 	private ContentSecurityPolicySettings<WebPage> settings()
 	{

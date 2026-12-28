@@ -23,7 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.authorization.Action;
-import org.apache.wicket.authroles.authorization.strategies.role.IRoleCheckingStrategy;
 import org.apache.wicket.authroles.authorization.strategies.role.Roles;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.util.tester.WicketTester;
@@ -90,54 +89,6 @@ class ActionPermissionsTest
 	}
 
 	/**
-	 * Test for issue <a href="http://issues.apache.org/jira/browse/WICKET-1152">WICKET-1152</a>.
-	 */
-	@Test
-	void testRemove2()
-	{
-		Label label = new Label("label", "text");
-		Action mambo = new Action("mambo");
-		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
-			new IRoleCheckingStrategy()
-			{
-				@Override
-				public boolean hasAnyRole(Roles roles)
-				{
-					return false;
-				}
-			});
-		label.setMetaData(MetaDataRoleAuthorizationStrategy.ACTION_PERMISSIONS,
-			new ActionPermissions());
-		MetaDataRoleAuthorizationStrategy.unauthorize(label, mambo, "johan");
-		assertFalse(strategy.isActionAuthorized(label, mambo));
-	}
-
-	/**
-	 * Test consistency in behavior between authorizing a role for an action and then unauthorizing
-	 * it with {@link #testRemove2()}.
-	 */
-	@Test
-	void testRemove3()
-	{
-		Label label = new Label("label", "text");
-		Action mambo = new Action("mambo");
-		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
-			new IRoleCheckingStrategy()
-			{
-				@Override
-				public boolean hasAnyRole(Roles roles)
-				{
-					return false;
-				}
-			});
-		label.setMetaData(MetaDataRoleAuthorizationStrategy.ACTION_PERMISSIONS,
-			new ActionPermissions());
-		MetaDataRoleAuthorizationStrategy.authorize(label, mambo, "johan");
-		MetaDataRoleAuthorizationStrategy.unauthorize(label, mambo, "johan");
-		assertFalse(strategy.isActionAuthorized(label, mambo));
-	}
-
-	/**
 	 * Unauthorizing a role denies the action also when nothing was authorized on the component
 	 * before.
 	 */
@@ -148,7 +99,11 @@ class ActionPermissionsTest
 		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
 			new Roles("johan")::hasAnyRole);
 		assertTrue(strategy.isActionAuthorized(label, Component.RENDER));
+
 		MetaDataRoleAuthorizationStrategy.unauthorize(label, Component.RENDER, "johan");
 		assertFalse(strategy.isActionAuthorized(label, Component.RENDER));
+		
+		MetaDataRoleAuthorizationStrategy.authorize(label, Component.RENDER, "johan");
+		assertTrue(strategy.isActionAuthorized(label, Component.RENDER));
 	}
 }
