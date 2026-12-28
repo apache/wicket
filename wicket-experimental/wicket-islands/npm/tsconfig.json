@@ -27,6 +27,21 @@
       "@apache-wicket/islands/testing": [
         "./packages/runtime/src/testing.mts"
       ],
+      "@apache-wicket/islands-angular": [
+        "./packages/angular/src/index.mts"
+      ],
+      "@apache-wicket/islands-angular/register": [
+        "./packages/angular/src/register.mts"
+      ],
+      "@apache-wicket/islands-angular/forms": [
+        "./packages/angular/src/forms.mts"
+      ],
+      "@apache-wicket/islands-angular/testing": [
+        "./packages/angular/src/testing.mts"
+      ],
+      "@apache-wicket/islands-angular/cdk": [
+        "./packages/angular/src/cdk.mts"
+      ],
       "@apache-wicket/islands-react": [
         "./packages/react/src/index.tsx"
       ],

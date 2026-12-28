@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.util.regex.Pattern;
 
+import org.apache.wicket.model.Model;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
 import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
@@ -40,11 +41,15 @@ class IslandSessionIdTest extends IslandTestCase
 	private static final Pattern ISLAND_FILE_WITH_SESSION_ID = Pattern.compile(
 		"wicket-islands(-library/[^/\"]+)?/assets/[^\"]*" + Pattern.quote(SESSION_ID));
 
+	private static final Pattern BUILD_FILE_WITH_SESSION_ID = Pattern.compile(
+		"wicket-islands-build/angular/[^\"]*" + Pattern.quote(SESSION_ID));
+
 	@Override
 	protected void configureIslands(IslandSettings settings)
 	{
 		super.configureIslands(settings);
 		settings.addLibrary("charts", "org/apache/wicket/islands/testlibrary/", "manifest.json");
+		settings.addBuild("angular", "org/apache/wicket/islands/testangular/", "manifest.json");
 	}
 
 	@Override
@@ -92,5 +97,16 @@ class IslandSessionIdTest extends IslandTestCase
 			.endsWith(SESSION_ID), "the container encodes the session id into page URLs");
 		String response = tester.getLastResponseAsString();
 		assertFalse(ISLAND_FILE_WITH_SESSION_ID.matcher(response).find(), response);
+	}
+
+	@Test
+	void rendersTheFilesAndTheBuildOfACatchAllBuildWithoutTheSessionId()
+	{
+		tester.startPage(new IslandsPage("", new Island<>("screen", "screen-list", Model.of(1))));
+
+		String response = tester.getLastResponseAsString();
+		assertTrue(response.contains("wicket-islands-build/angular/islands-3fa9.js"), response);
+		assertTrue(response.contains(Island.ATTR_BUILD), response);
+		assertFalse(BUILD_FILE_WITH_SESSION_ID.matcher(response).find(), response);
 	}
 }

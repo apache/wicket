@@ -177,15 +177,62 @@ class CSPDirectiveTest {
             "https://evil.example/report",
             "http://report.example.com",
             "//evil.example/report",
+            "///evil.example/report",
             "https:evil.example/r",
             "javascript:alert(1)",
             "data:text/plain,x",
-            "csp violation"
+            "csp violation",
+            "cspviolation;script-src",
+            "cspviolation,default-src",
+            "cspviolation/\u00e9"
     })
     void reportUriRejectsInvalidOrNonRelativePath(String path)
     {
         assertThrows(IllegalArgumentException.class,
                 () -> new CSPHeaderConfiguration().reportBackAt(path));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://cdn.example/a;script-src",
+            "https://cdn.example/a,default-src",
+            "https://cdn.example/\u00e9",
+            "https://cdn.example/a\u007f",
+            "*.example.com;object-src",
+            "*.example.com,default-src"
+    })
+    void srcDirectiveRejectsCspDelimitersAndNonAscii(String value)
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().add(CSPDirective.IMG_SRC, value));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://cdn.example:8443/path?a=1&b=2",
+            "*.example.com",
+            "data:",
+            "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='"
+    })
+    void srcDirectiveAcceptsValidCspValues(String value)
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.IMG_SRC, value);
+
+        assertEquals("img-src " + value, configuration.renderHeaderValue(null, null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://collector.example/report;script-src",
+            "https://collector.example/report,default-src",
+            "https://collector.example/report/\u00e9",
+            "https://collector.example/report\u007f"
+    })
+    void reportUriDirectiveRejectsCspDelimitersAndNonAscii(String uri)
+    {
+        assertThrows(IllegalArgumentException.class,
+                () -> new CSPHeaderConfiguration().add(CSPDirective.REPORT_URI, uri));
     }
 
     @Test
@@ -200,6 +247,31 @@ class CSPDirectiveTest {
                 strict.getDirectives().get(CSPDirective.OBJECT_SRC));
         assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FRAME_ANCESTORS));
         assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.OBJECT_SRC));
+    }
+
+    @Test
+    void strictSubmitsFormsToTheCurrentHostOnly()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+        CSPHeaderConfiguration unsafeInline = new CSPHeaderConfiguration().unsafeInline();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FORM_ACTION));
+        assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FORM_ACTION));
+    }
+
+    @Test
+    void anotherHostCanBeAddedToTheOnesThatFormsAreSubmittedTo()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.FORM_ACTION, "https://login.example");
+
+        assertEquals(List.of("'self'", "https://login.example"),
+                strict.getDirectives()
+                        .get(CSPDirective.FORM_ACTION)
+                        .stream()
+                        .map(value -> value.render(null, null))
+                        .toList());
     }
 
     @Test
@@ -256,6 +328,41 @@ class CSPDirectiveTest {
                 configuration.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
         assertEquals(List.of(CSPDirectiveSrcValue.NONE),
                 configuration.getDirectives().get(CSPDirective.OBJECT_SRC));
+    }
+
+    @Test
+    void aSandboxWithoutValuesIsRenderedAsItsName()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.DEFAULT_SRC, CSPDirectiveSrcValue.NONE)
+                .sandbox()
+                .add(CSPDirective.REPORT_URI, "https://reports.example/csp");
+
+        assertEquals("default-src 'none'; sandbox; report-uri https://reports.example/csp",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void sandboxAddsTheValuesItIsGiven()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_POPUPS,
+                        CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox();
+
+        assertEquals("sandbox allow-scripts allow-popups",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
+    void aValueOpensASandboxThatAllowedNothing()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().sandbox()
+                .sandbox()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_DOWNLOADS);
+
+        assertEquals("sandbox allow-downloads", configuration.renderHeaderValue(null, null));
     }
 
     @Test

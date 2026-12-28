@@ -36,6 +36,7 @@ import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.http.handler.ErrorCodeRequestHandler;
 import org.apache.wicket.request.resource.PackageResource;
 import org.apache.wicket.settings.ExceptionSettings;
+import org.apache.wicket.util.lang.Exceptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -153,7 +154,7 @@ public class DefaultExceptionMapper implements IExceptionMapper
 				.getApplicationSettings()
 				.getAccessDeniedPage()));
 		}
-		else if (e instanceof ResponseIOException)
+		else if (Exceptions.findCause(e, ResponseIOException.class) != null)
 		{
 			logger.debug("Connection lost, give up responding.", e);
 			return new EmptyRequestHandler();

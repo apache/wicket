@@ -159,6 +159,15 @@
 	</filter>
 
 	<filter>
+		<filter-name>AngularRoomsApplication</filter-name>
+		<filter-class>org.apache.wicket.protocol.http.WicketFilter</filter-class>
+		<init-param>
+		  <param-name>applicationClassName</param-name>
+		  <param-value>org.apache.wicket.examples.islands.angular.AngularRoomsApplication</param-value>
+		</init-param>
+	</filter>
+
+	<filter>
 		<filter-name>TaskBoardApplication</filter-name>
 		<filter-class>org.apache.wicket.protocol.http.WicketFilter</filter-class>
 		<init-param>
@@ -575,6 +584,13 @@
 	<filter-mapping>
 		<filter-name>TwinIslandsApplication</filter-name>
 		<url-pattern>/twinislands/*</url-pattern>
+		<dispatcher>REQUEST</dispatcher>
+		<dispatcher>INCLUDE</dispatcher>
+	</filter-mapping>
+
+	<filter-mapping>
+		<filter-name>AngularRoomsApplication</filter-name>
+		<url-pattern>/angularrooms/*</url-pattern>
 		<dispatcher>REQUEST</dispatcher>
 		<dispatcher>INCLUDE</dispatcher>
 	</filter-mapping>

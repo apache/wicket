@@ -1,0 +1,45 @@
+<html xmlns:wicket="http://wicket.apache.org">
+<body>
+<wicket:extend>
+	<div wicket:id="rooms"></div>
+
+	<p>
+		The rooms can be booked on <a wicket:id="bookings">the bookings page</a>.
+	</p>
+
+	<section class="angular-notes">
+		<h3>How these pages are built</h3>
+		<ul>
+			<li>
+				<strong>A page that is one island.</strong> The list and the edit screen are
+				components of an Angular CLI application. Each is the only island of its Wicket
+				page, inside the examples' layout, as the screens of a single-page application
+				moving to Wicket would be.
+			</li>
+			<li>
+				<strong>One table of screens.</strong> <code>screens.ts</code> gives each screen
+				its path and its island type. The application registers the island types from it;
+				a single-page application would build its routes from it, as the example's Jest
+				test does.
+			</li>
+			<li>
+				<strong>Plain navigation.</strong> The links to the edit screens are URLs the
+				server puts in the rows. Saving is a call whose handler sends the browser back to
+				this page.
+			</li>
+			<li>
+				<strong>One build for all.</strong> The Angular CLI builds the application with
+				the Wicket Islands builder. The application adds the build with
+				<code>addBuild("angular", ...)</code>, and its catch-all entry serves every island
+				type the Vite build of the other examples does not have.
+			</li>
+		</ul>
+		<p>
+			To change the screens with live reload, run <code>npm start</code> in
+			<code>wicket-examples/src/main/angular</code> and start the examples in development
+			mode with <code>-Dwicket.islands.angularDevServer=http://localhost:4200</code>.
+		</p>
+	</section>
+</wicket:extend>
+</body>
+</html>

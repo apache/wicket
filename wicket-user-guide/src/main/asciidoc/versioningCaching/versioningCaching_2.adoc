@@ -101,6 +101,22 @@ public void init()
 
 A serializer based on Kryo library and another one based on Fast are provided by the WicketStuff project. You can find more information on this project, as well as the instructions to use its modules, in Appendix B.
 
+_JavaSerializer_ can also restrict what it deserializes with a _java.io.ObjectInputFilter_, passed to its constructor or to its method _setObjectInputFilter_. The filter decides which classes may be read, and can limit the depth of the object graph, the number of references, the length of arrays and the size of the stream (_maxdepth_, _maxrefs_, _maxarray_ and _maxbytes_):
+
+[source,java]
+----
+@Override
+public void init()
+{
+	super.init();
+	ObjectInputFilter filter = ObjectInputFilter.Config.createFilter(
+		"java.**;org.apache.wicket.**;com.mycompany.**;!*");
+	getFrameworkSettings().setSerializer(new JavaSerializer(getApplicationKey(), filter));
+}
+----
+
+This filter allows the classes of the packages _java_, _org.apache.wicket_ and _com.mycompany_ and of their subpackages, and rejects any other class. A filter that lists the allowed classes must cover every class a page can hold, including those of the libraries the application uses, because a page that holds any other class can no longer be deserialized. If the JVM has a serialization filter as well, for example one set with system property _jdk.serialFilter_, both filters apply: what either of them rejects is not deserialized. _DeflatedJavaSerializer_ accepts a filter in the same way.
+
 === Page caching
 
 By default Wicket persists versions of pages into a session-relative file on disk, but it uses a two-level cache to speed up the access. The first level of the cache contains all the pages involved in the current requests as we may visit more than one page during a single request, for example if we have been redirected with _setResponsePage_.

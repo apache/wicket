@@ -183,6 +183,31 @@ public class FormIsland<T, P> extends FormComponent<T>
 	}
 
 	/**
+	 * Sets whether this island brings the global style sheets of its build, see
+	 * {@link Island#setGlobalStyles(boolean)}. A form island is usually embedded in a Wicket page,
+	 * where global style sheets would restyle the page around it.
+	 *
+	 * @param globalStyles
+	 *            whether this island brings the global style sheets of its build; {@code true} by
+	 *            default
+	 * @return {@code this}
+	 */
+	public final FormIsland<T, P> setGlobalStyles(boolean globalStyles)
+	{
+		island.setGlobalStyles(globalStyles);
+		return this;
+	}
+
+	/**
+	 * @return whether this island brings the global style sheets of its build
+	 * @see #setGlobalStyles(boolean)
+	 */
+	public final boolean isGlobalStyles()
+	{
+		return island.isGlobalStyles();
+	}
+
+	/**
 	 * @param updateOnValidation
 	 *            whether this island sends its form state to its peer after an Ajax request
 	 *            validated it, so the peer receives its feedback messages; {@code true} by default

@@ -54,6 +54,18 @@ export function cspNonce(): string | undefined {
 }
 
 /**
+ * Tells the runtime that every island type of a build is registered, for a build that registers
+ * all its types at once, such as an Angular application. Islands the server routed to that build
+ * whose type was never registered are then reported in the console.
+ *
+ * @param base the URL of a module in the root directory of the build, usually the entry module's
+ *     own <code>import.meta.url</code>; only its directory counts
+ */
+export function completeBuild(base: string | URL): void {
+	runtime().completeBuild(String(base));
+}
+
+/**
  * Registers the module for an island type and mounts every island of that type on the page.
  * Called by the entry modules the Vite plugin generates.
  */

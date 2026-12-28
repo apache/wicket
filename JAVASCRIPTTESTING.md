@@ -105,14 +105,17 @@ engine/jQuery version combination by hand in a real browser.
   `testing/wicket-js-tests/Gruntfile.js`), covering both Ajax engines plus `Wicket.DOM`,
   `Wicket.Event`, `Wicket.Form`, `Wicket.Head`, and the channel manager.
 - `wicket-extensions/src/test/js/*-test.js` - QUnit tests for `wicket-extensions`' own scripts
-  (`Wicket.AutoComplete`, `Wicket.Palette`, `Wicket.trapFocus`, `Wicket.Veil`), each with its
-  own page next to it (`autocomplete.html`, `palette.html`, `trap-focus.html`, `veil.html`),
-  served on `http://localhost:38888` and run
-  against both engines.
+  (`Wicket.AutoComplete`, `Wicket.Palette`, `Wicket.WUPB`, `Wicket.AjaxDownload`,
+  `Wicket.ModalDialog`, `Wicket.trapFocus`, `Wicket.Veil`), each with its own page next to it
+  (`autocomplete.html`, `palette.html`, `progressbar.html`, `ajax-download.html`,
+  `modal-dialog.html`, `trap-focus.html`, `veil.html`), served on `http://localhost:38888` and
+  run against both engines.
+- `wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket-test.js` - QUnit
+  tests for `Wicket.WebSocket` against a stand-in for the browser's WebSocket, with their page
+  `websocket.html`, served and run the same way.
 - `jshint:core` / `jshint:extensions` / `jshint:nativeWebSocket` - lint-only coverage
-  (ES6+, no test runtime) for the rest of the framework's JS: `wicket-extensions`
-  Ajax components (autocomplete, palette, upload progress bar, ajax download, trap focus),
-  the dev debug bar, and native WebSocket support.
+  (ES6+, no test runtime) for the rest of the framework's JS: the filter form of
+  `wicket-extensions` and the dev debug bar.
 - `jshint:gymTestsJs` - the `wicket-examples` JS tests.
 
 ## Browser tests with Selenium

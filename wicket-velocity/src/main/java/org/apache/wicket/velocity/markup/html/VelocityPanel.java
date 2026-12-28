@@ -63,6 +63,15 @@ import org.apache.wicket.util.string.Strings;
  * and a Velocity template can.
  * </p>
  * <p>
+ * {@link org.apache.wicket.velocity.Initializer} initializes Velocity from the
+ * {@code velocity.properties} of wicket-velocity, unless the application names a folder with its
+ * own file in the {@code velocityPropertiesFolder} context parameter. That file enables
+ * Velocity's {@code SecureUberspector}, which refuses most calls on {@code Class},
+ * {@code ClassLoader}, {@code Runtime}, {@code Thread} and the other classes Velocity restricts.
+ * A template can still call the methods of the other objects in its context, so this does not
+ * make a template from an untrusted party safe.
+ * </p>
+ * <p>
  * <b>Values interpolated into the template are not escaped either.</b> The Velocity context is
  * built from this panel's model, and a {@code $reference} is substituted verbatim, so a model value
  * carrying markup reaches the page as markup. Escape such values yourself before putting them in

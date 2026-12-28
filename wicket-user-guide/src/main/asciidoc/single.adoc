@@ -696,6 +696,10 @@ include::security/security_6.adoc[leveloffset=+1]
 
 include::security/security_10.adoc[leveloffset=+1]
 
+=== Content type sniffing
+
+include::security/security_11.adoc[leveloffset=+1]
+
 === Package resource guard
 
 include::security/security_7.adoc[leveloffset=+1]
@@ -935,6 +939,10 @@ include::islands/islands_7.adoc[leveloffset=+1]
 === Svelte islands
 
 include::islands/islands_10.adoc[leveloffset=+1]
+
+=== Angular islands
+
+include::islands/islands_11.adoc[leveloffset=+1]
 
 === Security
 

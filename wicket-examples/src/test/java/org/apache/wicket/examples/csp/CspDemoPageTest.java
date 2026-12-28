@@ -17,7 +17,6 @@
 package org.apache.wicket.examples.csp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,9 +29,9 @@ import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
 
 /**
- * Tests the check boxes of {@link CspDemoPage} that serve the files without the
- * {@code Content-Security-Policy} header of the resources and with
- * {@code X-Content-Type-Options: nosniff}.
+ * Tests that {@link CspDemoPage} serves the files with {@code X-Content-Type-Options: nosniff},
+ * and its check box that serves them without the {@code Content-Security-Policy} header of the
+ * resources.
  */
 class CspDemoPageTest extends WicketTestCase
 {
@@ -45,30 +44,10 @@ class CspDemoPageTest extends WicketTestCase
 	}
 
 	@Test
-	void filesAreServedWithoutNosniffByDefault()
+	void filesAreServedWithNosniffByDefault()
 	{
 		tester.startPage(CspDemoPage.class);
-		String url = linkUrl();
-		assertFalse(url.contains(SampleFileResource.NOSNIFF), url);
-
-		tester.executeUrl(url);
-
-		assertNull(tester.getLastResponse().getHeader("X-Content-Type-Options"));
-	}
-
-	@Test
-	void theCheckBoxServesTheFilesWithNosniff()
-	{
-		tester.startPage(CspDemoPage.class);
-		FormTester form = tester.newFormTester("options");
-		form.setValue("nosniff", true);
-		tester.executeAjaxEvent("options:nosniff", "click");
-		tester.assertComponentOnAjaxResponse("table");
-
-		String url = linkUrl();
-		assertTrue(url.contains(SampleFileResource.NOSNIFF + "=true"), url);
-
-		tester.executeUrl(url);
+		tester.executeUrl(linkUrl());
 
 		assertEquals("nosniff", tester.getLastResponse().getHeader("X-Content-Type-Options"));
 	}

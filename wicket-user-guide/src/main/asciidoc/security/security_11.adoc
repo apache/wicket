@@ -1,0 +1,33 @@
+////
+   Licensed to the Apache Software Foundation (ASF) under one or more
+   contributor license agreements.  See the NOTICE file distributed with
+   this work for additional information regarding copyright ownership.
+   The ASF licenses this file to You under the Apache License, Version 2.0
+   (the "License"); you may not use this file except in compliance with
+   the License.  You may obtain a copy of the License at
+
+        http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+////
+
+A browser that receives a response may guess its content type from the content instead of using the one the server sent. A file that the application serves as _text/plain_ can then run as a script. The response header https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options[X-Content-Type-Options: nosniff] tells the browser to take the content type as it is, and to refuse a script or a stylesheet that does not have the content type its context asks for.
+
+Wicket sets the header on every response, when it creates the response and again after the response is reset, whatever its content type: pages, Ajax responses, resources, redirects, _304 Not Modified_ responses, error pages and responses without a content type. The response to a request that Wicket passes on to the next filter or servlet has it as well, and so has a file that _WicketServlet_ serves itself. What _WicketFilter_ handles before it creates the response does not get it: its answer to an _OPTIONS_ request, its redirect to the filter path with a trailing slash and a request to a path in its _ignorePaths_ parameter. A resource that adds the header to the headers of its own _ResourceResponse_ sends it twice, because _AbstractResource_ adds those headers to the response: remove it there.
+
+The header is on by default. A script or a stylesheet that is served with a wrong content type or without one, such as a JavaScript file served as _text/plain_, no longer runs in the browser: correct its content type. The setting is read when a response is created. A deployment that already sets the header in a proxy or a filter can turn Wicket's header off in _init()_:
+
+[source,java]
+----
+@Override
+protected void init()
+{
+   super.init();
+
+   getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+}
+----

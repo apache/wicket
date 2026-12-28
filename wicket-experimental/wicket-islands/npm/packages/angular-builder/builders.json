@@ -1,0 +1,14 @@
+{
+  "builders": {
+    "application": {
+      "implementation": "./dist/application.mjs",
+      "schema": "./schemas/application.json",
+      "description": "Builds an Angular application with its delegate builder, and writes the loader module and the manifest Wicket Islands loads it with."
+    },
+    "manifest": {
+      "implementation": "./dist/manifest-builder.mjs",
+      "schema": "./schemas/manifest.json",
+      "description": "Writes the loader module and the manifest of a build run with statsJson."
+    }
+  }
+}

@@ -24,26 +24,27 @@ import org.apache.wicket.util.string.Strings;
 
 /**
  * AttributeModifier that appends the given value, rather than replace it. This is especially useful
- * for adding CSS classes to markup elements, or adding JavaScript snippets to existing element
- * handlers.
+ * for adding CSS classes to markup elements. A JavaScript snippet that is added to an event handler
+ * such as {@code onclick}, or a value that is added to {@code style}, is ignored by the browser
+ * under the default Content Security Policy.
  * 
  * <pre>
- *     &lt;a href=&quot;#&quot; wicket:id=&quot;foo&quot; class=&quot;link&quot; onmouseover=&quot;doSomething()&quot;&gt;
+ *     &lt;a href=&quot;#&quot; wicket:id=&quot;foo&quot; class=&quot;link&quot;&gt;
  * </pre>
  * 
- * can be modified with these AttributeAppenders:
+ * can be modified with this AttributeAppender:
  * 
  * <pre>
- * link.add(new AttributeAppender(&quot;class&quot;, Model.of(&quot;hot&quot;)));
- * link.add(new AttributeAppender(&quot;onmouseover&quot;, Model.of(&quot;foo();return false;&quot;)).setSeparator(&quot;;&quot;));
+ * link.add(new AttributeAppender(&quot;class&quot;, Model.of(&quot;hot&quot;), &quot; &quot;));
  * </pre>
  * 
  * this will result in the following markup:
  * 
  * <pre>
- *     &lt;a href=&quot;#&quot; wicket:id=&quot;foo&quot; class=&quot;link hot&quot; onmouseover=&quot;doSomething();foo();return false;&quot;&gt;
+ *     &lt;a href=&quot;#&quot; wicket:id=&quot;foo&quot; class=&quot;link hot&quot;&gt;
  * </pre>
  * 
+ * @see #setSeparator(String)
  * @see AttributeModifier#append(String, IModel)
  * @see AttributeModifier#append(String, Serializable)
  * @see AttributeModifier#prepend(String, IModel)

@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.ws;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.Page;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnectionFilter;
 import org.apache.wicket.protocol.ws.api.IWebSocketSession;
@@ -36,7 +37,6 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.util.lang.Args;
-import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -147,6 +147,11 @@ public class WebSocketSettings
 	 * server implementation.
 	 */
 	private long asynchronousPushTimeout = -1;
+
+	/**
+	 * Whether the messages of a client keep the HTTP session of its connection alive
+	 */
+	private boolean sessionKeptAliveByMessages = false;
 
 	public boolean shouldNotifyOnCloseEvent(int closeCode)
 	{
@@ -397,7 +402,7 @@ public class WebSocketSettings
 		if (baseUrl.get() == null)
 		{
 			Url _baseUrl = RequestCycle.get().getUrlRenderer().getBaseUrl();
-			return Strings.escapeMarkup(_baseUrl.toString());
+			return JavaScriptUtils.escapeQuotes(_baseUrl.toString());
 		}
 		return baseUrl.get();
 	}
@@ -405,6 +410,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>ws:</code> connections.
 	 * If unset then the current HTTP port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code ws://www.example.com:8080}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wsPort The custom port for WS connections
 	 */
@@ -424,6 +439,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>wss:</code> connections.
 	 * If unset then the current HTTPS port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code wss://www.example.com:8443}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wssPort The custom port for WSS connections
 	 */
@@ -438,6 +463,46 @@ public class WebSocketSettings
 	public Integer getSecurePort()
 	{
 		return securePort.get();
+	}
+
+	/**
+	 * Sets whether a message that a client sends over a WebSocket connection counts as activity in
+	 * the HTTP session the connection was opened on, as a request in that session does.
+	 * <p>
+	 * A WebSocket connection lasts no longer than its HTTP session, and by default only requests
+	 * count as activity in that session: a client that keeps sending messages without making a
+	 * request sees the session time out, and with it the connection. With {@code true}, every
+	 * message is reported to the servlet container as an access to the session, with the
+	 * {@link jakarta.servlet.http.HttpSession.Accessor} that Servlet 6.1 provides for accessing a
+	 * session outside a request, so the session does not time out while the client sends
+	 * messages. A client that sends messages at an interval, to keep its connection open for
+	 * example, then keeps the session alive for as long as it is connected.
+	 * <p>
+	 * What the server pushes to a client does not count as activity either way. Neither do the
+	 * messages of a connection that was opened before the id of its session changed, as
+	 * {@link org.apache.wicket.Session#changeSessionId()} does at sign in, because the accessor
+	 * reaches the session only under the id it had. A servlet container that offers no
+	 * {@link jakarta.servlet.http.HttpSession.Accessor} ignores this setting.
+	 *
+	 * @param sessionKeptAliveByMessages
+	 *            {@code true} for the messages of the clients to keep their HTTP sessions alive
+	 * @return {@code this}, for chaining
+	 * @since 12.0.0
+	 */
+	public WebSocketSettings setSessionKeptAliveByMessages(boolean sessionKeptAliveByMessages)
+	{
+		this.sessionKeptAliveByMessages = sessionKeptAliveByMessages;
+		return this;
+	}
+
+	/**
+	 * @return whether the messages of a client keep the HTTP session of its connection alive
+	 * @see #setSessionKeptAliveByMessages(boolean)
+	 * @since 12.0.0
+	 */
+	public boolean isSessionKeptAliveByMessages()
+	{
+		return sessionKeptAliveByMessages;
 	}
 
 	/**

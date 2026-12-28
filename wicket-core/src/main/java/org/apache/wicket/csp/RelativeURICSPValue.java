@@ -52,10 +52,12 @@ public class RelativeURICSPValue implements CSPRenderable
 	@Override
 	public void checkValidityForSrc()
 	{
+		CSPDirective.checkValidDirectiveValue(relativeUri);
 		try
 		{
 			URI uri = new URI(relativeUri);
-			if (uri.getScheme() != null || uri.getRawAuthority() != null)
+			if (uri.getScheme() != null || uri.getRawAuthority() != null
+				|| relativeUri.startsWith("//"))
 			{
 				throw new IllegalArgumentException(
 					"Expected a relative URI, but got " + relativeUri);
