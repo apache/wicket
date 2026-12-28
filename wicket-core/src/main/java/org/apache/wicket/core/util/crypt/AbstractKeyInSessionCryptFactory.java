@@ -56,13 +56,17 @@ public abstract class AbstractKeyInSessionCryptFactory<T extends IClusterable>
 		Session session = Session.get();
 		session.bind();
 
-		// retrieve or generate encryption key from session
-		T key = (T) session.getMetaData(KEY);
-		if (key == null)
+		T key;
+		synchronized (session)
 		{
-			// generate new key
-			key = generateKey(session);
-			session.setMetaData(KEY, key);
+			// retrieve or generate encryption key from session
+			key = (T) session.getMetaData(KEY);
+			if (key == null)
+			{
+				// generate new key
+				key = generateKey(session);
+				session.setMetaData(KEY, key);
+			}
 		}
 
 		// build the crypt based on session key
