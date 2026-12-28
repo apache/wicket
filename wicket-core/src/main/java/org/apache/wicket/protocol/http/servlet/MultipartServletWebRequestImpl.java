@@ -47,6 +47,8 @@ import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.string.StringValue;
 import org.apache.wicket.util.value.ValueMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Servlet specific WebRequest subclass for multipart content uploads.
@@ -59,6 +61,8 @@ import org.apache.wicket.util.value.ValueMap;
  */
 public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 {
+	private static final Logger LOG = LoggerFactory.getLogger(MultipartServletWebRequestImpl.class);
+
 	/** Map of file items. */
 	private final Map<String, List<FileItem>> files;
 
@@ -91,6 +95,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            upload identifier for {@link UploadInfo}
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 										  Bytes maxSize, String upload) throws FileUploadException
@@ -119,6 +125,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            uploaded files
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 		Bytes maxSize, String upload, FileItemFactory factory) throws FileUploadException
@@ -135,8 +143,11 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 		final boolean isMultipart = JakartaServletFileUpload.isMultipartContent(request);
 		if (!isMultipart)
 		{
-			throw new AbortWithHttpErrorCodeException(HttpServletResponse.SC_BAD_REQUEST,
-				"ServletRequest does not contain multipart content. One possible solution is to explicitly call Form.setMultipart(true), Wicket tries its best to auto-detect multipart forms but there are certain situations where it cannot.");
+			String message = "ServletRequest does not contain multipart content. One possible solution is " +
+				"to explicitly call Form.setMultiPart(true), Wicket tries its best to auto-detect " +
+				"multipart forms but there are certain situations where it cannot.";
+			LOG.warn(message);
+			throw new AbortWithHttpErrorCodeException(HttpServletResponse.SC_BAD_REQUEST, message);
 		}
 
 		setMaxSize(maxSize);

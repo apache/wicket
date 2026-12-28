@@ -89,8 +89,7 @@ class FormMultiPartTest extends WicketTestCase
 	}
 
 	/**
-	 * A client that posts to a multipart form with another content type made the mistake, not the
-	 * application.
+	 * A request with another content type is wrong, also when the application caused it.
 	 */
 	@Test
 	void requestWithoutMultipartContentIsABadRequest()
