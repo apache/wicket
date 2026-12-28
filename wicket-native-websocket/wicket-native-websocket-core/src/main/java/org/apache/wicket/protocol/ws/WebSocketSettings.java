@@ -178,8 +178,9 @@ public class WebSocketSettings
 
 	/**
 	 * Set the executor for processing websocket push messages broadcasted to all sessions.
-	 * Default executor does all the processing in the caller thread. Using a proper thread pool is adviced
-	 * for applications that send push events from ajax calls to avoid page level deadlocks.
+	 * The default executor does all the processing in the caller thread, unless that thread is handling
+	 * a request: then it uses a pool of threads, to avoid page level deadlocks. See
+	 * {@link WebSocketPushMessageExecutor}.
 	 *
 	 * @param executor
 	 *            The executor used for processing push messages.

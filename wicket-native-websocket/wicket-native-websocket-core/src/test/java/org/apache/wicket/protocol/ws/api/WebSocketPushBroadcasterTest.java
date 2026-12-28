@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.protocol.ws.api;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,7 +30,9 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
@@ -111,6 +115,43 @@ class WebSocketPushBroadcasterTest
 			.when(failing).sendMessage(message);
 		IWebSocketConnection other = mock(IWebSocketConnection.class);
 		when(registry.getConnections(application)).thenReturn(List.of(failing, other));
+
+		new WebSocketPushBroadcaster(registry).broadcastAll(application, message);
+
+		verify(other).sendMessage(message);
+	}
+
+	@Test
+	void failureInAnotherThreadDoesNotReachTheExecutor()
+	{
+		List<Runnable> pushes = new ArrayList<>();
+		WebSocketSettings.Holder.get(application).setWebSocketPushMessageExecutor(pushes::add);
+		IWebSocketConnection failing = mock(IWebSocketConnection.class);
+		doThrow(new IllegalStateException("The connection is closed."))
+			.when(failing).sendMessage(message);
+		when(registry.getConnections(application)).thenReturn(List.of(failing));
+
+		new WebSocketPushBroadcaster(registry).broadcastAll(application, message);
+
+		assertEquals(1, pushes.size());
+		assertDoesNotThrow(pushes.get(0)::run);
+		verify(failing).sendMessage(message);
+	}
+
+	@Test
+	void rejectedPushDoesNotKeepTheMessageFromTheOthers()
+	{
+		IWebSocketConnection rejected = mock(IWebSocketConnection.class);
+		IWebSocketConnection other = mock(IWebSocketConnection.class);
+		AtomicBoolean first = new AtomicBoolean(true);
+		WebSocketSettings.Holder.get(application).setWebSocketPushMessageExecutor(command -> {
+			if (first.getAndSet(false))
+			{
+				throw new RejectedExecutionException();
+			}
+			command.run();
+		});
+		when(registry.getConnections(application)).thenReturn(List.of(rejected, other));
 
 		new WebSocketPushBroadcaster(registry).broadcastAll(application, message);
 
