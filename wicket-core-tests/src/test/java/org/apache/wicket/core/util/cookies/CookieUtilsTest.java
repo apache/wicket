@@ -280,38 +280,56 @@ class CookieUtilsTest extends WicketTestCase
 	}
 
 	@Test
-	void removeDoesNotMutateIncomingRequestCookie()
+	void loadAfterRemoveInTheSameRequest()
 	{
-		Cookie requestCookie = new Cookie("token", "original-value");
-		requestCookie.setMaxAge(600);
-		tester.getRequest().addCookie(requestCookie);
+		tester.getRequest().addCookie(new Cookie("filter", "old"));
 
-		new CookieUtils().remove("token");
+		CookieUtils utils = new CookieUtils();
+		utils.remove("filter");
 
-		assertEquals("original-value", requestCookie.getValue());
-		assertEquals(600, requestCookie.getMaxAge());
+		assertNull(utils.load("filter"));
 		assertEquals(1, getResponseCookies().size());
 		Cookie responseCookie = getResponseCookies().get(0);
-		assertEquals("token", responseCookie.getName());
+		assertEquals("filter", responseCookie.getName());
 		assertNull(responseCookie.getValue());
 		assertEquals(0, responseCookie.getMaxAge());
+
+		before();
+		assertNull(utils.getCookie("filter"));
 	}
 
 	@Test
-	void saveDoesNotMutateIncomingRequestCookie()
+	void loadAfterSaveInTheSameRequest()
 	{
-		Cookie requestCookie = new Cookie("pref", "old-value");
-		requestCookie.setMaxAge(600);
-		tester.getRequest().addCookie(requestCookie);
+		tester.getRequest().addCookie(new Cookie("filter", "old"));
 
-		new CookieUtils().save("pref", "new-value");
+		CookieUtils utils = new CookieUtils();
+		utils.save("filter", "new");
 
-		assertEquals("old-value", requestCookie.getValue());
-		assertEquals(600, requestCookie.getMaxAge());
+		assertEquals("new", utils.load("filter"));
 		assertEquals(1, getResponseCookies().size());
 		Cookie responseCookie = getResponseCookies().get(0);
-		assertEquals("pref", responseCookie.getName());
-		assertEquals("new-value", responseCookie.getValue());
+		assertEquals("filter", responseCookie.getName());
+		assertEquals("new", responseCookie.getValue());
+		assertEquals(utils.getSettings().getMaxAge(), responseCookie.getMaxAge());
+
+		before();
+		assertEquals("new", utils.load("filter"));
+	}
+
+	@Test
+	void saveAfterRemoveInTheSameRequest()
+	{
+		tester.getRequest().addCookie(new Cookie("filter", "old"));
+
+		CookieUtils utils = new CookieUtils();
+		utils.remove("filter");
+		utils.save("filter", "new");
+
+		assertEquals("new", utils.load("filter"));
+
+		before();
+		assertEquals("new", utils.load("filter"));
 	}
 
 	@Test

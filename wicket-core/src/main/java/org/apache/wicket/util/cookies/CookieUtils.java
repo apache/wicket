@@ -156,6 +156,12 @@ public class CookieUtils
 	 */
 	public final void save(String name, final String value)
 	{
+		Cookie requestCookie = getCookie(name);
+		if (requestCookie != null)
+		{
+			// load() has to return the new value in the rest of this request
+			requestCookie.setValue(value);
+		}
 		save(new Cookie(name, value));
 	}
 
@@ -195,7 +201,7 @@ public class CookieUtils
 	 * age to zero.
 	 *
 	 * @param cookie
-	 *            The cookie to delete
+	 *            The cookie of the request to delete
 	 */
 	private void remove(final Cookie cookie)
 	{
@@ -205,6 +211,10 @@ public class CookieUtils
 		clearCookie.setValue(null);
 
 		getWebResponse().addCookie(clearCookie);
+
+		// load() must no longer return the value in the rest of this request
+		cookie.setMaxAge(0);
+		cookie.setValue(null);
 
 		if (log.isDebugEnabled())
 		{
