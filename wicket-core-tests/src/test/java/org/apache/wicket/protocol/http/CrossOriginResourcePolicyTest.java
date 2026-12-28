@@ -272,8 +272,7 @@ class CrossOriginResourcePolicyTest extends WicketTestCase
 	 */
 	private void assertOnlyPolicy(String value)
 	{
-		// MockHttpServletResponse returns all values of a header as one string
-		assertEquals(List.of("[" + value + "]"), tester.getLastResponse().getHeaders(HEADER));
+		assertEquals(List.of(value), tester.getLastResponse().getHeaders(HEADER));
 	}
 
 	/**
