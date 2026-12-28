@@ -226,6 +226,30 @@ public class PageWindowManagerTest
 		assertSameLayout(manager, copy(manager));
 	}
 
+	/**
+	 * A maximum size of more than 2 GB is a valid setting, so the offsets and the total size have
+	 * to be right beyond that.
+	 */
+	@Test
+	void maxSizeOverTwoGigabytes() throws IOException
+	{
+		int pageSize = 1 << 30;
+		long maxSize = 3L * pageSize;
+		PageWindowManager manager = new PageWindowManager(maxSize);
+
+		for (int pageId = 0; pageId < 3; pageId++)
+		{
+			FileWindow window = manager.createPageWindow(pageId, "type", pageSize);
+			assertEquals((long)pageId * pageSize, window.getFilePartOffset());
+		}
+		assertEquals(maxSize, manager.getTotalSize());
+		assertSameLayout(manager, copy(manager));
+
+		FileWindow window = manager.createPageWindow(3, "type", pageSize);
+		assertEquals(0, window.getFilePartOffset(), "the oldest page is overwritten");
+		assertEquals(maxSize, manager.getTotalSize());
+	}
+
 	private static PageWindowManager copy(PageWindowManager manager) throws IOException
 	{
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -255,7 +279,7 @@ public class PageWindowManagerTest
 			.collect(Collectors.toList());
 	}
 
-	private void assertWindow(FileWindow window, int pageId, int filePartOffset, int filePartSize)
+	private void assertWindow(FileWindow window, int pageId, long filePartOffset, int filePartSize)
 	{
 		assertTrue(window.getPageId() == pageId && window.getFilePartOffset() == filePartOffset &&
 			window.getFilePartSize() == filePartSize);

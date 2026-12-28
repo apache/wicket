@@ -170,7 +170,7 @@ public class InMemoryPageStore extends AbstractPersistentPageStore implements IP
 	@Override
 	public Bytes getTotalSize()
 	{
-		int size = 0;
+		long size = 0;
 
 		for (IMemoryData data : datas.values())
 		{

@@ -78,10 +78,10 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	/**
 	 * total bytes uploaded (downloaded from server's pov) so far. used for upload notifications
 	 */
-	private int bytesUploaded;
+	private long bytesUploaded;
 
 	/** content length cache, used for upload notifications */
-	private int totalBytes;
+	private long totalBytes;
 
 	/**
 	 * Constructor.
@@ -188,7 +188,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 
 		if (wantUploadProgressUpdates())
 		{
-			totalBytes = request.getContentLength();
+			totalBytes = request.getContentLengthLong();
 
 			onUploadStarted(totalBytes);
 			try
@@ -469,7 +469,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *
 	 * @param totalBytes
 	 */
-	protected void onUploadStarted(int totalBytes)
+	protected void onUploadStarted(long totalBytes)
 	{
 		UploadInfo info = new UploadInfo(totalBytes);
 
@@ -482,7 +482,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 * @param bytesUploaded
 	 * @param total
 	 */
-	protected void onUploadUpdate(int bytesUploaded, int total)
+	protected void onUploadUpdate(long bytesUploaded, long total)
 	{
 		HttpServletRequest request = getContainerRequest();
 		UploadInfo info = getUploadInfo(request, upload);

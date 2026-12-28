@@ -391,3 +391,12 @@ If another user of the machine reads the uploads, such as a web server that serv
 Subclasses that override `createDeflater()` must return a fresh, non-`null` `Deflater` instance on every call. An override that resets and returns a single shared `Deflater` worked in Wicket 11, but now the first `serialize` call ends that instance, and subsequent `serialize` calls log an error and return `null`, so pages are no longer stored.
 
 `DeflatedJavaSerializer` also adds a protected `createInflater()` hook mirroring `createDeflater()` for subclasses that need to customize decompression. Overrides of `createInflater()` must likewise return a fresh, non-`null` `Inflater` instance per call.
+
+## Upload progress and the layout of the disk page store use `long` sizes
+
+These methods had an `int` for a number of bytes, which is wrong from 2 GB on, and have a `long` now:
+
+- the constructor `UploadInfo(long)`, and `onUploadStarted(long)` and `onUploadUpdate(long, long)` of `MultipartServletWebRequestImpl`;
+- `PageWindowManager#getTotalSize()` and `PageWindowManager.FileWindow#getFilePartOffset()`.
+
+A subclass of `MultipartServletWebRequestImpl` that overrides `onUploadStarted` or `onUploadUpdate` has to change the types of the parameters. Without `@Override` the old methods still compile, but Wicket no longer calls them.
