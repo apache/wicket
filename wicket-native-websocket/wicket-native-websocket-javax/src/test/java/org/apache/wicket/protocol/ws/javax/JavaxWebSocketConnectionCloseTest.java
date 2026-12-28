@@ -49,13 +49,19 @@ class JavaxWebSocketConnectionCloseTest
 	@Test
 	void codesThatMayNotBeSentAreReplacedByUnexpectedCondition() throws Exception
 	{
-		for (int code : new int[] { -1, 0, 999, 1004, 1005, 1006, 1015, 1016, 2999, 5000, 65535 })
+		for (int code : new int[] { -1, 0, 999, 1004, 1006, 1015, 1016, 2999, 5000, 65535 })
 		{
 			CloseReason closeReason = close(code, "reason");
 
 			assertEquals(1011, closeReason.getCloseCode().getCode());
 			assertEquals("reason", closeReason.getReasonPhrase());
 		}
+	}
+
+	@Test
+	void codeOfAConnectionClosedWithoutOneIsReplacedByNormalClosure() throws Exception
+	{
+		assertEquals(1000, close(1005, null).getCloseCode().getCode());
 	}
 
 	@Test

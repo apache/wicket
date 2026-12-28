@@ -65,10 +65,11 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 	/**
 	 * {@inheritDoc}
 	 * <p>
-	 * A code that RFC 6455 does not let an endpoint send - 1004, 1005, 1006, 1015, one that is not
+	 * A code that RFC 6455 does not let an endpoint send - 1004, 1006, 1015, one that is not
 	 * assigned between 1000 and 2999, or one outside 1000 to 4999 - is logged and replaced by 1011,
-	 * unexpected condition. A reason longer than the 123 bytes of UTF-8 that a close frame has room
-	 * for is cut to them, between two characters.
+	 * unexpected condition. 1005, which reports a connection that the other side closed without a
+	 * code, is replaced by 1000, normal closure. A reason longer than the 123 bytes of UTF-8 that a
+	 * close frame has room for is cut to them, between two characters.
 	 */
 	@Override
 	public synchronized void close(int code, String reason)
@@ -92,6 +93,10 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 			(code >= 3000 && code <= 4999))
 		{
 			return code;
+		}
+		if (code == CloseReason.CloseCodes.NO_STATUS_CODE.getCode())
+		{
+			return CloseReason.CloseCodes.NORMAL_CLOSURE.getCode();
 		}
 		int replacement = CloseReason.CloseCodes.UNEXPECTED_CONDITION.getCode();
 		LOG.warn("The close code {} may not be sent, closing the WebSocket connection with {}",
