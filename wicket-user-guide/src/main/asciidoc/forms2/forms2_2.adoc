@@ -123,7 +123,7 @@ _The value of '${label}' is not a valid email address._
 
 ==== UrlValidator
 
-Checks if input is a valid URL. We can specify in the constructor which protocols are allowed (http://, https://, and ftp://).
+Checks if input is a valid URL. We can specify in the constructor which protocols are allowed (http://, https://, and ftp://). Protocols are case-insensitive, so HTTP:// is accepted like http://.
 
 *Message:*
 
