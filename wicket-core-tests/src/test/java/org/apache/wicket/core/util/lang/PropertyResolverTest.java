@@ -18,6 +18,7 @@ package org.apache.wicket.core.util.lang;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -30,12 +31,18 @@ import java.lang.reflect.Method;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Vector;
+import java.util.concurrent.ConcurrentHashMap;
+
+import javax.swing.JList;
+import javax.swing.ListModel;
 
 import javax.swing.tree.DefaultMutableTreeNode;
 
@@ -829,6 +836,95 @@ public class PropertyResolverTest extends WicketTestCase
 		PropertyResolver.setValue("instantPayment", bean, null, CONVERTER);
 		Boolean instantPayment = (Boolean) PropertyResolver.getValue("instantPayment", bean);
 		assertFalse(instantPayment);
+	}
+
+	@Test
+	void methodDeclaredOnNonPublicClass()
+	{
+		List<Integer> list = Collections.unmodifiableList(new ArrayList<>(List.of(1, 2)));
+
+		assertEquals(2, PropertyResolver.getValue("size()", list));
+		assertEquals(false, PropertyResolver.getValue("empty", list));
+	}
+
+	@Test
+	void getterDeclaredOnNonPublicClass()
+	{
+		Map.Entry<String, String> entry = Collections.unmodifiableMap(Map.of("k", "v"))
+			.entrySet()
+			.iterator()
+			.next();
+
+		assertEquals("k", PropertyResolver.getValue("key", entry));
+		assertEquals("v", PropertyResolver.getValue("value", entry));
+		assertEquals(entry.getClass(),
+			PropertyResolver.getPropertyGetter("key", entry).getDeclaringClass());
+	}
+
+	@Test
+	void getterDeclaredOnNonPublicClassWithAFieldOfTheSameName()
+	{
+		Map.Entry<String, String> entry = new HashMap<>(Map.of("k", "v")).entrySet()
+			.iterator()
+			.next();
+
+		assertEquals("k", PropertyResolver.getValue("key", entry));
+		assertEquals("v", PropertyResolver.getValue("value", entry));
+	}
+
+	@Test
+	void setterDeclaredOnNonPublicClass()
+	{
+		Map<String, String> map = new ConcurrentHashMap<>(Map.of("k", "v"));
+		Map.Entry<String, String> entry = map.entrySet().iterator().next();
+
+		PropertyResolver.setValue("value", entry, "w", CONVERTER);
+
+		assertEquals("w", map.get("k"));
+	}
+
+	@Test
+	void indexedGetterDeclaredOnNonPublicClass()
+	{
+		ListModel<String> model = new JList<>(new String[] { "a", "b" }).getModel();
+
+		assertEquals("b", PropertyResolver.getValue("elementAt.1", model));
+	}
+
+	@Test
+	void methodWithoutPublicDeclaration()
+	{
+		// getMap() is declared only by the package-private ConcurrentHashMap.CollectionView
+		Collection<String> values = new ConcurrentHashMap<String, String>().values();
+
+		WicketRuntimeException e = assertThrows(WicketRuntimeException.class,
+			() -> PropertyResolver.getValue("getMap()", values));
+		assertInstanceOf(IllegalAccessException.class, e.getCause());
+	}
+
+	@Test
+	void setValueCreatesNewValueForIndexedProperty()
+	{
+		IndexedAddressBean bean = new IndexedAddressBean();
+
+		PropertyResolver.setValue("location.1.street", bean, "Main Street", CONVERTER);
+
+		assertEquals("Main Street", bean.getLocation(1).getStreet());
+	}
+
+	public static class IndexedAddressBean
+	{
+		private final Map<Integer, Address> byIndex = new HashMap<>();
+
+		public Address getLocation(int index)
+		{
+			return byIndex.get(index);
+		}
+
+		public void setLocation(int index, Address address)
+		{
+			byIndex.put(index, address);
+		}
 	}
 
 	class CustomGetAndSetLocator implements IPropertyLocator {
