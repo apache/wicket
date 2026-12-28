@@ -148,6 +148,12 @@ In `postprocessConfiguration(...)`, wrap the function in a `JSONFunction`, becau
 
 The arguments that a string found in `arguments` are the parameters of the function, and `this` is the same as before. An application that allowed `'unsafe-eval'` only for these strings can remove it from its policy.
 
+## An Ajax redirect to a `javascript:` URL is refused
+
+`Wicket.Ajax.redirect()` in the browser no longer follows a `javascript:` URL, and reports it in the console. Before, a redirect to such a URL during an Ajax request, for example with `RedirectToUrlException`, ran the script in the current page when the Content Security Policy allowed it. A browser does not run it when the same redirect answers a normal request.
+
+An application that used this to run JavaScript after an Ajax request calls `AjaxRequestTarget#appendJavaScript(...)` instead.
+
 ## New abstract methods for the data part of an Ajax response
 
 An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
