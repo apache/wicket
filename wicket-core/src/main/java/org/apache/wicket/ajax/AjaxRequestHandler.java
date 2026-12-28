@@ -31,9 +31,11 @@ import org.apache.wicket.core.request.handler.AbstractPartialPageRequestHandler;
 import org.apache.wicket.core.request.handler.PageProvider;
 import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.core.request.handler.logger.PageLogData;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.event.Broadcast;
 import org.apache.wicket.page.PartialPageUpdate;
 import org.apache.wicket.page.XmlPartialPageUpdate;
+import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.IRequestCycle;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Response;
@@ -289,6 +291,7 @@ public class AjaxRequestHandler extends AbstractPartialPageRequestHandler implem
 		// and a redirect is done we will end up with a malformed XML
 		final StringResponse bodyResponse = new StringResponse();
 		getUpdate().writeTo(bodyResponse, encoding);
+		setNonceHeader(rc, response);
 		if (filters == null || filters.isEmpty())
 		{
 			response.write(bodyResponse.getBuffer());
@@ -297,6 +300,19 @@ public class AjaxRequestHandler extends AbstractPartialPageRequestHandler implem
 		{
 			CharSequence filteredResponse = invokeResponseFilters(bodyResponse, filters);
 			response.write(filteredResponse);
+		}
+	}
+
+	/**
+	 * Names the nonce of the scripts and styles of this response, so that the client can replace it
+	 * with the one of its document. A header, because the body can hold content of a user.
+	 */
+	private void setNonceHeader(RequestCycle requestCycle, WebResponse response)
+	{
+		ContentSecurityPolicySettings<?> csp = WebApplication.get().getPageCspSettings();
+		if (csp.isNonceEnabled())
+		{
+			response.setHeader("Wicket-Ajax-Nonce", csp.getNonce(requestCycle));
 		}
 	}
 

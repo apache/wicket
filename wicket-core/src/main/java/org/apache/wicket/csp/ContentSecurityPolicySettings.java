@@ -27,6 +27,7 @@ import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.AbstractResource;
 import org.apache.wicket.request.resource.IResource;
+import org.apache.wicket.settings.JavaScriptLibrarySettings;
 import org.apache.wicket.util.lang.Args;
 
 import java.util.Collections;
@@ -238,9 +239,14 @@ public class ContentSecurityPolicySettings<T>
 	 * completely, because the browser then receives a new document with a policy of its own. An
 	 * Ajax request that updates the page gets the nonce of its most recent complete render. A
 	 * WebSocket message gets the nonce that the page had when the connection was opened. An Ajax
-	 * request that creates the page again, such as one of a stateless page, gets a nonce that its
-	 * document does not have. Pages that are rendered in the same request, such as an error page
-	 * that replaces another page, may share a nonce.
+	 * request that creates the page again, such as one of a stateless page, gets a new nonce. An
+	 * Ajax update names its nonce in the header {@code Wicket-Ajax-Nonce}. When the document has
+	 * another one, Wicket's JavaScript replaces it wherever the update has {@code nonce="..."}, as
+	 * Wicket writes it, also in a string of a script or in a text, but not in the {@code <data>}
+	 * elements. This needs the nonce of the document on its own {@code script} element. A script set
+	 * with {@link JavaScriptLibrarySettings#setWicketAjaxReference} that is not a copy of Wicket's
+	 * has to do this itself. Pages that are rendered in the same request, such as an error page that
+	 * replaces another page, may share a nonce.
 	 * <p>
 	 * Call this method while the nonce is rendered. A nonce that is read before the render starts,
 	 * in a constructor, in {@code onInitialize()} or in {@code onClick()} for example, may not be

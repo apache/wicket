@@ -282,6 +282,121 @@ Wicket.Event.add(window, 'domready', function() {
 		});
 
 
+		test('scripts and styles get the nonce of the document instead of the one in the header of the response.', assert => {
+			const done = assert.async();
+			assert.expect(12);
+
+			Wicket.Event.subscribe(Wicket.Event.Topic.AJAX_CALL_DATA, function (jqEvent, callAttrs, name, value) {
+				Wicket.Event.unsubscribe(Wicket.Event.Topic.AJAX_CALL_DATA);
+				assert.equal(value, '<b nonce="responseNonce"></b>', 'The data of the application is kept');
+			});
+
+			const nonce = function (selector) {
+				return document.querySelector(selector).nonce;
+			};
+
+			execute({
+				u: 'data/ajax/nonce.xml',
+				c: 'componentToReplace',
+				bsh: [
+					function(attrs, xhr) {
+						xhr.getResponseHeader = name => name === 'Wicket-Ajax-Nonce' ? 'responseNonce' : null;
+					}
+				],
+				sh: [
+					function() {
+						assert.equal(nonce('script[src="data/test.js?nonce"]'), 'documentNonce', 'An external script');
+						assert.equal(nonce('link[href="data/test.css?nonce"]'), 'documentNonce', 'An external stylesheet');
+						assert.equal(nonce('#styleWithNonce'), 'documentNonce', 'A style');
+						assert.equal(nonce('#scriptWithNonce'), 'documentNonce', 'A script in the markup of a component');
+						assert.equal(nonce('#scriptWithOtherNonce'), 'responseNonce2', 'A nonce that only starts with the one of the response is kept');
+						assert.equal(document.getElementById('componentToReplace').textContent, 'responseNonce nonce="documentNonce"', 'A text is kept, except where it is written as the attribute');
+						assert.equal(document.getElementById('componentToReplace').getAttribute('data-nonce'), 'responseNonce', 'Another attribute is kept');
+						assert.equal(nonce('#scriptWithoutNonce'), '', 'A script without a nonce does not get one');
+						assert.equal(Wicket.evaluatedNonce, 'documentNonce', 'An evaluated script');
+						assert.equal(Wicket.priorityEvaluatedNonce, 'documentNonce', 'A script that is evaluated first');
+						assert.equal(Wicket.evaluatedMarkup, '<style nonce="documentNonce"></style>', 'An element that a script writes');
+						delete Wicket.evaluatedMarkup;
+						delete Wicket.evaluatedNonce;
+						delete Wicket.priorityEvaluatedNonce;
+						done();
+					}
+				]
+			}, assert, done);
+		});
+
+		test('a nonce that is only in the content of an update is not replaced.', assert => {
+			const update = '<ajax-response><nonce>contentNonce</nonce><component id="componentToReplace"><![CDATA[' +
+				'<span id="componentToReplace">new body<script id="scriptWithContentNonce" nonce="contentNonce"></script></span>' +
+				']]></component></ajax-response>';
+
+			Wicket.Ajax.process(update);
+			assert.equal(document.querySelector('#scriptWithContentNonce').nonce, 'contentNonce');
+		});
+
+		test('a response without the header keeps the nonces and the text of its content.', assert => {
+			const update = '<ajax-response><nonce>contentNonce</nonce><evaluate>a nonce="null" nonce="contentNonce"</evaluate></ajax-response>';
+			const envelope = Wicket.Xml.parse(update);
+			const xhr = { readyState: 4, responseText: update, getResponseHeader: () => null };
+
+			new Wicket.Ajax.Call().processAjaxResponse(envelope, 'success', xhr, { attrs: {}, steps: [] });
+			assert.equal(envelope.querySelector('evaluate').textContent, 'a nonce="null" nonce="contentNonce"');
+		});
+
+		// loads the engine in a frame, with a script that has another nonce and an element that hides
+		// document.currentScript, and passes on the nonce of an element that is updated there
+		const updateInFrame = function (engineNonce, callback) {
+			const sources = Array.from(document.querySelectorAll('script[src*="jquery-"], script[src*="wicket-ajax"]'), script => script.src);
+			const frame = document.createElement('iframe');
+			const load = function () {
+				const frameDocument = frame.contentDocument;
+				if (sources.length > 0) {
+					const script = frameDocument.createElement('script');
+					script.src = sources.shift();
+					script.nonce = engineNonce;
+					script.onload = load;
+					frameDocument.head.appendChild(script);
+					return;
+				}
+				const wicket = frame.contentWindow.Wicket;
+				const context = { attrs: {}, steps: [] };
+				const update = wicket.Xml.parse('<ajax-response><component id="updated"><![CDATA[' +
+					'<span id="updated" nonce="responseNonce"></span>]]></component></ajax-response>');
+				const xhr = {
+					readyState: 4,
+					responseText: '',
+					getResponseHeader: name => name === 'Wicket-Ajax-Nonce' ? 'responseNonce' : null
+				};
+				new wicket.Ajax.Call().processAjaxResponse(update, 'success', xhr, context);
+				context.steps.shift()();
+				context.steps.shift()(function () {});
+				callback(frameDocument.getElementById('updated').nonce);
+			};
+			// Firefox replaces the first document of the frame before the load event
+			frame.onload = function () {
+				frame.contentDocument.head.innerHTML = '<script nonce="otherNonce"></script>';
+				frame.contentDocument.body.innerHTML = '<img name="currentScript" nonce="otherNonce"><span id="updated"></span>';
+				load();
+			};
+			document.getElementById('qunit-fixture').appendChild(frame);
+		};
+
+		test('an element named currentScript does not change the nonce of the document.', assert => {
+			const done = assert.async();
+			updateInFrame('documentNonce', nonce => {
+				assert.equal(nonce, 'documentNonce');
+				done();
+			});
+		});
+
+		test('the nonce is kept when the engine was added without one.', assert => {
+			const done = assert.async();
+			updateInFrame('', nonce => {
+				assert.equal(nonce, 'responseNonce');
+				done();
+			});
+		});
+
 		test('processComponent() replace title\'s text.', assert => {
 			const done = assert.async();
 			assert.expect(1);
