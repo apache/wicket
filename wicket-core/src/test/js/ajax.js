@@ -1745,6 +1745,62 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 		
+		test('redirect() refuses a javascript: URL.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			const urls = [
+				'javascript:window.redirectedToScript=1',
+				'JaVaScRiPt:window.redirectedToScript=1',
+				' \u0001javascript:window.redirectedToScript=1',
+				'java\tscr\nipt:window.redirectedToScript=1',
+				'javascript://host/%0awindow.redirectedToScript=1'
+			];
+			assert.expect(urls.length);
+
+			const next = function() {
+				if (urls.length === 0) {
+					done();
+					return;
+				}
+				const url = urls.shift();
+				delete window.redirectedToScript;
+				Wicket.Ajax.redirect(url);
+				// a browser runs a javascript: URL in a later task
+				setTimeout(function() {
+					assert.equal(window.redirectedToScript, undefined, 'No script is run for ' + JSON.stringify(url));
+					next();
+				}, 50);
+			};
+			next();
+		});
+
+		test('redirect() refuses a javascript: URL when an element hides a property of the document.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			assert.expect(2);
+			const img = document.createElement('img');
+			img.name = 'baseURI';
+			document.body.appendChild(img);
+			assert.equal(document.baseURI, img, 'The element hides document.baseURI');
+
+			delete window.redirectedToScript;
+			Wicket.Ajax.redirect('javascript:window.redirectedToScript=1');
+			setTimeout(function() {
+				img.remove();
+				assert.equal(window.redirectedToScript, undefined, 'No script is run');
+				done();
+			}, 50);
+		});
+
+		test('redirect() still follows other URLs.', assert => {
+			const originalHash = window.location.hash;
+
+			Wicket.Ajax.redirect('#javascript:redirected');
+
+			assert.equal(window.location.hash, '#javascript:redirected', 'A relative URL is followed');
+			window.location.hash = originalHash;
+		});
+
 		var metaByName = function(name) {
 			return document.querySelectorAll('head meta[name="' + name + '"]');
 		};

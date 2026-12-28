@@ -2111,11 +2111,30 @@
 		},
 
 		/**
-		 * An abstraction over native window.location.replace() to be able to suppress it for unit tests
+		 * Whether the browser reads the url as a javascript: URL. The browser's own parser decides,
+		 * because it ignores the case of the scheme, leading whitespace, and tabs and line breaks.
+		 */
+		_isScriptUrl: function(url) {
+			try {
+				return new URL(url).protocol === "javascript:"; // jshint ignore:line
+			} catch (ignore) { // a relative or invalid url, so not a script
+				return false;
+			}
+		},
+
+		/**
+		 * An abstraction over native window.location.replace() to be able to suppress it for unit tests.
+		 * Refuses a javascript: URL: assigning it to window.location would run the script in this page,
+		 * while a browser never runs one that arrives in the Location header of a normal redirect.
 		 *
 		 * @param url The url to redirect to
 		 */
 		redirect: function(url) {
+			if (Wicket.Ajax._isScriptUrl(url)) {
+				// Wicket.Log only prints when the Ajax debug mode is enabled
+				console.error("Refused to redirect to a javascript: URL:", url);
+				return;
+			}
 			window.location = url;
 		}
 	});
