@@ -358,6 +358,16 @@ The settings of the Content Security Policy of the pages are now reached with `g
 
 `ContentSecurityPolicySettings` now has a type parameter: `getPageCspSettings()` returns a `ContentSecurityPolicySettings<WebPage>` and `getResourceCspSettings()` a `ContentSecurityPolicySettings<IResource>`. `setProtectedFilter(...)` and `mustProtect(...)` take that type, so the same methods select the pages to protect on the first and the resources on the second. Code that names the class without the parameter still compiles, with a raw type warning. `mustProtect(WebPage)` is now `mustProtect(T)`, so code compiled against Wicket 11 that calls it has to be recompiled.
 
+## The application's own WebSocket endpoints are deployed next to Wicket's
+
+`wicket-native-websocket-javax` no longer contains `WicketServerApplicationConfig` ([#2183](https://github.com/apache/wicket/issues/2183)). Because it was a `ServerApplicationConfig`, a container that found it in `WEB-INF/lib` deployed only what it returned, and it returned none of the `@ServerEndpoint` classes of the application: they answered every handshake with 404. Now `WicketEndpointInitializer` adds Wicket's endpoint at `/wicket/websocket` programmatically, in the same applications, and the container deploys the application's own endpoints as it would without Wicket.
+
+This affects:
+
+- an application with `@ServerEndpoint` classes that Wicket kept from being deployed. They are now deployed and answer handshakes. Remove the ones that are not meant to be reachable, or leave them out with a `ServerApplicationConfig` of your own, which Wicket no longer overrides;
+- an application that extends `WicketServerApplicationConfig`. Implement `ServerApplicationConfig` instead, and leave Wicket's endpoint out of what it returns, because `WicketEndpointInitializer` deploys it;
+- an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, so the application does not start. Remove the call. This includes an embedded Tomcat with a web application added by `Tomcat#addWebapp`, which scans its class path, and a Spring Boot application deployed as a WAR. The embedded container of Spring Boot and an embedded Jetty without annotation scanning do not scan Wicket's jars, so there the application still adds the endpoint itself, as before.
+
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.

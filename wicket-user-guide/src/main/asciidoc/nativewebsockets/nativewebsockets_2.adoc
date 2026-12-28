@@ -75,6 +75,18 @@ SpringWebApplicationFactory.class.getName());
     }
 ----
 
+* *The WebSocket endpoint*
+
+Wicket's WebSocket connections go to an endpoint at _/wicket/websocket_. When the servlet container scans the jars of the application, as it does for the jars in _WEB-INF/lib_ of a web application archive, _WicketEndpointInitializer_ deploys this endpoint next to the application's own _@ServerEndpoint_ classes, which the container deploys as usual. The embedded container of Spring Boot does not scan them, so there the application adds the endpoint itself, as the configuration above does with its _WicketServerEndpointConfig_ bean. The same goes for an embedded Jetty without annotation scanning:
+
+[source,java]
+----
+JakartaWebSocketServletContainerInitializer.configure(context,
+	(servletContext, container) -> container.addEndpoint(new WicketServerEndpointConfig()));
+----
+
+Only one endpoint can be deployed at a path, so an application whose container scans Wicket's jars must not add it too: it fails to start. An embedded Tomcat scans them when the web application is added with _Tomcat.addWebapp()_, and so does a Tomcat to which a Spring Boot application is deployed as a WAR. Leave out the _WicketServerEndpointConfig_ bean in that case.
+
 * *WebSocketBehavior*
 
 _org.apache.wicket.protocol.ws.api.WebSocketBehavior_ is similar to Wicket Ajax behaviors that you may have used.
