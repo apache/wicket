@@ -18,6 +18,12 @@ package org.apache.wicket.protocol.http.servlet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.nio.charset.UnsupportedCharsetException;
+import java.util.function.UnaryOperator;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.util.lang.Bytes;
@@ -36,12 +42,19 @@ class MultipartServletWebRequestCharsetTest extends WicketTestCase
 	 */
 	private String parseFieldValue(String characterEncoding, String fieldValue) throws Exception
 	{
+		return parseFieldValue(characterEncoding, fieldValue, UnaryOperator.identity());
+	}
+
+	private String parseFieldValue(String characterEncoding, String fieldValue,
+		UnaryOperator<HttpServletRequest> container) throws Exception
+	{
 		MockHttpServletRequest request = tester.getRequest();
 		request.setUseMultiPartContentType(true);
 		request.getPostParameters().setParameterValue("field", fieldValue);
 		request.setCharacterEncoding(characterEncoding);
 
-		MultipartServletWebRequestImpl multipart = new MultipartServletWebRequestImpl(request, "",
+		MultipartServletWebRequestImpl multipart = new MultipartServletWebRequestImpl(
+			container.apply(request), "",
 			Bytes.megabytes(1), "upload", DiskFileItemFactory.builder().get());
 
 		multipart.parseFileParts();
@@ -70,8 +83,7 @@ class MultipartServletWebRequestCharsetTest extends WicketTestCase
 	}
 
 	/**
-	 * The upload-progress path goes through the other request context; an unsupported charset
-	 * must fall back to the default there too.
+	 * An unsupported charset must fall back to the default with upload progress updates too.
 	 */
 	@Test
 	void parseFilePartsWithAnUnsupportedCharsetAndUploadProgressUpdates() throws Exception
@@ -79,6 +91,30 @@ class MultipartServletWebRequestCharsetTest extends WicketTestCase
 		tester.getApplication().getApplicationSettings().setUploadProgressUpdatesEnabled(true);
 
 		assertEquals("value", parseFieldValue("unknown-charset", "value"));
+	}
+
+	/**
+	 * Jetty throws an exception for the content type when it does not know the charset.
+	 */
+	@Test
+	void parseFilePartsWithAnUnsupportedCharsetInAContainerThatResolvesIt() throws Exception
+	{
+		assertEquals("value", parseFieldValue("unknown-charset", "value",
+			request -> new HttpServletRequestWrapper(request)
+			{
+				@Override
+				public String getContentType()
+				{
+					throw new UnsupportedCharsetException("unknown-charset");
+				}
+
+				@Override
+				public String getHeader(String name)
+				{
+					return "Content-Type".equalsIgnoreCase(name) ? super.getContentType()
+						: super.getHeader(name);
+				}
+			}));
 	}
 
 	/**

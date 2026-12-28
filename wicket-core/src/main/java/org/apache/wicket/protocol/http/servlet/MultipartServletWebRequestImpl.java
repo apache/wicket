@@ -19,6 +19,8 @@ package org.apache.wicket.protocol.http.servlet;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -27,6 +29,7 @@ import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.Part;
 import org.apache.commons.fileupload2.core.AbstractFileUpload;
 import org.apache.commons.fileupload2.core.FileItem;
@@ -130,7 +133,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 		files = new HashMap<>();
 
 		// Check that request is multipart
-		final boolean isMultipart = JakartaServletFileUpload.isMultipartContent(request);
+		final boolean isMultipart = JakartaServletFileUpload
+			.isMultipartContent(withRawContentType(request));
 		if (!isMultipart)
 		{
 			throw new IllegalStateException(
@@ -145,15 +149,13 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	{
 		HttpServletRequest request = getContainerRequest();
 
-		// The charset that will be used to decode the string parameters. A name that is
-		// missing, unknown or not even legal falls back to the default, the response
-		// request encoding of the application, so that resolving it cannot fail.
 		final Charset charset = getCharset();
 
 		AbstractFileUpload fileUpload = newFileUpload(charset.name());
 
 		// commons-fileupload resolves the request charset eagerly, even when a header charset is set
-		JakartaServletRequestContext context = new JakartaServletRequestContext(request)
+		JakartaServletRequestContext context = new JakartaServletRequestContext(
+			withRawContentType(request))
 		{
 			@Override
 			public String getCharacterEncoding()
@@ -164,7 +166,6 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			@Override
 			public InputStream getInputStream() throws IOException
 			{
-				// count the bytes read, but only when upload progress updates are wanted
 				InputStream stream = super.getInputStream();
 				return wantUploadProgressUpdates() ? new CountingInputStream(stream) : stream;
 			}
@@ -205,7 +206,6 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			// If item is a form field
 			if (item.isFormField())
 			{
-				// Set parameter value, decoded with the resolved charset
 				final String value;
 
 				try
@@ -231,6 +231,29 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 				fileItems.add(item);
 			}
 		}
+	}
+
+	/**
+	 * Jetty resolves the charset in {@link HttpServletRequest#getContentType()}, and throws an
+	 * exception when it does not know the charset. The header has the same content type.
+	 */
+	private static HttpServletRequest withRawContentType(HttpServletRequest request)
+	{
+		return new HttpServletRequestWrapper(request)
+		{
+			@Override
+			public String getContentType()
+			{
+				try
+				{
+					return super.getContentType();
+				}
+				catch (UnsupportedCharsetException | IllegalCharsetNameException e)
+				{
+					return getHeader("Content-Type");
+				}
+			}
+		};
 	}
 
 	/**
