@@ -132,7 +132,8 @@ same group ID and omit the version when adding an experimental module.
 
 The BOM covers the published modules of this Wicket line, including `wicket-core`, `wicket-ioc`,
 `wicket-extensions`, `wicket-auth-roles`, `wicket-spring`, and the other consumable Wicket artifacts.
-It does not manage test-only, example, benchmark, or documentation modules.
+It also covers the modules for testing an application, such as `wicket-tester`. It does not manage the
+modules that Wicket uses for its own tests, examples, benchmarks and documentation.
 
 Do not import `wicket-parent` as a substitute for `wicket-bom`. The parent POM contains the version
 management and scopes for the entire Wicket build, including third-party dependencies. Importing it

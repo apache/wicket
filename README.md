@@ -79,7 +79,7 @@ dependencies can then omit their versions.
 
 The BOM manages only published Wicket modules, not third-party libraries. Prefer it over importing
 `wicket-parent`, whose dependency management covers the whole build. See the
-[Wicket user guide](wicket-user-guide/src/main/asciidoc/maven/maven_2.adoc#_managing_wicket_module_versions_with_the_bom)
+[Wicket user guide](wicket-user-guide/src/main/asciidoc/maven/maven_2.adoc#managing-wicket-module-versions-with-the-bom)
 for Maven and Gradle examples and the experimental-module group IDs.
 
 
