@@ -157,8 +157,8 @@ To comply to the strict CSP set by default, you'll need to follow a few rules. M
 
 * _style_ attributes in the markup or via an _AttributeModifier_.
 * Inline event handlers, such as _onclick_ or _onsubmit_, in the markup or via an _AttributeModifier_.
-* Including stylesheets directly from the markup without whitelisting them.
-* Including Javascript directly from the markup. Whitelisting is not possible due to the _strict-dynamic_ rule.
+* Including stylesheets directly from the markup without whitelisting them, unless they are files of the package inside _<wicket:link>_.
+* Including Javascript directly from the markup, unless it is a file of the package inside _<wicket:link>_. Whitelisting is not possible due to the _strict-dynamic_ rule.
 * Rendering _style_ attributes from Javascript in dynamically generated markup. Modifying the _style_ DOM property is still possible.
 * Load other resources from external domains without whitelisting them.
 
@@ -178,7 +178,7 @@ When a component includes a stylesheet directly from the markup as seen below, t
 </html>
 ----
 
-The first solution is to whitelist the stylesheet, as seen above. The second solution is to move the stylesheet to a header contribution in _renderHead_. This will allow Wicket to render the required _nonce_ attribute. For Javascript resources, this is the only possible solution:
+The first solution is to whitelist the stylesheet, as seen above. The second solution is to move the stylesheet to a header contribution in _renderHead_. This will allow Wicket to render the required _nonce_ attribute. Whitelisting does not work for Javascript, so a script needs a header contribution too, or _<wicket:link>_ when it is a file of the package. For the stylesheet:
 
 [source,java]
 ----

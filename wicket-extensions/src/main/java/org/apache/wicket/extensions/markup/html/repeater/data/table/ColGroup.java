@@ -58,7 +58,7 @@ public class ColGroup extends Panel
 	 * <pre>
 	 *     <code>
 	 *         colgroup.addCol(colgroup.new Col(AttributeModifier.append("span", "2"),
-	 *             AttributeModifier.append("style", "background-color: #CC6633")))
+	 *             AttributeModifier.append("class", "accent")))
 	 *     </code>
 	 * </pre>
 	 *
