@@ -13,8 +13,17 @@
 		2) servlet specific <init-param> 
 		3) context specific <context-param>
 
-		The value might be either "development" (reloading when templates change) or 
-		"deployment". If no configuration is found, "development" is the default. -->
+		The value might be either "development" (reloading when templates change) or
+		"deployment". If no configuration is found, "development" is the default.
+
+		This project sets "deployment" below, so the WAR it builds is safe to deploy as is.
+		Start sets the system property to "development", which takes precedence, so running
+		the application from your IDE still gives you the development aids. -->
+
+	<context-param>
+		<param-name>configuration</param-name>
+		<param-value>deployment</param-value>
+	</context-param>
 
 	<filter>
 		<filter-name>wicket.${artifactId}</filter-name>
@@ -29,4 +38,13 @@
 		<filter-name>wicket.${artifactId}</filter-name>
 		<url-pattern>/*</url-pattern>
 	</filter-mapping>
+
+	<session-config>
+		<cookie-config>
+			<http-only>true</http-only>
+			<!-- Add <secure>true</secure> when the application is only used over HTTPS. -->
+		</cookie-config>
+		<!-- Keeps the session id out of the urls, and so out of logs and bookmarks. -->
+		<tracking-mode>COOKIE</tracking-mode>
+	</session-config>
 </web-app>

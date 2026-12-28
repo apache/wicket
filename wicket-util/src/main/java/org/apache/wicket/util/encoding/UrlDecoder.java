@@ -92,10 +92,15 @@ public class UrlDecoder
 	}
 
 	/**
+	 * Decodes the percent escapes of a string. An escape is a {@code %} and two ASCII
+	 * hexadecimal digits and nothing else: a {@code %} not followed by two of them is dropped.
+	 * Every other character of the string is kept as it stands, and every null byte of the
+	 * result is replaced with the text {@code NULL}.
+	 *
 	 * @param source
 	 *            string to decode
 	 * @param charset
-	 *            encoding to decode with
+	 *            the charset the bytes of the escapes are read as
 	 * @return decoded string
 	 */
 	public String decode(final String source, final Charset charset)
@@ -119,8 +124,8 @@ public class UrlDecoder
 				{
 					final char hex1 = source.charAt(i + 1);
 					final char hex2 = source.charAt(i + 2);
-					final int u = Character.digit(hex1, 16);
-					final int l = Character.digit(hex2, 16);
+					final int u = hexDigit(hex1);
+					final int l = hexDigit(hex2);
 					if (u != -1 && l != -1)
 					{
 						bos.write((char)((u << 4) + l));
@@ -148,14 +153,43 @@ public class UrlDecoder
 					bos.write(ch);
 				}
 			}
-			else
+			else if (ch < 0x80)
 			{
 				bos.write(ch);
+			}
+			else
+			{
+				final int codePoint = source.codePointAt(i);
+				bos.writeBytes(new String(Character.toChars(codePoint)).getBytes(charset));
+				i += Character.charCount(codePoint) - 1;
 			}
 		}
 		final String result = changed ? new String(bos.toByteArray(), charset) : source;
 		// no trying to filter out bad escapes beforehand, just kill all null bytes here at the end,
 		// that way none will come through
 		return result.replace("\0", "NULL");
+	}
+
+	/**
+	 * @param character
+	 *            a character following the {@code %} of an escape
+	 * @return its value as a hexadecimal digit, -1 when it is none of the ASCII digits and the
+	 *         ASCII letters {@code a} to {@code f}
+	 */
+	private static int hexDigit(final char character)
+	{
+		if (character >= '0' && character <= '9')
+		{
+			return character - '0';
+		}
+		if (character >= 'A' && character <= 'F')
+		{
+			return character - 'A' + 10;
+		}
+		if (character >= 'a' && character <= 'f')
+		{
+			return character - 'a' + 10;
+		}
+		return -1;
 	}
 }

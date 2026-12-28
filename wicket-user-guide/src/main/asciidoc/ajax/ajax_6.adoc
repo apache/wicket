@@ -51,12 +51,13 @@ DisableComponentListener = {
       elementId = "#" + elementId;
       //create the overlay <div>
       $(elementId).after('<div id="' + hiderId
-         + '" style="position:absolute;">'
+         + '">'
          + '<img id="' + indicatorId +  '" src="' + activeIconUrl + '"/>'
          + '</div>');
 
       hiderId = "#" + hiderId;
       //set the style properties of the overlay <div>
+      $(hiderId).css('position', 'absolute');
       $(hiderId).css('opacity', '0.8');
       $(hiderId).css('text-align', 'center');
       $(hiderId).css('background-color', 'WhiteSmoke');

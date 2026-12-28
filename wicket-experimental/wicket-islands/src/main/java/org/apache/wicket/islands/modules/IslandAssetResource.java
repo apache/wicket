@@ -18,11 +18,19 @@ package org.apache.wicket.islands.modules;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.Serializable;
 import java.net.URL;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.HexFormat;
 import java.util.function.Supplier;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.request.resource.AbstractResource;
@@ -31,12 +39,17 @@ import org.apache.wicket.util.io.Streams;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.resource.IResourceStream;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 /**
  * Serves the files of a Vite production build from the classpath.
  * <p>
  * Only files listed in the build's manifest are served; any other path is answered with
  * <code>404</code>, so the resource cannot be used to read other classpath entries. Vite gives
- * built files content-hashed names, so they are cached for as long as possible.
+ * built files content-hashed names, so they are cached for as long as possible. Files the manifest
+ * marks as {@linkplain ViteManifest#isVersioned(String) not versioned}, such as the ones an Angular
+ * build copies from its <code>public</code> directory, are cached too, but the browser asks each
+ * time whether they changed.
  * <p>
  * The files are static, so their URLs carry no session id: a module rendered with one on the first
  * page of a session would be loaded and run a second time once an Ajax response renders it
@@ -79,9 +92,23 @@ public class IslandAssetResource extends AbstractResource implements IStaticCach
 		}
 
 		response.setContentType(contentType(path));
-		response.setCacheDurationToMaximum();
-		response.setCacheScope(WebResponse.CacheScope.PUBLIC);
 		final URL file = url;
+		if (manifest.isVersioned(path))
+		{
+			response.setCacheDurationToMaximum();
+			response.setCacheScope(WebResponse.CacheScope.PUBLIC);
+		}
+		else
+		{
+			response.disableCaching();
+			String hash = '"' + hash(file) + '"';
+			response.getHeaders().addHeader("ETag", "W/" + hash);
+			String known = ((WebRequest)attributes.getRequest()).getHeader("If-None-Match");
+			if (known != null && known.contains(hash))
+			{
+				response.setStatusCode(HttpServletResponse.SC_NOT_MODIFIED);
+			}
+		}
 		response.setWriteCallback(new WriteCallback()
 		{
 			@Override
@@ -94,6 +121,37 @@ public class IslandAssetResource extends AbstractResource implements IStaticCach
 			}
 		});
 		return response;
+	}
+
+	/**
+	 * Lets the browser keep a file that is not versioned, which {@link WebResponse#disableCaching()}
+	 * forbids, as long as it asks whether the file changed before using it.
+	 */
+	@Override
+	protected void configureCache(ResourceResponse data, Attributes attributes)
+	{
+		if (data.getErrorCode() == null && Duration.ZERO.equals(data.getCacheDuration()))
+		{
+			((WebResponse)attributes.getResponse()).setHeader("Cache-Control", "no-cache");
+		}
+		else
+		{
+			super.configureCache(data, attributes);
+		}
+	}
+
+	private static String hash(URL file)
+	{
+		try (InputStream in = file.openStream())
+		{
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			Streams.copy(in, new DigestOutputStream(OutputStream.nullOutputStream(), digest));
+			return HexFormat.of().formatHex(digest.digest());
+		}
+		catch (IOException | NoSuchAlgorithmException e)
+		{
+			throw new WicketRuntimeException("Cannot read " + file, e);
+		}
 	}
 
 	@Override

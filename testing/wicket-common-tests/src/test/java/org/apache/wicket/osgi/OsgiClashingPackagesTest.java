@@ -57,16 +57,11 @@ class OsgiClashingPackagesTest
 			// process only wicket-xyz.jar
 			if (dependency.contains("wicket-") && dependency.endsWith(".jar") && !dependency.endsWith("-tests.jar"))
 			{
-				JarFile jarFile = new JarFile(dependency);
-				try
+				try (JarFile jarFile = new JarFile(dependency))
 				{
 					String projectName = Strings.afterLast(dependency, '/');
 					Project project = new Project(projectName, jarFile);
 					project.addTo(projectBuckets);
-				}
-				finally
-				{
-					jarFile.close();
 				}
 			}
 		}

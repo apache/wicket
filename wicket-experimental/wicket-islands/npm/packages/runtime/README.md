@@ -17,7 +17,7 @@
 
 # @apache-wicket/islands
 
-The framework-neutral client-side runtime of Wicket Islands. It mounts the island modules of a page, carries their calls to the server and applies the updates the server answers with. Applications use it through a framework adapter, such as `@apache-wicket/islands-react` or `@apache-wicket/islands-svelte`.
+The framework-neutral client-side runtime of Wicket Islands. It mounts the island modules of a page, carries their calls to the server and applies the updates the server answers with. Applications use it through a framework adapter, such as `@apache-wicket/islands-angular`, `@apache-wicket/islands-react` or `@apache-wicket/islands-svelte`.
 
 Wicket Islands embeds components of JavaScript frameworks in pages of
 [Apache Wicket](https://wicket.apache.org), as client-side peers of Wicket components. It is

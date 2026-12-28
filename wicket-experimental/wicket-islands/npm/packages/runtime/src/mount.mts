@@ -32,6 +32,12 @@ export interface MountSteps<P, T> {
 	 * Creates the island in its root, which has been emptied, with the latest props.
 	 */
 	create(prepared: T, props: P): IslandInstance<P>;
+
+	/**
+	 * Releases what the preparation holds, when the island was unmounted before it could be
+	 * created.
+	 */
+	discard?(prepared: T): void;
 }
 
 /**
@@ -69,6 +75,9 @@ export function mountWhenReady<P, T>(root: HTMLElement, context: IslandContext<P
 		};
 		Promise.resolve(prepared).then(ready => {
 			if (unmounted) {
+				if (ready !== false) {
+					steps.discard?.(ready);
+				}
 				return;
 			}
 			try {

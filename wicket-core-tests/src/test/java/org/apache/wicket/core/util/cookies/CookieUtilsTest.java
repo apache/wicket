@@ -17,6 +17,7 @@
 package org.apache.wicket.core.util.cookies;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -234,5 +235,23 @@ class CookieUtilsTest extends WicketTestCase
 	private List<Cookie> getResponseCookies()
 	{
 		return tester.getResponse().getCookies();
+	}
+
+	@Test
+	void aCookieIsHttpOnlyByDefault()
+	{
+		new CookieUtils().save("name", "value");
+
+		assertTrue(getResponseCookies().get(0).isHttpOnly());
+	}
+
+	@Test
+	void aCookieForScriptsIsNotHttpOnly()
+	{
+		CookieDefaults defaults = new CookieDefaults();
+		defaults.setHttpOnly(false);
+		new CookieUtils(defaults).save("name", "value");
+
+		assertFalse(getResponseCookies().get(0).isHttpOnly());
 	}
 }

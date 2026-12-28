@@ -25,7 +25,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
 import java.time.Instant;
+import org.apache.commons.io.FileDeleteStrategy;
 import org.apache.wicket.util.encoding.UrlDecoder;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.io.Streams;
@@ -49,6 +51,29 @@ public class Files
 	
 	// characters not allowed in filenames
 	private static final String FILENAME_FORBIDDEN_CHARACTERS = "\"*/:<>?\\|,";
+
+	private static final FileDeleteStrategy SYMLINK_DELETE_STRATEGY = new FileDeleteStrategy(
+		"symlink")
+	{
+		@Override
+		public boolean deleteQuietly(final File file)
+		{
+			if (isSymbolicLink(file))
+			{
+				return remove(file);
+			}
+			return file != null && !file.exists();
+		}
+
+		@Override
+		public void delete(final File file) throws IOException
+		{
+			if (isSymbolicLink(file))
+			{
+				java.nio.file.Files.deleteIfExists(file.toPath());
+			}
+		}
+	};
 
 	/**
 	 * Private constructor to prevent instantiation.
@@ -105,20 +130,36 @@ public class Files
 			java.io.File.separatorChar);
 	}
 
+	static boolean isSymbolicLink(final File file)
+	{
+		if (file == null)
+		{
+			return false;
+		}
+		try
+		{
+			return java.nio.file.Files.isSymbolicLink(file.toPath());
+		}
+		catch (InvalidPathException e)
+		{
+			return false;
+		}
+	}
+
 	/**
-	 * Deletes a normal file.
+	 * Deletes a normal file or symbolic link (without following the link).
 	 * <p>
 	 * If the file cannot be deleted for any reason then at most 50 retries are attempted with delay
 	 * of 100ms at each 10th attempt.
 	 * 
 	 * @param file
 	 *            the file to delete
-	 * @return {@code true} if file was deleted, {@code false} if the file don't exist, is a folder
-	 *         or cannot be removed for some reason
+	 * @return {@code true} if file was deleted, {@code false} if the file doesn't exist, is a
+	 *         folder or cannot be removed for some reason
 	 */
 	public static boolean remove(final java.io.File file)
 	{
-		if (file != null && file.isFile())
+		if (file != null && (isSymbolicLink(file) || file.isFile()))
 		{
 			for (int j = 0; j < 5; ++j)
 			{
@@ -145,7 +186,9 @@ public class Files
 
 	/**
 	 * Deletes a folder by recursively removing the files and folders inside it. Delegates the work
-	 * to {@link #remove(File)} for plain files.
+	 * to {@link #remove(File)} for plain files and symbolic links. Symbolic links (whether pointing
+	 * to a directory, a file, or a non-existent target) are removed themselves without following
+	 * them.
 	 * 
 	 * @param folder
 	 *            the folder to delete
@@ -158,6 +201,11 @@ public class Files
 			return false;
 		}
 
+		if (isSymbolicLink(folder))
+		{
+			return remove(folder);
+		}
+
 		if (folder.isDirectory())
 		{
 			File[] files = folder.listFiles();
@@ -165,7 +213,7 @@ public class Files
 			{
 				for (File file : files)
 				{
-					if (file.isDirectory())
+					if (!isSymbolicLink(file) && file.isDirectory())
 					{
 						removeFolder(file);
 					}
@@ -177,48 +225,64 @@ public class Files
 			}
 		}
 
-		// delete the empty folder
 		return folder.delete();
 	}
 
 	/**
-	 * Schedules a file for removal asynchronously.
-	 * 
+	 * Schedules a file or symbolic link for removal asynchronously. Symbolic links (whether
+	 * pointing to a directory, a file, or a non-existent target) are unlinked themselves without
+	 * following them.
+	 *
 	 * @param file
 	 *            the file to be removed
 	 * @param fileCleaner
 	 *            the file cleaner that will be used to remove the file
-	 * @return {@code false} if the {@code file} is <em>null</em> or a folder, {@code true} -
-	 *         otherwise (i.e. if it is scheduled)
+	 * @return {@code false} if the {@code file} is <em>null</em> or a folder (other than a
+	 *         symbolic link), {@code true} - otherwise (i.e. if it is scheduled)
 	 */
 	public static boolean removeAsync(final File file, final IFileCleaner fileCleaner)
 	{
-		if (file == null || file.isDirectory())
+		if (file == null)
+		{
+			return false;
+		}
+
+		boolean symlink = isSymbolicLink(file);
+		if (!symlink && file.isDirectory())
 		{
 			return false;
 		}
 
 		Args.notNull(fileCleaner, "fileCleaner");
 
-		fileCleaner.track(file, new Object());
+		if (symlink)
+		{
+			fileCleaner.track(file, new Object(), SYMLINK_DELETE_STRATEGY);
+		}
+		else
+		{
+			fileCleaner.track(file, new Object());
+		}
 
 		return true;
 	}
 
 
 	/**
-	 * Schedules a folder and all files inside it for asynchronous removal.
-	 * 
+	 * Schedules a folder and all files inside it for asynchronous removal. Symbolic links (whether
+	 * pointing to a directory, a file, or a non-existent target) are unlinked themselves without
+	 * following them.
+	 *
 	 * @param folder
 	 *            the folder to be removed
 	 * @param fileCleaner
 	 *            the file cleaner that will be used to remove the file
-	 * @return {@code false} if the {@code folder} is <em>null</em> or a normal file, {@code true} -
-	 *         otherwise (i.e. if it is scheduled)
+	 * @return {@code false} if the {@code folder} is <em>null</em> or a normal file (other than a
+	 *         symbolic link), {@code true} - otherwise (i.e. if it is scheduled)
 	 */
 	public static boolean removeFolderAsync(final File folder, final IFileCleaner fileCleaner)
 	{
-		if (folder == null || folder.isFile())
+		if (folder == null || (!isSymbolicLink(folder) && folder.isFile()))
 		{
 			return false;
 		}
@@ -257,15 +321,9 @@ public class Files
 	 */
 	public static byte[] readBytes(final File file) throws IOException
 	{
-		FileInputStream stream = new FileInputStream(file);
-
-		try
+		try (FileInputStream stream = new FileInputStream(file))
 		{
 			return IOUtils.toByteArray(stream);
-		}
-		finally
-		{
-			stream.close();
 		}
 	}
 
@@ -284,20 +342,19 @@ public class Files
 	public static int writeTo(final java.io.File file, final InputStream input,
 		final int bufSize) throws IOException
 	{
-		final FileOutputStream out = new FileOutputStream(file);
-		try
+		try (FileOutputStream out = new FileOutputStream(file))
 		{
 			return Streams.copy(input, out, bufSize);
-		}
-		finally
-		{
-			out.close();
 		}
 	}
 
 	/**
 	 * <p>
-	 * Replaces commonly unsupported characters with '_'
+	 * Replaces the characters file systems commonly reject, the path separators among them, and
+	 * control characters with '_'. A name of dots and spaces only, like "." or "..", has every
+	 * character replaced. The result is not guaranteed to name a file inside a folder: an empty
+	 * name stays empty, and a name the operating system reserves, like "NUL" on Windows, stays
+	 * as it is.
 	 * </p>
 	 * 
 	 * @param filename
@@ -306,12 +363,19 @@ public class Files
 	 */
 	public static String cleanupFilename(final String filename)
 	{
-		String name = filename;
-		for (int i = 0; i < FILENAME_FORBIDDEN_CHARACTERS.length(); i++)
+		final StringBuilder name = new StringBuilder(filename.length());
+		boolean dotsAndSpacesOnly = true;
+		for (int i = 0; i < filename.length(); i++)
 		{
-			name = name.replace(FILENAME_FORBIDDEN_CHARACTERS.charAt(i), '_');
+			char c = filename.charAt(i);
+			if (FILENAME_FORBIDDEN_CHARACTERS.indexOf(c) != -1 || Character.isISOControl(c))
+			{
+				c = '_';
+			}
+			dotsAndSpacesOnly &= c == '.' || c == ' ';
+			name.append(c);
 		}
-		return name;
+		return dotsAndSpacesOnly ? "_".repeat(name.length()) : name.toString();
 	}
 
 	/**

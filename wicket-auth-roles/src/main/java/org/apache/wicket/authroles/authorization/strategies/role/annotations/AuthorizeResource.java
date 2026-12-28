@@ -36,6 +36,11 @@ import java.lang.annotation.Target;
  * through a component that was handed the resource itself. On a WebSocketResource of
  * wicket-native-websocket it decides whether a client may open a connection to it, which is the
  * only way such a resource is reached.
+ * <p>
+ * This annotation does not independently authorize resources whose content is embedded
+ * in a page or in another resource, such as images included as data URIs or resources
+ * concatenated into a bundle. Access to such content is governed by the authorization
+ * of that page or resource.
  *
  * @author Carl-Eric Menzel
  * @see org.apache.wicket.authorization.IAuthorizationStrategy

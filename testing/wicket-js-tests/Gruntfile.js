@@ -73,9 +73,11 @@ module.exports = function(grunt) {
 			"../../wicket-core/src/test/js/browser-info.js"
 		],
 		extensionsTestsJs = [
+			"../../wicket-extensions/src/test/js/ajax-download-test.js",
 			"../../wicket-extensions/src/test/js/autocomplete-test.js",
 			"../../wicket-extensions/src/test/js/modal-dialog-test.js",
 			"../../wicket-extensions/src/test/js/palette-test.js",
+			"../../wicket-extensions/src/test/js/progressbar-test.js",
 			"../../wicket-extensions/src/test/js/trapfocus-test.js",
 			"../../wicket-extensions/src/test/js/veil-test.js"
 		],
@@ -151,9 +153,11 @@ module.exports = function(grunt) {
 				options: {
 					urls: [
 						'http://localhost:38887/test/js/all.html?4.0.0',
+						'http://localhost:38888/wicket-extensions/src/test/js/ajax-download.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/autocomplete.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/modal-dialog.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?4.0.0',
+						'http://localhost:38888/wicket-extensions/src/test/js/progressbar.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0',
 						'http://localhost:38888/wicket-experimental/wicket-resumable-upload/src/test/js/resumable-upload.html?4.0.0',
@@ -176,9 +180,11 @@ module.exports = function(grunt) {
 				options: {
 					urls: [
 						'http://localhost:38887/test/js/all.html?vanilla',
+						'http://localhost:38888/wicket-extensions/src/test/js/ajax-download.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/autocomplete.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/modal-dialog.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?vanilla',
+						'http://localhost:38888/wicket-extensions/src/test/js/progressbar.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla',
 						'http://localhost:38888/wicket-experimental/wicket-resumable-upload/src/test/js/resumable-upload.html?vanilla',
@@ -219,6 +225,21 @@ module.exports = function(grunt) {
 				options: {
 					port: 38888,
 					debug: true,
+					middleware: function(connect, options, middlewares) {
+						middlewares.unshift(function(req, res, next) {
+							const path = '/upload-status/';
+							if (req.url.indexOf(path) !== 0) {
+								return next();
+							}
+							// the content type, the policy and the body of UploadStatusResource
+							res.setHeader('Content-Type', 'text/html; charset=UTF-8');
+							res.setHeader('Content-Security-Policy',
+								"default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox");
+							res.end('<html><body>|' + decodeURIComponent(req.url.substring(path.length)) + '|</body></html>');
+						});
+
+						return middlewares;
+					},
 					base: '../..'
 				}
 			}

@@ -243,6 +243,24 @@ class UrlValidatorTest
 		assertTimeoutPreemptively(Duration.ofSeconds(2), () -> assertFalse(urlVal.isValid(url)));
 	}
 
+	@Test
+	void defaultSchemesAreMatchedIgnoringCase()
+	{
+		UrlValidator urlVal = new UrlValidator();
+		assertTrue(urlVal.isValid("Http://www.apache.org/"));
+		assertTrue(urlVal.isValid("HTTPS://www.apache.org/"));
+		assertTrue(urlVal.isValid("FTP://www.apache.org/"));
+		assertFalse(urlVal.isValid("GOPHER://www.apache.org/"));
+	}
+
+	@Test
+	void configuredSchemeIsMatchedIgnoringCase()
+	{
+		UrlValidator urlVal = new UrlValidator(new String[] { "GOPHER" });
+		assertTrue(urlVal.isValid("gopher://www.apache.org/"));
+		assertFalse(urlVal.isValid("HTTP://www.apache.org/"));
+	}
+
 	/**
 	 * 
 	 * @param testPartsIndex
