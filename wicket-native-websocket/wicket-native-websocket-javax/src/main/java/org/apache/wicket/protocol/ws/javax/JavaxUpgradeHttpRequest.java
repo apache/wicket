@@ -19,8 +19,12 @@ package org.apache.wicket.protocol.ws.javax;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -60,24 +64,31 @@ import org.slf4j.LoggerFactory;
 /**
  * An artificial HttpServletRequest with data collected from the
  * available WebSocket Session and from the HandshakeRequest
+ * <p>
+ * The method and the protocol are those of the opening handshake of RFC 6455, a {@code GET} over
+ * {@code HTTP/1.1}; the HandshakeRequest does not carry them. The remote address is known only
+ * when the container puts it into the user properties of the WebSocket session, as Jetty does.
  */
 public class JavaxUpgradeHttpRequest implements HttpServletRequest
 {
 	public static final String SESSION = "session";
 	public static final String HEADERS = "headers";
 	public static final String CONTEXT_PATH = "contextPath";
+	private static final String REMOTE_ADDRESS = "jakarta.websocket.endpoint.remoteAddress";
 	private static final Logger log = LoggerFactory.getLogger(JavaxUpgradeHttpRequest.class);
 
 	private final HttpSession httpSession;
 	private final String queryString;
 	private final Principal userPrincipal;
 	private final String requestUri;
+	private final String requestUrl;
 	private final String scheme;
 	private final String serverName;
 	private final int serverPort;
 	private final Map<String, String[]> parametersMap;
 	private final Map<String, List<String>> headers;
     private final String contextPath;
+	private final InetSocketAddress remoteAddress;
 	private final String requestId;
 
 	public JavaxUpgradeHttpRequest(final Session session, EndpointConfig endpointConfig)
@@ -92,17 +103,22 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 
 		this.httpSession = (HttpSession) userProperties.get(SESSION);
 		this.headers = copyHeaders((Map<String, List<String>>) userProperties.get(HEADERS));
-		this.queryString = session.getQueryString();
 		this.userPrincipal = session.getUserPrincipal();
 		URI requestURI = session.getRequestURI();
-		this.requestUri = requestURI != null ? requestURI.toString() : "";
+		this.requestUri = requestURI != null && requestURI.getRawPath() != null
+			? requestURI.getRawPath() : "";
+		this.queryString = requestURI != null && requestURI.getRawQuery() != null
+			? requestURI.getRawQuery() : session.getQueryString();
 		this.scheme = requestURI != null && requestURI.getScheme() != null
 			? toHttpScheme(requestURI.getScheme()) : session.isSecure() ? "https" : "http";
 		URI authority = requestURI != null && requestURI.getHost() != null ? requestURI
 			: parseHostHeader(getHeader("Host"));
 		this.serverName = authority != null ? authority.getHost() : null;
 		this.serverPort = authority != null ? toServerPort(authority.getPort(), scheme) : 0;
+		this.requestUrl = toRequestUrl(scheme, serverName, serverPort, requestUri);
 		this.contextPath = (String)userProperties.get(CONTEXT_PATH);
+		Object remote = userProperties.get(REMOTE_ADDRESS);
+		this.remoteAddress = remote instanceof InetSocketAddress ? (InetSocketAddress)remote : null;
 		this.parametersMap = new HashMap<>();
 
 		Map<String, List<String>> parameters = session.getRequestParameterMap();
@@ -144,10 +160,58 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 		return null;
 	}
 
+	/**
+	 * The cookies of the {@code Cookie} headers. A value that is not ASCII is read as UTF-8. The
+	 * quotes around a value are part of it, as RFC 6265 has it; some containers leave them out for
+	 * an HTTP request.
+	 *
+	 * @return the cookies, never {@code null}
+	 */
 	@Override
 	public Cookie[] getCookies()
 	{
-		return new Cookie[0];
+		List<Cookie> cookies = new ArrayList<>();
+		for (String header : getHeaderValues("Cookie"))
+		{
+			for (String pair : Strings.split(header, ';'))
+			{
+				int equals = pair.indexOf('=');
+				if (equals == -1)
+				{
+					continue;
+				}
+				try
+				{
+					cookies.add(new Cookie(pair.substring(0, equals).trim(),
+						decode(pair.substring(equals + 1).trim())));
+				}
+				catch (IllegalArgumentException invalidName)
+				{
+					log.debug("Ignoring a cookie with an invalid name");
+				}
+			}
+		}
+		return cookies.toArray(new Cookie[0]);
+	}
+
+	/**
+	 * Containers read the bytes of a header as ISO-8859-1, while browsers send cookies as UTF-8.
+	 */
+	private static String decode(String value)
+	{
+		byte[] bytes = value.getBytes(StandardCharsets.ISO_8859_1);
+		if (!value.equals(new String(bytes, StandardCharsets.ISO_8859_1)))
+		{
+			return value;
+		}
+		try
+		{
+			return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+		}
+		catch (CharacterCodingException notUtf8)
+		{
+			return value;
+		}
 	}
 
 	@Override
@@ -186,7 +250,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getMethod()
 	{
-		return null;
+		return "GET";
 	}
 
 	@Override
@@ -216,9 +280,18 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getRemoteUser()
 	{
-		return null;
+		return userPrincipal != null ? userPrincipal.getName() : null;
 	}
 
+	/**
+	 * Always {@code false}: the container answers for the roles of the user only while it handles
+	 * the handshake, and this request outlives it. Use {@link #getUserPrincipal()} or the
+	 * authorization of the application instead.
+	 *
+	 * @param role
+	 *            ignored
+	 * @return {@code false}
+	 */
 	@Override
 	public boolean isUserInRole(String role)
 	{
@@ -246,7 +319,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public StringBuffer getRequestURL()
 	{
-		return new StringBuffer(requestUri);
+		return new StringBuffer(requestUrl);
 	}
 
 	@Override
@@ -427,7 +500,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getProtocol()
 	{
-		return null;
+		return "HTTP/1.1";
 	}
 
 	@Override
@@ -462,6 +535,21 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 			return "http";
 		}
 		return scheme;
+	}
+
+	private static String toRequestUrl(String scheme, String serverName, int serverPort,
+		String path)
+	{
+		if (serverName == null)
+		{
+			return path;
+		}
+		StringBuilder url = new StringBuilder(scheme).append("://").append(serverName);
+		if (serverPort > 0 && serverPort != toServerPort(-1, scheme))
+		{
+			url.append(':').append(serverPort);
+		}
+		return url.append(path).toString();
 	}
 
 	private static URI parseHostHeader(String host)
@@ -507,13 +595,18 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public String getRemoteAddr()
 	{
-		return null;
+		if (remoteAddress == null)
+		{
+			return null;
+		}
+		return remoteAddress.getAddress() != null ? remoteAddress.getAddress().getHostAddress()
+			: remoteAddress.getHostString();
 	}
 
 	@Override
 	public String getRemoteHost()
 	{
-		return null;
+		return remoteAddress != null ? remoteAddress.getHostString() : null;
 	}
 
 	@Override
@@ -553,7 +646,7 @@ public class JavaxUpgradeHttpRequest implements HttpServletRequest
 	@Override
 	public int getRemotePort()
 	{
-		return 0;
+		return remoteAddress != null ? remoteAddress.getPort() : 0;
 	}
 
 	@Override
