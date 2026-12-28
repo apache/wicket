@@ -158,6 +158,16 @@ class JavaxUpgradeHttpRequestTest
 	}
 
 	@Test
+	void cookieValuesAreUtf8()
+	{
+		JavaxUpgradeHttpRequest request = upgradeRequest(Map.of("Cookie",
+			List.of("utf8=caf\u00c3\u00a9; latin1=caf\u00e9; decoded=\u20ac; quoted=\"a b\"")));
+
+		assertEquals(List.of("caf\u00e9", "caf\u00e9", "\u20ac", "\"a b\""),
+			Arrays.stream(request.getCookies()).map(Cookie::getValue).toList());
+	}
+
+	@Test
 	void noCookieHeaderMeansNoCookies()
 	{
 		assertEquals(0, upgradeRequest(null).getCookies().length);
@@ -249,6 +259,7 @@ class JavaxUpgradeHttpRequestTest
 		assertEquals("GET", copy.getMethod());
 		assertEquals("HTTP/1.1", copy.getProtocol());
 		assertEquals("/app/wicket/websocket", copy.getRequestURI());
+		assertEquals("http", copy.getScheme());
 		assertEquals("pageId=1", copy.getQueryString());
 		Cookie[] cookies = copy.getCookies();
 		assertEquals(1, cookies.length);

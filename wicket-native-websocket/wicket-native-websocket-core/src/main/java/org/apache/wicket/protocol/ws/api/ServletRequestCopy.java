@@ -69,7 +69,7 @@ public class ServletRequestCopy implements HttpServletRequest
 	private final String requestUri;
 	private final String queryString;
 	private final HttpSession httpSession;
-	private final StringBuffer requestURL;
+	private final String requestURL;
 	private final Map<String, Object> attributes = new HashMap<>();
 	private final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 	private final Map<String, String[]> parameters = new HashMap<>();
@@ -103,7 +103,8 @@ public class ServletRequestCopy implements HttpServletRequest
 		this.pathInfo = request.getPathInfo();
 		this.requestUri = request.getRequestURI();
 		this.queryString = request.getQueryString();
-		this.requestURL = request.getRequestURL();
+		StringBuffer url = request.getRequestURL();
+		this.requestURL = url != null ? url.toString() : null;
 		this.cookies = copy(request.getCookies());
 		this.method = request.getMethod();
 		this.serverName = request.getServerName();
@@ -297,12 +298,7 @@ public class ServletRequestCopy implements HttpServletRequest
 	@Override
 	public String getScheme()
 	{
-		String _scheme = "ws";
-		if ("https".equalsIgnoreCase(scheme))
-		{
-			_scheme = "wss";
-		}
-		return _scheme;
+		return scheme;
 	}
 
 	@Override
@@ -599,6 +595,7 @@ public class ServletRequestCopy implements HttpServletRequest
 
 	@Override
 	public StringBuffer getRequestURL() {
-		return requestURL;
+		// a new one for every caller, because it may be appended to
+		return requestURL != null ? new StringBuffer(requestURL) : null;
 	}
 }

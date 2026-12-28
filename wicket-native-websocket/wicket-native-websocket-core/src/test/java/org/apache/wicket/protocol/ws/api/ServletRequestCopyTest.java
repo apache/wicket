@@ -132,6 +132,25 @@ class ServletRequestCopyTest
 	}
 
 	@Test
+	void schemeIsCopied()
+	{
+		original.setScheme("https");
+
+		assertEquals("https", new ServletRequestCopy(original).getScheme());
+	}
+
+	@Test
+	void appendingToTheRequestUrlDoesNotChangeTheCopy()
+	{
+		ServletRequestCopy copy = new ServletRequestCopy(original);
+		String url = original.getRequestURL().toString();
+
+		copy.getRequestURL().append("?pageId=1");
+
+		assertEquals(url, copy.getRequestURL().toString());
+	}
+
+	@Test
 	void cookiesAreCopied()
 	{
 		original.addCookie(new Cookie("theme", "dark"));
