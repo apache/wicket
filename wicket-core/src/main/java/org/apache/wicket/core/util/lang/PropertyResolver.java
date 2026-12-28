@@ -722,18 +722,22 @@ public final class PropertyResolver
 		@Override
 		public Object newValue(Object object)
 		{
-			Object value = null;
 			try
 			{
-				value = clzComponentType.getDeclaredConstructor().newInstance();
+				Object value = clzComponentType.getDeclaredConstructor().newInstance();
 				Array.set(object, index, value);
+				return value;
+			}
+			catch (InvocationTargetException e)
+			{
+				throw new WicketRuntimeException("Cannot set a new value at index " + index +
+					" of an array of " + clzComponentType, e.getCause());
 			}
 			catch (Exception e)
 			{
-				log.warn("Cannot set new value {} at index {} for array holding elements of class {}",
-						value, index, clzComponentType, e);
+				throw new WicketRuntimeException("Cannot set a new value at index " + index +
+					" of an array of " + clzComponentType, e);
 			}
-			return value;
 		}
 
 		@Override
@@ -1131,17 +1135,22 @@ public final class PropertyResolver
 		public Object newValue(final Object object)
 		{
 			Class<?> clz = field.getType();
-			Object value = null;
 			try
 			{
-				value = clz.getDeclaredConstructor().newInstance();
+				Object value = clz.getDeclaredConstructor().newInstance();
 				field.set(object, value);
+				return value;
+			}
+			catch (InvocationTargetException e)
+			{
+				throw new WicketRuntimeException("Cannot set a new value for " + field +
+					" on object: " + object, e.getCause());
 			}
 			catch (Exception e)
 			{
-				log.warn("Cannot set field " + field + " to " + value, e);
+				throw new WicketRuntimeException("Cannot set a new value for " + field +
+					" on object: " + object, e);
 			}
-			return value;
 		}
 
 		@Override

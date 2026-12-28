@@ -862,9 +862,19 @@ public class PropertyResolverTest extends WicketTestCase
 	}
 
 	@Test
+	void getterDeclaredOnNonPublicClassWithAFieldOfTheSameName()
+	{
+		Map.Entry<String, String> entry = new HashMap<>(Map.of("k", "v")).entrySet()
+			.iterator()
+			.next();
+
+		assertEquals("k", PropertyResolver.getValue("key", entry));
+		assertEquals("v", PropertyResolver.getValue("value", entry));
+	}
+
+	@Test
 	void setterDeclaredOnNonPublicClass()
 	{
-		// ConcurrentHashMap.MapEntry keeps the value in a field named val, so findField passes
 		Map<String, String> map = new ConcurrentHashMap<>(Map.of("k", "v"));
 		Map.Entry<String, String> entry = map.entrySet().iterator().next();
 
@@ -900,6 +910,59 @@ public class PropertyResolverTest extends WicketTestCase
 		WicketRuntimeException e = assertThrows(WicketRuntimeException.class,
 			() -> PropertyResolver.setValue("address.street", bean, "Main Street", CONVERTER));
 		assertInstanceOf(UnsupportedOperationException.class, e.getCause());
+	}
+
+	@Test
+	void setValueFailsWhenNewValueCannotBeStoredInAField()
+	{
+		AddressRecord bean = new AddressRecord(null);
+
+		WicketRuntimeException e = assertThrows(WicketRuntimeException.class,
+			() -> PropertyResolver.setValue("address.street", bean, "Main Street", CONVERTER));
+		assertInstanceOf(IllegalAccessException.class, e.getCause());
+	}
+
+	@Test
+	void setValueFailsWhenNewValueDoesNotFitInAnArray()
+	{
+		AddressesRecord bean = new AddressesRecord(new Address[1]);
+
+		WicketRuntimeException e = assertThrows(WicketRuntimeException.class,
+			() -> PropertyResolver.setValue("addresses[3].street", bean, "Main Street", CONVERTER));
+		assertInstanceOf(ArrayIndexOutOfBoundsException.class, e.getCause());
+	}
+
+	@Test
+	void setValueCreatesNewValueForIndexedProperty()
+	{
+		IndexedAddressBean bean = new IndexedAddressBean();
+
+		PropertyResolver.setValue("location.1.street", bean, "Main Street", CONVERTER);
+
+		assertEquals("Main Street", bean.getLocation(1).getStreet());
+	}
+
+	record AddressRecord(Address address)
+	{
+	}
+
+	record AddressesRecord(Address[] addresses)
+	{
+	}
+
+	public static class IndexedAddressBean
+	{
+		private final Map<Integer, Address> byIndex = new HashMap<>();
+
+		public Address getLocation(int index)
+		{
+			return byIndex.get(index);
+		}
+
+		public void setLocation(int index, Address address)
+		{
+			byIndex.put(index, address);
+		}
 	}
 
 	public static class RejectingAddressBean
