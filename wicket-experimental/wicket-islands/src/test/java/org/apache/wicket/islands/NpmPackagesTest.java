@@ -39,7 +39,8 @@ class NpmPackagesTest
 	void packagesHaveTheVersionOfTheModule() throws Exception
 	{
 		String version = moduleVersion();
-		for (String name : List.of("runtime", "react", "svelte", "vite-plugin"))
+		for (String name : List.of("runtime", "angular", "angular-builder", "react", "svelte",
+			"vite-plugin"))
 		{
 			JsonNode manifest = new JsonMapper().readTree(
 				Path.of("npm/packages", name, "package.json").toFile());

@@ -18,13 +18,18 @@ package org.apache.wicket.pageStore.disk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Test for {@link NestedFolders}.
@@ -92,5 +97,70 @@ public class NestedFoldersTest
 		// ... but the parent two levels up still exists
 		assertTrue(sessionFolder.getParentFile().getParentFile().exists());
 
+	}
+
+	@Test
+	public void backslashesAndNullBytesAreEscaped(@TempDir Path tempDir)
+	{
+		NestedFolders folders = new NestedFolders(tempDir.toFile());
+
+		File sessionFolder = folders.get("..\\..\\outside\0name", false);
+
+		assertEquals(".._.._outside_name", sessionFolder.getName());
+		assertTrue(sessionFolder.toPath().toAbsolutePath().normalize()
+			.startsWith(tempDir.toAbsolutePath().normalize()));
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", ".", ".." })
+	public void emptyAndDotSegmentNamesAreRejected(String invalidName, @TempDir Path tempDir)
+	{
+		NestedFolders folders = new NestedFolders(tempDir.toFile());
+		File sibling = folders.get("siblingSession", true);
+
+		assertThrows(IllegalArgumentException.class, () -> folders.get(invalidName, false));
+		assertThrows(IllegalArgumentException.class, () -> folders.remove(invalidName));
+		assertTrue(sibling.exists());
+		assertTrue(tempDir.toFile().exists());
+	}
+
+	@Test
+	public void nullNameIsRejected(@TempDir Path tempDir)
+	{
+		NestedFolders folders = new NestedFolders(tempDir.toFile());
+
+		assertThrows(IllegalArgumentException.class, () -> folders.get(null, false));
+		assertThrows(IllegalArgumentException.class, () -> folders.remove(null));
+	}
+
+	@Test
+	public void minValueHashCodeUsesNonNegativeBuckets(@TempDir Path tempDir)
+	{
+		String name = "polygenelubricants";
+		assertEquals(Integer.MIN_VALUE, name.hashCode());
+
+		NestedFolders folders = new NestedFolders(tempDir.toFile());
+		File sessionFolder = folders.get(name, true);
+
+		assertEquals(name, sessionFolder.getName());
+		assertEquals("5896", sessionFolder.getParentFile().getName());
+		assertEquals("7531", sessionFolder.getParentFile().getParentFile().getName());
+		assertTrue(sessionFolder.exists());
+
+		folders.remove(name);
+		assertFalse(sessionFolder.getParentFile().getParentFile().exists());
+	}
+
+	@Test
+	public void dottedSessionIdIsPreserved(@TempDir Path tempDir)
+	{
+		NestedFolders folders = new NestedFolders(tempDir.toFile());
+
+		File sessionFolder = folders.get("ABC123.worker1", true);
+
+		assertEquals("ABC123.worker1", sessionFolder.getName());
+		assertTrue(sessionFolder.exists());
+		folders.remove("ABC123.worker1");
+		assertFalse(sessionFolder.exists());
 	}
 }

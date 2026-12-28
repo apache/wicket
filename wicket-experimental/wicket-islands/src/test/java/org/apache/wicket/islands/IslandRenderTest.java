@@ -19,6 +19,7 @@ package org.apache.wicket.islands;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -51,7 +52,7 @@ class IslandRenderTest extends IslandTestCase
 	@Test
 	void rendersTheCspNonceForStylesTheModulesInject()
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 
 		tester.startPage(IslandTestPage.class);
 
@@ -77,7 +78,7 @@ class IslandRenderTest extends IslandTestCase
 	@Test
 	void speaksTheProtocolOfTheRuntime() throws IOException
 	{
-		String runtime = Files.readString(Path.of("npm/packages/runtime/src/protocol.ts"));
+		String runtime = Files.readString(Path.of("npm/packages/runtime/src/protocol.mts"));
 
 		Matcher protocol = Pattern.compile("export const PROTOCOL = (\\d+);").matcher(runtime);
 		assertTrue(protocol.find(), runtime);
@@ -94,8 +95,8 @@ class IslandRenderTest extends IslandTestCase
 		Map<String, Object> props = (Map<String, Object>)state.get("props");
 		assertEquals(IslandTestPage.TRICKY_NAME, props.get("name"));
 		assertEquals(0, props.get("count"));
-		assertEquals(List.of("add", "reset", "transfer", "archive", "boom", "unwritable", "echo"),
-			state.get("calls"));
+		assertEquals(List.of("add", "reset", "transfer", "archive", "boom", "unwritable", "echo",
+			"double"), state.get("calls"));
 		Map<String, Object> ajax = (Map<String, Object>)state.get("ajax");
 		assertNotNull(ajax.get("u"));
 		assertEquals("POST", ajax.get("m"));
@@ -164,6 +165,16 @@ class IslandRenderTest extends IslandTestCase
 		Island<String> two = new Island<>("two", "test-island", Model.of(""));
 
 		assertFalse(one.getKey().equals(two.getKey()));
+	}
+
+	@Test
+	void islandWithoutPropsSendsNullProps()
+	{
+		tester.startComponentInPage(new Island<Void>("island", "test-island"));
+
+		Map<String, Object> state = state();
+		assertTrue(state.containsKey("props"), stateJson());
+		assertNull(state.get("props"));
 	}
 
 	@Test

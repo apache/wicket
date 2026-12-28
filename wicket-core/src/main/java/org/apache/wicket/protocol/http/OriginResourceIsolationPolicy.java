@@ -38,6 +38,17 @@ import org.slf4j.LoggerFactory;
  * This origin-based listener can be used in combination with the
  * {@link ResourceIsolationRequestCycleListener} to add support for legacy browsers that don't send
  * Sec-Fetch-* headers yet.
+ * <p>
+ * The headers it reads cannot carry this protection for requests in general: browsers send no
+ * {@code Origin} on a plain {@code GET}, the referring document decides whether a {@code Referer}
+ * arrives, and the policy cannot tell a page render from a listener invocation. On those requests
+ * its outcome is not a security boundary, which is why {@link ResourceIsolationConfiguration} does
+ * not use it by default.
+ * <p>
+ * A WebSocket handshake is different: a browser always sends {@code Origin} with it, and a page
+ * cannot change or suppress that header. {@code wicket-native-websocket} therefore consults this
+ * policy for WebSocket handshakes only, as a fallback for browsers that send no Fetch Metadata
+ * with a handshake.
  * 
  */
 public class OriginResourceIsolationPolicy implements IResourceIsolationPolicy

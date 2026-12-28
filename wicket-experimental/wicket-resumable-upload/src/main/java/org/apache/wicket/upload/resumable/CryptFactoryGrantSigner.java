@@ -22,6 +22,7 @@ import java.security.MessageDigest;
 import org.apache.wicket.Application;
 import org.apache.wicket.core.util.crypt.ICrypt;
 import org.apache.wicket.core.util.crypt.KeyInSessionCryptFactory;
+import org.apache.wicket.tus.IUploadGrantSigner;
 
 /**
  * Signs the grants of the resumable uploads by encrypting them with the
@@ -37,8 +38,6 @@ import org.apache.wicket.core.util.crypt.KeyInSessionCryptFactory;
  */
 public class CryptFactoryGrantSigner implements IUploadGrantSigner
 {
-	private static final long serialVersionUID = 1L;
-
 	@Override
 	public String sign(String text)
 	{

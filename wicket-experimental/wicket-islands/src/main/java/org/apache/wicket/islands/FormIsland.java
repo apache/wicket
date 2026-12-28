@@ -50,6 +50,13 @@ import org.apache.wicket.validation.ValidationError;
  * on any other. Besides its own props, the peer gets the form state: whether the value is
  * required, whether the component is enabled, its label, and its feedback messages.
  * <p>
+ * <strong>The label and the feedback messages reach the peer as plain text, never HTML.</strong>
+ * Wicket's {@code FeedbackPanel} escapes the messages it renders, which often quote what the user
+ * typed, but the peer receives them as they are: a peer that renders them as HTML must escape them
+ * first.
+ * <p>
+ * The body of the island's tag is a placeholder, as for an {@link Island}.
+ * <p>
  * <strong>The submitted value comes from the browser and is untrusted.</strong> It is converted
  * into {@code T} by the island serializer, so it can only hold what {@code T} declares, and it is
  * validated like any other input. A value that is markup, such as the HTML of a rich text
@@ -173,6 +180,31 @@ public class FormIsland<T, P> extends FormComponent<T>
 	{
 		island.addEndpoint(name, requestType, Void.class, IslandSupport.withoutResult(handler));
 		return this;
+	}
+
+	/**
+	 * Sets whether this island brings the global style sheets of its build, see
+	 * {@link Island#setGlobalStyles(boolean)}. A form island is usually embedded in a Wicket page,
+	 * where global style sheets would restyle the page around it.
+	 *
+	 * @param globalStyles
+	 *            whether this island brings the global style sheets of its build; {@code true} by
+	 *            default
+	 * @return {@code this}
+	 */
+	public final FormIsland<T, P> setGlobalStyles(boolean globalStyles)
+	{
+		island.setGlobalStyles(globalStyles);
+		return this;
+	}
+
+	/**
+	 * @return whether this island brings the global style sheets of its build
+	 * @see #setGlobalStyles(boolean)
+	 */
+	public final boolean isGlobalStyles()
+	{
+		return island.isGlobalStyles();
 	}
 
 	/**
@@ -330,7 +362,8 @@ public class FormIsland<T, P> extends FormComponent<T>
 			Strings.escapeMarkup(getInputName()) + "\" value=\"" + Strings.escapeMarkup(getValue()) +
 			"\">";
 		replaceComponentTagBody(markupStream, openTag,
-			value + island.renderState(props != null ? props.getObject() : null, renderFormState()));
+			value + island.renderState(props != null ? props.getObject() : null, renderFormState(),
+				IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	private String renderFormState()
@@ -417,7 +450,7 @@ public class FormIsland<T, P> extends FormComponent<T>
 	{
 		super.renderHead(response);
 
-		island.renderHead(response);
+		island.renderHead(this, response);
 	}
 
 	@Override

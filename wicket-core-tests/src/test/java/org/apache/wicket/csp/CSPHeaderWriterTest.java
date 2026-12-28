@@ -53,7 +53,7 @@ class CSPHeaderWriterTest extends WicketTestCase
 	@BeforeEach
 	void setup()
 	{
-		tester.getApplication().getCspSettings().blocking().strict().add(STYLE_SRC, SELF);
+		tester.getApplication().getPageCspSettings().blocking().strict().add(STYLE_SRC, SELF);
 	}
 
 	@Test
@@ -67,7 +67,7 @@ class CSPHeaderWriterTest extends WicketTestCase
 	@Test
 	void dontAddCSPDirectiveToStatelessPage()
 	{
-		tester.getApplication().getCspSettings().setProtectedFilter(p -> !(p instanceof Page));
+		tester.getApplication().getPageCspSettings().setProtectedFilter(p -> !(p instanceof Page));
 		tester.startPage(Page.class);
 
 		assertFalse(tester.getLastResponse().containsHeader(CSPHeaderMode.BLOCKING.getHeader()));

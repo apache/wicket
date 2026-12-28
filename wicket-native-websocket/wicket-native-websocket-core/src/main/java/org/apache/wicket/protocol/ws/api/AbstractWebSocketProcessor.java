@@ -29,12 +29,14 @@ import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.authorization.IAuthorizationStrategy;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.page.IPageManager;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.WicketFilter;
+import org.apache.wicket.protocol.ws.WebSocketHandshakePolicy;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.event.WebSocketAbortedPayload;
 import org.apache.wicket.protocol.ws.api.event.WebSocketBinaryPayload;
@@ -101,6 +103,15 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	static final String NOT_AUTHORIZED = "Not authorized";
 
 	/**
+	 * The reason given to a client whose handshake named a shared resource that is not a
+	 * {@link WebSocketResource}: nothing is registered under the name, or another kind of resource
+	 * is. It is sent with close code
+	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
+	 * code of RFC 6455, which is the one a rejected connection already uses.
+	 */
+	static final String RESOURCE_NOT_FOUND = "Resource not found";
+
+	/**
 	 * The reason given to a client whose HTTP session has ended. It is sent with close code
 	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
 	 * code of RFC 6455, which is the one a rejected connection already uses.
@@ -158,6 +169,13 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * connection has taken its key in the registry since.
 	 */
 	private volatile boolean accepted;
+
+	/**
+	 * The Content Security Policy nonce that the page had when the connection was accepted, or
+	 * {@code null}. The page has another one once it is rendered again, in a second tab for
+	 * example, but the document that opened this connection only accepts its own.
+	 */
+	private volatile String documentNonce;
 
 	/**
 	 * Constructor.
@@ -235,14 +253,39 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	@Override
 	public void onMessage(final String message)
 	{
+		onClientActivity();
 		broadcastMessage(new TextMessage(getApplication(), getSessionId(), getRegistryKey(), message));
 	}
 
 	@Override
 	public void onMessage(byte[] data, int offset, int length)
 	{
+		onClientActivity();
 		BinaryMessage binaryMessage = new BinaryMessage(getApplication(), getSessionId(), getRegistryKey(), data, offset, length);
 		broadcastMessage(binaryMessage);
+	}
+
+	private void onClientActivity()
+	{
+		if (accepted && webSocketSettings.isSessionKeptAliveByMessages())
+		{
+			accessSession();
+		}
+	}
+
+	/**
+	 * Tells the servlet container that the HTTP session of this connection has been accessed, as
+	 * a request in that session does, so that the session does not time out.
+	 * <p>
+	 * Called for every message of the client when
+	 * {@link WebSocketSettings#isSessionKeptAliveByMessages()}. This implementation does nothing:
+	 * the integration with a servlet container that can access a session outside a request
+	 * overrides it.
+	 *
+	 * @since 12.0.0
+	 */
+	protected void accessSession()
+	{
 	}
 
 	/**
@@ -253,8 +296,10 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * {@link IWebSocketConnectionFilter} is asked first. Broadcasting the {@link ConnectedMessage}
 	 * looks up the page the connection was opened for, and when the page store no longer holds it -
 	 * after a restart or an eviction, the most common case - the connection is closed with the
-	 * reason "Page expired". The same broadcast is where the {@link IAuthorizationStrategy} is
-	 * asked about a shared {@link WebSocketResource}, and where every
+	 * reason "Page expired". A connection that named a shared resource that is not a
+	 * {@link WebSocketResource} is closed there too, with the reason "Resource not found". The same
+	 * broadcast is where the {@link IAuthorizationStrategy} is asked about a shared
+	 * {@link WebSocketResource}, and where every
 	 * {@link ResourceIsolationRequestCycleListener} of the request cycle is asked about a
 	 * connection to a page; a refusal of either closes the connection there too. All of this
 	 * happens before the transport registers its message handlers, so no frame of the client can be
@@ -343,6 +388,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 *     Note: ConnectedMessage and ClosedMessage messages are notification-only. I.e. whatever the
 	 *     components/behaviors write in the WebSocketRequestHandler will be ignored because the protocol
 	 *     doesn't expect response from the user.
+	 * </p>
+	 * <p>
+	 *     A ConnectedMessage for a connection that named a shared resource that is not a
+	 *     {@link WebSocketResource} - nothing is registered under the name, or another kind of
+	 *     resource is - closes the connection with
+	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} and the reason
+	 *     {@value #RESOURCE_NOT_FOUND}, before the {@link IAuthorizationStrategy} is asked, and
+	 *     without registering or accepting it.
 	 * </p>
 	 * <p>
 	 *     A ConnectedMessage for a connection that named a shared {@link WebSocketResource} is where
@@ -438,6 +491,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 					return;
 				}
 
+				if (message instanceof ConnectedMessage && isResourceFound() == false)
+				{
+					LOG.debug("No WebSocketResource is registered under the name '{}'. " +
+							"Closing the connection with key '{}'.", resourceName, connection.getKey());
+					connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, RESOURCE_NOT_FOUND);
+					return;
+				}
+
 				if (message instanceof ConnectedMessage && isResourceAuthorized(session) == false)
 				{
 					LOG.warn("The IAuthorizationStrategy refused the WebSocketResource named '{}'. " +
@@ -465,9 +526,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
 						if (connection == this.connection)
 						{
+							documentNonce = page
+								.getMetaData(ContentSecurityPolicySettings.NONCE_KEY);
 							accepted = true;
 						}
 					}
+
+					requestCycle.setMetaData(ContentSecurityPolicySettings.DOCUMENT_NONCE_KEY,
+						documentNonce);
 
 					WebSocketRequestHandler requestHandler = webSocketSettings.newWebSocketRequestHandler(page, connection);
 
@@ -557,6 +623,16 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		});
 		requestCycle.getUrlRenderer().setBaseUrl(baseUrl);
 		return requestCycle;
+	}
+
+	/**
+	 * @return {@code false} only when a shared resource was named and what is registered under the
+	 *         name is not a {@link WebSocketResource}
+	 */
+	private boolean isResourceFound()
+	{
+		return Strings.isEmpty(resourceName) ||
+			new SharedResourceReference(resourceName).getResource() instanceof WebSocketResource;
 	}
 
 	/**
@@ -660,13 +736,21 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	/**
 	 * The handshake as the HTTP request it is, with the {@code http} or {@code https} scheme that
 	 * an {@code Origin} header is compared with, rather than the {@code ws} or {@code wss} of
-	 * {@link ServletRequestCopy}.
+	 * {@link ServletRequestCopy}, and marked with
+	 * {@link WebSocketHandshakePolicy#CONFIRMED_HANDSHAKE_ATTRIBUTE}.
 	 */
 	private static final class HttpSchemeRequest extends HttpServletRequestWrapper
 	{
 		private HttpSchemeRequest(HttpServletRequest request)
 		{
 			super(request);
+		}
+
+		@Override
+		public Object getAttribute(String name)
+		{
+			return WebSocketHandshakePolicy.CONFIRMED_HANDSHAKE_ATTRIBUTE.equals(name) ? Boolean.TRUE
+				: super.getAttribute(name);
 		}
 
 		@Override

@@ -48,7 +48,7 @@ public class ClonedCSPValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		List<CSPRenderable> values = headerConfiguration.getDirectives().get(sourceDirective);
 		if (values == null)

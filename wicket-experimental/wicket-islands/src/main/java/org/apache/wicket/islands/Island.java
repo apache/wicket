@@ -46,6 +46,13 @@ import org.apache.wicket.util.lang.Args;
  * contain only what the interaction may change; the handler validates it and applies it to the
  * server-side state.
  * <p>
+ * The body of the island's tag in the markup is a placeholder, such as a skeleton of what the
+ * peer will show: it is written into the element the peer is mounted into, and replaced when the
+ * peer is mounted, or cleared when it fails to mount. It is part of the page's markup and is
+ * written as is, without escaping. It must be plain HTML: an island has no children, so a
+ * {@code wicket:id}, a {@code wicket:} tag or any other tag Wicket processes, such as one with a
+ * relative URL Wicket would rewrite, fails at render.
+ * <p>
  * <strong>The island's module is trusted like the page's markup.</strong> It runs with the page's
  * privileges: it can invoke any listener on the page as the user and read the handles of every
  * island. That trust extends to every npm package the application's build bundles, so its
@@ -101,6 +108,17 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	public static final String ATTR_PROTOCOL = "data-wicket-island-protocol";
 
 	/**
+	 * The attribute holding the URL of a module of the build the island's module comes from, for
+	 * a build that registers all its island types at once.
+	 */
+	public static final String ATTR_BUILD = "data-wicket-island-build";
+
+	/**
+	 * The attribute marking an island that brought the global style sheets of its build.
+	 */
+	public static final String ATTR_GLOBAL_STYLES = "data-wicket-island-global-styles";
+
+	/**
 	 * The version of the protocol between this module and the client-side runtime: the markup of
 	 * the host, the island state, the calls and their answers. The islands of separately built
 	 * bundles share one runtime on a page, so it also covers the contract between the runtime and
@@ -117,12 +135,25 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	private final IslandSupport island;
 
 	/**
+	 * Creates an island without props. Its peer gets {@code null} as props.
+	 *
+	 * @param id
+	 *            the component id
+	 * @param type
+	 *            the island type, naming the client-side module; letters, digits, '-' and '_'
+	 */
+	public Island(String id, String type)
+	{
+		this(id, type, null);
+	}
+
+	/**
 	 * @param id
 	 *            the component id
 	 * @param type
 	 *            the island type, naming the client-side module; letters, digits, '-' and '_'
 	 * @param props
-	 *            the model of the props
+	 *            the model of the props, {@code null} for none
 	 */
 	public Island(String id, String type, IModel<P> props)
 	{
@@ -155,6 +186,11 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 
 	/**
 	 * Registers a call that returns a result.
+	 * <p>
+	 * The JSON payload the client sends is converted into the request type, and the result is
+	 * written as JSON. Either can be a record or a single value: a call registered with
+	 * {@code Long.class} takes the payload of {@code call(name, 42)}, and a {@code String} result
+	 * arrives as a string.
 	 *
 	 * @param <Q>
 	 *            the request type
@@ -163,9 +199,9 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	 * @param name
 	 *            the name the client calls
 	 * @param requestType
-	 *            the request type, {@link Void} for a call without payload
+	 *            the type the payload is converted into, {@link Void} for a call without payload
 	 * @param resultType
-	 *            the result type
+	 *            the result type, {@link Void} for a call that answers without a value
 	 * @param handler
 	 *            the handler
 	 * @return {@code this}
@@ -178,14 +214,15 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	}
 
 	/**
-	 * Registers a call that returns no result.
+	 * Registers a call that returns no result. The payload is converted into the request type as
+	 * for {@link #onCall(String, Class, Class, IslandCallHandler)}.
 	 *
 	 * @param <Q>
 	 *            the request type
 	 * @param name
 	 *            the name the client calls
 	 * @param requestType
-	 *            the request type, {@link Void} for a call without payload
+	 *            the type the payload is converted into, {@link Void} for a call without payload
 	 * @param handler
 	 *            the handler
 	 * @return {@code this}
@@ -259,6 +296,46 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	}
 
 	/**
+	 * Sets whether this island brings the global style sheets of its build, such as the theme and
+	 * the reset of an Angular application's <code>styles</code>, which a whole screen wants and an
+	 * island embedded in a Wicket page, such as a form field, does not. Islands want them by
+	 * default. A build of Vite has none.
+	 * <p>
+	 * <strong>Global style sheets are global.</strong> They are rendered when at least one island
+	 * on the page wants them, and then style the whole page, every other island included, until
+	 * the page is left. Turning them off for an island has no effect on a page where another
+	 * island brings them.
+	 * <p>
+	 * They are rendered before the island's own module. On a full render, with Wicket's default
+	 * header order, they come before the page's own style sheets, which then win at equal
+	 * specificity. When they first arrive with an Ajax response, they come after the page's
+	 * style sheets and win. A
+	 * {@link org.apache.wicket.markup.head.PriorityFirstComparator PriorityFirstComparator} that
+	 * renders the page's items first, set with
+	 * {@code getResourceSettings().setHeaderItemComparator(new PriorityFirstComparator(true))},
+	 * makes them win in both cases; the builder option {@code globalCss: 'layered'} makes them
+	 * lose in both.
+	 *
+	 * @param globalStyles
+	 *            whether this island brings the global style sheets of its build
+	 * @return {@code this}
+	 */
+	public final Island<P> setGlobalStyles(boolean globalStyles)
+	{
+		island.setGlobalStyles(globalStyles);
+		return this;
+	}
+
+	/**
+	 * @return whether this island brings the global style sheets of its build
+	 * @see #setGlobalStyles(boolean)
+	 */
+	public final boolean isGlobalStyles()
+	{
+		return island.isGlobalStyles();
+	}
+
+	/**
 	 * Lets island calls reach a page Wicket recreated after the original expired. The recreated
 	 * island has a new key, so the call is answered as expired instead of being handled. Other
 	 * behaviors on the island are only called on such a page when they would be on any component,
@@ -281,7 +358,8 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	@Override
 	public void onComponentTagBody(MarkupStream markupStream, ComponentTag openTag)
 	{
-		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null));
+		replaceComponentTagBody(markupStream, openTag, island.renderState(getModelObject(), null,
+			IslandSupport.readPlaceholder(markupStream, openTag)));
 	}
 
 	@Override
@@ -289,7 +367,7 @@ public class Island<P> extends WebComponent implements IGenericComponent<P, Isla
 	{
 		super.renderHead(response);
 
-		island.renderHead(response);
+		island.renderHead(this, response);
 	}
 
 	@Override

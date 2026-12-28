@@ -56,16 +56,40 @@ public abstract class ListenerCollection<T> implements Serializable, Iterable<T>
 	 */
 	public boolean add(final T listener)
 	{
-		if ((listener == null) && !isAllowingNulls())
-		{
-			return false;
-		}
-		if (!isAllowingDuplicates() && listeners.contains(listener))
+		if (!accepts(listener))
 		{
 			return false;
 		}
 		listeners.add(listener);
 		return true;
+	}
+
+	/**
+	 * Adds a listener to this set of listeners, ahead of the listeners already in it, so that it is
+	 * notified before them.
+	 * 
+	 * @param listener
+	 *            The listener to add
+	 * @return {@code true} if the listener was added
+	 * @since 12.0.0
+	 */
+	public boolean addFirst(final T listener)
+	{
+		if (!accepts(listener))
+		{
+			return false;
+		}
+		listeners.add(0, listener);
+		return true;
+	}
+
+	private boolean accepts(final T listener)
+	{
+		if ((listener == null) && !isAllowingNulls())
+		{
+			return false;
+		}
+		return isAllowingDuplicates() || !listeners.contains(listener);
 	}
 
 	/**

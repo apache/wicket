@@ -352,6 +352,7 @@ public class PackageResource extends AbstractResource implements IStaticCacheabl
 			// supports accept range
 			resourceResponse.setAcceptRange(ContentRangeType.BYTES);
 
+			boolean closeResourceStream = true;
 			try
 			{
 				// read resource data to get the content length
@@ -382,6 +383,7 @@ public class PackageResource extends AbstractResource implements IStaticCacheabl
 				// If read buffered is set to false ensure the part writer callback is going to
 				// close the input stream
 				resourceResponse.setWriteCallback(partWriterCallback.setClose(!readBuffered));
+				closeResourceStream = readBuffered;
 			}
 			catch (IOException e)
 			{
@@ -397,7 +399,7 @@ public class PackageResource extends AbstractResource implements IStaticCacheabl
 			{
 				try
 				{
-					if (readBuffered)
+					if (closeResourceStream)
 					{
 						IOUtils.close(resourceStream);
 					}

@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.string.StringValueConversionException;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -106,12 +108,14 @@ class WicketMessageResolverTest extends WicketTestCase
 	}
 
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void shouldEscapeMessageWhenEscapeAttributeIsSetToTrue() throws Exception
 	{
 		executeTest(WicketMessageResolverEscapePage.class, "WicketMessageResolverEscapePageExpectedResult.html");
 	}
 
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	void shouldFailWithEscapeSetToUnsupportedValue()
 	{
 

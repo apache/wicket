@@ -1,0 +1,18 @@
+<html xmlns:wicket="http://wicket.apache.org">
+<body>
+<wicket:panel>
+	<form wicket:id="form" class="booking-form">
+		<h3>Book a room</h3>
+		<div wicket:id="feedback"></div>
+		<p>
+			<label>Room <select wicket:id="room"></select></label>
+		</p>
+		<div wicket:id="dates"></div>
+		<p class="booking-buttons">
+			<button wicket:id="book">Book</button>
+			<a wicket:id="cancel" href="#">Cancel</a>
+		</p>
+	</form>
+</wicket:panel>
+</body>
+</html>

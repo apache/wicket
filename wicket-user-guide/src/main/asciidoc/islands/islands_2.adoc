@@ -254,7 +254,7 @@ String devServer = System.getProperty("islands.devServer");
 if (devServer != null && usesDevelopmentConfig())
 {
 	islands.setDevServerUrl(devServer);
-	getCspSettings().blocking()
+	getPageCspSettings().blocking()
 		.add(CSPDirective.CONNECT_SRC, devServer, devServer.replaceFirst("^http", "ws"));
 }
 ----
@@ -342,7 +342,7 @@ name the application adds to the `trusted-types` directive:
 
 [source,java]
 ----
-getCspSettings().blocking()
+getPageCspSettings().blocking()
 	.requireTrustedTypes()
 	.add(CSPDirective.TRUSTED_TYPES, "rich-text");
 ----
