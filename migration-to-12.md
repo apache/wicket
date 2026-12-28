@@ -366,7 +366,7 @@ This affects:
 
 - an application with `@ServerEndpoint` classes that Wicket kept from being deployed. They are now deployed and answer handshakes. Remove the ones that are not meant to be reachable, or leave them out with a `ServerApplicationConfig` of your own, which Wicket no longer overrides;
 - an application that extends `WicketServerApplicationConfig`. Implement `ServerApplicationConfig` instead, and leave Wicket's endpoint out of what it returns, because `WicketEndpointInitializer` deploys it;
-- an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, and on Jetty and Tomcat the failure leaves no WebSocket endpoint of the application deployed. Remove the call. An embedded container that has Wicket on its own class path does not scan its jars, so there the application still adds the endpoint itself, as before.
+- an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, so the application does not start. Remove the call. This includes an embedded Tomcat with a web application added by `Tomcat#addWebapp`, which scans its class path, and a Spring Boot application deployed as a WAR. The embedded container of Spring Boot and an embedded Jetty without annotation scanning do not scan Wicket's jars, so there the application still adds the endpoint itself, as before.
 
 ## `wicket-velocity` enables `SecureUberspector` by default
 

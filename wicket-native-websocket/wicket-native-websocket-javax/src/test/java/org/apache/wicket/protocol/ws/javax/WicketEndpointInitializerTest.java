@@ -18,6 +18,8 @@ package org.apache.wicket.protocol.ws.javax;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.annotation.Annotation;
 import java.net.URI;
@@ -94,6 +96,16 @@ class WicketEndpointInitializerTest
 
 		assertEquals("own:hello", exchange("/ctx/own", "hello"));
 		assertDoesNotThrow(() -> connect(WICKET_ENDPOINT, new CompletableFuture<>()).close());
+	}
+
+	@Test
+	void failsWhenTheApplicationDeploysWicketEndpointAsWell() throws Exception
+	{
+		Exception e = assertThrows(IllegalStateException.class,
+			() -> start(wicketClasses(), new JakartaWebSocketServletContainerInitializer(
+				(context, container) -> container.addEndpoint(new WicketServerEndpointConfig()))));
+
+		assertTrue(e.getMessage().contains("WicketServerEndpointConfig"), e.getMessage());
 	}
 
 	private void start(Set<Class<?>> scanned, ServletContainerInitializer webSocketInitializer)

@@ -41,10 +41,12 @@ import org.slf4j.LoggerFactory;
  * endpoints of the application itself as it finds them, and respects a
  * {@link jakarta.websocket.server.ServerApplicationConfig} of the application.
  * <p>
- * A container that does not scan this jar, such as an embedded container that has Wicket on its
- * own class path, leaves the deployment to the application: it adds a
- * {@link WicketServerEndpointConfig} to the {@link ServerContainer} itself. Only one endpoint can
- * be deployed at a path, so an application that the container scans must not add one too.
+ * A container that does not scan this jar leaves the deployment to the application: it adds a
+ * {@link WicketServerEndpointConfig} to the {@link ServerContainer} itself. That goes for the
+ * embedded container of Spring Boot and for an embedded Jetty without annotation scanning, but not
+ * for an embedded Tomcat with a web application added by {@code Tomcat#addWebapp}, which scans its
+ * class path. Only one endpoint can be deployed at a path, so an application whose container scans
+ * this jar must not add one too: it fails to start.
  *
  * @since 12.0.0
  */
@@ -83,11 +85,13 @@ public class WicketEndpointInitializer implements ServletContainerInitializer
 			}
 			catch (DeploymentException e)
 			{
-				LOG.warn("{} could not be deployed at {}. An application whose container runs {} " +
-					"must not deploy a WicketServerEndpointConfig itself.",
-					WicketEndpoint.class.getName(),
-					WicketServerEndpointConfig.WICKET_WEB_SOCKET_PATH,
-					WicketEndpointInitializer.class.getName(), e);
+				// the container may have dropped all WebSocket endpoints of the application
+				throw new IllegalStateException(WicketEndpoint.class.getName() +
+					" could not be deployed at " +
+					WicketServerEndpointConfig.WICKET_WEB_SOCKET_PATH +
+					". If the application adds a WicketServerEndpointConfig itself, remove that: " +
+					"this container scans the jar of Wicket, so " +
+					WicketEndpointInitializer.class.getName() + " adds it.", e);
 			}
 		}
 	}
