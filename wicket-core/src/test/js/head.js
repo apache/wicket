@@ -175,6 +175,82 @@ jQuery(document).ready(function() {
 					'different "href" has been added');
 		});
 
+	// runs the step which processLink registers, without waiting for the browser to load anything
+	var runProcessLink = function (attributes) {
+		var link = jQuery('<link>', attributes)[0],
+			context = {
+				steps: []
+			};
+
+		Wicket.Head.Contributor.processLink(context, link);
+		var result = context.steps[0](function () {});
+
+		var added = document.head.querySelector('link[href="' + attributes.href + '"]');
+		if (added) {
+			added.parentNode.removeChild(added);
+		}
+		return { result: result, added: added !== null };
+	};
+
+	['stylesheet', 'STYLESHEET', 'alternate stylesheet', 'stylesheet alternate'].forEach(function (rel, index) {
+		test('Wicket.Head.Contributor.processLink - waits for a link with rel "' + rel + '"', assert => {
+			var outcome = runProcessLink({ rel: rel, href: 'data/test.css?waits=' + index });
+
+			assert.ok(outcome.added, 'The link should be added to the head.');
+			assert.equal(
+				outcome.result,
+				Wicket.ChannelManager.FunctionsExecuter.ASYNC,
+				'Stylesheet link with rel "' + rel + '" should return ASYNC.'
+			);
+		});
+	});
+
+	['stylesheet/less', 'stylesheets', 'icon', ''].forEach(function (rel, index) {
+		test('Wicket.Head.Contributor.processLink - does not wait for a link with rel "' + rel + '"', assert => {
+			var outcome = runProcessLink({ rel: rel, href: 'data/test.css?skips=' + index });
+
+			assert.ok(outcome.added, 'The link should be added to the head.');
+			assert.equal(
+				outcome.result,
+				Wicket.ChannelManager.FunctionsExecuter.DONE,
+				'Non-stylesheet link with rel "' + rel + '" should return DONE.'
+			);
+		});
+	});
+
+	['load', 'error'].forEach(function (event) {
+		test('Wicket.Head.Contributor.processLink - ' + event + ' event on a non-stylesheet link does not resume a later Ajax step', assert => {
+			var FunctionsExecuter = Wicket.ChannelManager.FunctionsExecuter;
+			var context = { steps: [] };
+			var href = 'data/test.css?preload-' + event;
+			var link = jQuery('<link>', { rel: 'preload', as: 'style', href: href })[0];
+			var resume;
+			var finished = false;
+
+			Wicket.Head.Contributor.processLink(context, link);
+			context.steps.push(function (notify) {
+				resume = notify;
+				return FunctionsExecuter.ASYNC;
+			});
+			context.steps.push(function () {
+				finished = true;
+				return FunctionsExecuter.DONE;
+			});
+
+			new FunctionsExecuter(context.steps).start();
+			var added = document.head.querySelector('link[href="' + href + '"]');
+			assert.ok(added, 'The preload link should be added to the head.');
+			assert.strictEqual(typeof resume, 'function', 'The preload link should not block the next step.');
+
+			added.dispatchEvent(new Event(event));
+			added.parentNode.removeChild(added);
+			assert.notOk(finished, 'The executer should still be waiting for the pending ASYNC step.');
+
+			resume();
+			assert.ok(finished, 'The pending ASYNC step should resume the executer.');
+		});
+	});
+
 	test('Wicket.Head.Contributor.parse - parse head element with three script elements inside', assert => {
 		
 		var xmlDocument = Wicket.Xml.parse('<header-contribution><![CDATA[<head><script type="text/javascript" src="data/test.js"></script><script type="text/javascript" id="wicket-ajax-debug-enable">/*<![CDATA[*/wicketAjaxDebugEnable=true;/*]]]]><![CDATA[>*/</script><script type="text/javascript" id="wicket-ajax-base-url">/*<![CDATA[*/Wicket.Ajax.baseUrl="clock";/*]]]]><![CDATA[>*/</script></head>]]></header-contribution>');

@@ -1843,6 +1843,12 @@
 							$css.attr(this.name, this.value);
 						});
 
+						// browsers may report neither load nor error for other kinds of links
+						if (!/(^|\s)stylesheet(\s|$)/i.test(css.getAttribute("rel"))) {
+							Wicket.Head.addElement(css);
+							return FunctionsExecuter.DONE;
+						}
+
 						var notifyCalled = false;
 						function doNotify() {
 							if (!notifyCalled) {
