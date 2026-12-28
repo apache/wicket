@@ -150,8 +150,8 @@
 			connection.send(undefined);
 
 			assert.deepEqual(last().sent, []);
-			assert.deepEqual(errors, ['[WebSocket.send] Cannot send an empty text message!',
-				'[WebSocket.send] Cannot send an empty text message!']);
+			assert.deepEqual(errors, ['[WebSocket.send] Cannot send a null or undefined text message!',
+				'[WebSocket.send] Cannot send a null or undefined text message!']);
 		});
 
 		test('close passes the code and the reason on', assert => {
@@ -171,6 +171,17 @@
 
 			assert.deepEqual(last().closedWith, [4002, 'done']);
 			assert.notOk('INSTANCE' in Wicket.WebSocket, "the closed connection is still the default one");
+		});
+
+		test('close as an event listener does not pass the event on', assert => {
+			Wicket.WebSocket.createDefaultConnection();
+			last().opened();
+			const button = document.createElement('button');
+			button.addEventListener('click', Wicket.WebSocket.close);
+
+			button.click();
+
+			assert.deepEqual(last().closedWith, [undefined, undefined]);
 		});
 
 		test('a default connection closed by the server can be replaced on /websocket/closed', assert => {

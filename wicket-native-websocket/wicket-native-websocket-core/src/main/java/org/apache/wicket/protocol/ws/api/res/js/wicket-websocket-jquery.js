@@ -143,7 +143,7 @@
 
 		send: function (text) {
 			if (text === undefined || text === null) {
-				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
+				Wicket.Log.error('[WebSocket.send] Cannot send a null or undefined text message!');
 			} else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
 				Wicket.Log.info('[WebSocket.send] Sending: ' + text);
 				this.ws.send(text);
@@ -154,7 +154,12 @@
 
 		close: function (code, reason) {
 			if (this.ws) {
-				this.ws.close(code, reason);
+				// used as an event listener, the first argument is the event
+				if (typeof(code) === 'number') {
+					this.ws.close(code, reason);
+				} else {
+					this.ws.close();
+				}
 				Wicket.Log.info('[WebSocket.close] Connection closed.');
 			} else {
 				Wicket.Log.info('[WebSocket.close] Connection already closed.');

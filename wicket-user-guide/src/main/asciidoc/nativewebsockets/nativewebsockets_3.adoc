@@ -49,7 +49,7 @@ Here is a table of all events that the application can subscribe to:
 |Event name | Arguments | Description
 |/websocket/open | jqEvent | A WebSocket connection has been just opened
 |/websocket/message | jqEvent, message | A message has been received from the server
-|/websocket/closed | jqEvent | A WebSocket connection has been closed
+|/websocket/closed | jqEvent, event | A WebSocket connection has been closed. The _code_ and _reason_ of the browser's close event tell why
 |/websocket/error | jqEvent | An error occurred in the communication. The connection will be closed
 |===
 
@@ -66,11 +66,13 @@ When the default connection closes, because the server closed it or the network 
 
 [source,javascript]
 ----
-Wicket.Event.subscribe("/websocket/closed", function(jqEvent) {
-  setTimeout(Wicket.WebSocket.createDefaultConnection, 5000);
+Wicket.Event.subscribe("/websocket/closed", function(jqEvent, event) {
+  if (event.code !== 1008) {
+    setTimeout(Wicket.WebSocket.createDefaultConnection, 5000);
+  }
 });
 ----
 
-The subscriber waits before reconnecting, so that a server that is down does not receive a stream of handshakes. _'/websocket/closed'_ is published as well when the page closes the connection itself with _Wicket.WebSocket.close()_, and a page that does so has to skip reconnecting then.
+The subscriber waits before reconnecting, so that a server that is down does not receive a stream of handshakes. It does not reconnect after code 1008, with which Wicket refuses a connection, for example because the session has ended or the page has expired: every new connection would be refused in the same way. _'/websocket/closed'_ is published as well when the page closes the connection itself with _Wicket.WebSocket.close()_, and a page that does so has to skip reconnecting then.
 
 
