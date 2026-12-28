@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.ws;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.Page;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnectionFilter;
 import org.apache.wicket.protocol.ws.api.IWebSocketSession;
@@ -36,7 +37,6 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.util.lang.Args;
-import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -402,7 +402,7 @@ public class WebSocketSettings
 		if (baseUrl.get() == null)
 		{
 			Url _baseUrl = RequestCycle.get().getUrlRenderer().getBaseUrl();
-			return Strings.escapeMarkup(_baseUrl.toString());
+			return JavaScriptUtils.escapeQuotes(_baseUrl.toString());
 		}
 		return baseUrl.get();
 	}

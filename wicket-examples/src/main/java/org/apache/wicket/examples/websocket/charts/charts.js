@@ -14,92 +14,62 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-google.load("visualization", "1", {
-	packages:["corechart"]
-});
+(function () {
+	'use strict';
 
-google.setOnLoadCallback(drawChart);
+	const COMPANIES = ['Company 1', 'Company 2'];
+	const MAX_YEARS = 20;
 
-function drawChart() {
+	// where WebSocketChart.html draws the axes
+	const PLOT = { left: 45, top: 30, width: 585, height: 200, maxPrice: 1500 };
 
-	var options = {
-		title: 'Stock prices'
+	const records = [{ year: '1999', prices: [0, 0] }];
+
+	const addPrice = ({ year, field, value }) => {
+		let record = records.find(candidate => candidate.year === year);
+		if (!record) {
+			record = { year, prices: [...records[records.length - 1].prices] };
+			records.push(record);
+		}
+		record.prices[COMPANIES.indexOf(field)] = value;
+
+		if (records.length > MAX_YEARS) {
+			records.shift();
+		}
 	};
 
-	var rawData = [
-		['Year', 'Company 1', 'Company 2'],
-		["1999", 0, 0]
-	];
-
-	var chart;
-
-	/**
-	 * (Re)Initializes the chart
-	 */
-	var updateChart = function() {
-		var data = google.visualization.arrayToDataTable(rawData);
-		if (chart) {
-			chart.clearChart();
-		} else {
-			chart = new google.visualization.LineChart(Wicket.$('chart_div'));
-		}
-		chart.draw(data, options);
+	const drawLine = company => {
+		const step = PLOT.width / Math.max(records.length - 1, 1);
+		const points = records.map((record, index) => {
+			const x = PLOT.left + index * step;
+			const y = PLOT.top + PLOT.height * (1 - record.prices[company] / PLOT.maxPrice);
+			return `${x},${y}`;
+		});
+		Wicket.$(`chart_line_${company + 1}`).setAttribute('points', points.join(' '));
 	};
 
-	/**
-	 * Updates the chart data by updating or appending the new data pushed by the server
-	 *
-	 * @param data the new data pushed by the server
-	 */
-	var updateChartData = function(data) {
-
-		// the index of the column which data will be updated. Either 1 (Company 1) or 2 (Company 2)
-		var columnIndex = rawData[0].indexOf(data.field);
-
-		var replaced = false;
-
-		// look whether there is already a record for that year and update the data for the company
-		for (var r = 1; r < rawData.length; r++) {
-			var oldRecord = rawData[r];
-			if (oldRecord[0] === data.year) {
-				oldRecord[columnIndex] = data.value;
-				replaced = true;
-				break;
-			}
-		}
-
-		if (!replaced) {
-			// there is no update, so append the new data
-
-			// the data of the last appended record
-			var lastRecord = rawData[rawData.length - 1];
-
-			// the new record that keeps the same data as the last one but updates the value for the updated company
-			var newRecord = [data.year, lastRecord[1], lastRecord[2]];
-			newRecord[columnIndex] = data.value;
-			rawData.push(newRecord);
-		}
-
-		if (rawData.length > 20) {
-			// show at most 20 years back. The first record is special (the headers), so cut the second one
-			rawData.splice(1, 1);
-		}
-
-		updateChart();
+	const createRow = record => {
+		const row = document.createElement('tr');
+		[record.year, ...record.prices].forEach(value => {
+			row.insertCell().textContent = value;
+		});
+		return row;
 	};
 
-	Wicket.Event.subscribe("/websocket/open", function(jqEvent) {
-		// show the initial state of the chart
-		updateChart();
-	});
+	const updateChart = () => {
+		COMPANIES.forEach((name, company) => drawLine(company));
+		Wicket.$('chart_first_year').textContent = records[0].year;
+		Wicket.$('chart_last_year').textContent = records[records.length - 1].year;
+		Wicket.$('chart_records').replaceChildren(...records.map(createRow));
+	};
 
-	Wicket.Event.subscribe("/websocket/message", function(jqEvent, message) {
-		// new record is pushed by the server
+	Wicket.Event.subscribe('/websocket/open', updateChart);
 
-		var record = JSON.parse(message);
+	Wicket.Event.subscribe('/websocket/message', (jqEvent, message) => {
+		const record = JSON.parse(message);
 		if (record && record.year) {
-			updateChartData(record);
+			addPrice(record);
+			updateChart();
 		}
 	});
-
-}
+})();

@@ -79,6 +79,53 @@ public class FilesTest
 	}
 
 	/**
+	 * Tests for {@link Files#cleanupFilename(String)}
+	 */
+	@Test
+	public void cleanupFilenameReplacesUnsupportedCharacters()
+	{
+		assertEquals("report.2026.pdf", Files.cleanupFilename("report.2026.pdf"));
+		assertEquals(".htaccess", Files.cleanupFilename(".htaccess"));
+		assertEquals("a..b", Files.cleanupFilename("a..b"));
+		assertEquals("a..", Files.cleanupFilename("a.."));
+		assertEquals("a ", Files.cleanupFilename("a "));
+		assertEquals("caf\u00e9.txt", Files.cleanupFilename("caf\u00e9.txt"));
+		assertEquals("\u00a0", Files.cleanupFilename("\u00a0"));
+		assertEquals("a_b_c_d_e", Files.cleanupFilename("a/b\\c:d,e"));
+		assertEquals("", Files.cleanupFilename(""));
+	}
+
+	/**
+	 * Tests for {@link Files#cleanupFilename(String)}
+	 */
+	@Test
+	public void cleanupFilenameReplacesControlCharacters()
+	{
+		assertEquals("a_b_c_d_e_f_g", Files.cleanupFilename("a\0b\rc\nd\te\u007ff\u0085g"));
+	}
+
+	/**
+	 * Tests for {@link Files#cleanupFilename(String)}
+	 * 
+	 * @throws IOException
+	 */
+	@Test
+	public void cleanupFilenameKeepsDotNamesInsideTheFolder(@TempDir Path tempDir)
+		throws IOException
+	{
+		java.io.File folder = tempDir.toFile().getCanonicalFile();
+
+		for (String name : new String[] { ".", "..", "...", ".. ", " " })
+		{
+			String cleaned = Files.cleanupFilename(name);
+
+			assertEquals("_".repeat(name.length()), cleaned);
+			assertEquals(folder, new java.io.File(folder, cleaned).getCanonicalFile()
+				.getParentFile(), "'" + name + "' should name a file in the folder");
+		}
+	}
+
+	/**
 	 * @return a reference to a file, without creating it !
 	 * @throws IOException
 	 */

@@ -394,30 +394,35 @@ production; it is out of scope for the same reason the examples are (see
 ### Serialized data is trusted
 
 Wicket serializes page instances and session data to its page store. Java
-deserialization is not a safe operation on untrusted input, and by default
-Wicket's page store does not defend against it. Treat the page store and the
-session store as trusted, private storage: do not point them at storage that
-untrusted parties can write to, and do not accept externally supplied
+deserialization is not a safe operation on untrusted input. Treat the page store
+and the session store as trusted, private storage: do not point them at storage
+that untrusted parties can write to, and do not accept externally supplied
 serialized page or session data.
 
-The partial exception is a page store configured with encryption
-(`StoreSettings#setEncrypted(true)`). Every `ICryptScheme` Wicket ships is
+The partial exception is a page store with encryption
+(`StoreSettings#setEncrypted(boolean)`), which is on by default from Wicket 12
+on. In Wicket 10 and 11 it is off by default, and a page store without it does
+not defend against changed data. Every `ICryptScheme` Wicket ships is
 authenticated (AEAD), so encrypted pages are tamper-evident as well as
-confidential: modified or substituted bytes fail to decrypt and the page is
-treated as absent instead of being handed to the deserializer. Each page is
-additionally bound to the page id it was stored under, so a stored page cannot
-be replayed as a different one. The scheme marker prefixing each ciphertext is
-authenticated too, and is refused unless it is one of the schemes accepted by
-`SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot force
-decryption with a weaker scheme.
+confidential: modified bytes, and bytes from another session, fail to decrypt
+and the page is treated as absent instead of being handed to the deserializer.
+Each page is additionally bound to the page id it was stored under, so a stored
+page cannot be replayed as a different one. The scheme marker prefixing each
+ciphertext is authenticated too, and is refused unless it is one of the schemes
+accepted by `SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot
+force decryption with a weaker scheme.
 
-Three limits on that exception are worth stating. The key lives in the user's
+Five limits on that exception are worth stating. The key lives in the user's
 session, so this protects the stored pages against a party who can read or
 write the store, not against one who already controls the session. It covers
 the page store only — the container's session store, and anything else holding
-serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
+serialized Wicket data, remains trusted storage. A custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
+Encryption also does not detect that a stored page was replaced by an older
+version of the same page from the same session, so a party who can write to the
+store can return a page to an earlier state. And it covers the contents of a
+page only: its id, size and class name can remain readable in the store.
 
 For defence in depth on the deserialization path itself, applications using
 `JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
@@ -546,6 +551,20 @@ mappers select a listener, so it cannot guarantee that a request invokes only
 the listener its URL was issued for. The listener decides on the request
 handler the URL was mapped to, which holds regardless of which mappers are
 installed and how they encode their URLs.
+
+### Restrictions follow the component hierarchy, not the markup
+
+A client cannot invoke a listener of a component, or submit a value for it, when that
+component or one of its parents is hidden, disabled, or denied by the
+`IAuthorizationStrategy`. The parents are those in the component hierarchy, as
+`Component#getParent()` returns them.
+
+A `TransparentWebMarkupContainer` and a `wicket:enclosure` can have components in their
+markup that are not their children. When such a container is hidden, these components
+are not rendered, but they are not restricted either: their listeners can still be
+invoked. This is documented on both classes and is not treated as a vulnerability. An
+application has to restrict the components themselves, or make them children of the
+container.
 
 ### `CryptoMapper` is not an authorization mechanism
 
