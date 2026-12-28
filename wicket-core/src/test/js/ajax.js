@@ -1774,6 +1774,24 @@ Wicket.Event.add(window, 'domready', function() {
 			next();
 		});
 
+		test('redirect() refuses a javascript: URL when an element hides a property of the document.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			assert.expect(2);
+			const img = document.createElement('img');
+			img.name = 'baseURI';
+			document.body.appendChild(img);
+			assert.equal(document.baseURI, img, 'The element hides document.baseURI');
+
+			delete window.redirectedToScript;
+			Wicket.Ajax.redirect('javascript:window.redirectedToScript=1');
+			setTimeout(function() {
+				img.remove();
+				assert.equal(window.redirectedToScript, undefined, 'No script is run');
+				done();
+			}, 50);
+		});
+
 		test('redirect() still follows other URLs.', assert => {
 			const originalHash = window.location.hash;
 

@@ -2116,8 +2116,8 @@
 		 */
 		_isScriptUrl: function(url) {
 			try {
-				return new URL(url, document.baseURI).protocol === "javascript:"; // jshint ignore:line
-			} catch (ignore) { // not a valid url, so not a script either
+				return new URL(url).protocol === "javascript:"; // jshint ignore:line
+			} catch (ignore) { // a relative or invalid url, so not a script
 				return false;
 			}
 		},
