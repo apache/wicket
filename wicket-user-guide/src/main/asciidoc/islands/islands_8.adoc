@@ -50,6 +50,20 @@ The JSON is escaped for the `<script>` element it is written into: `<`, `>`, `&`
 U+2029 become `\u` escapes, so the props cannot end the element or open a comment, whatever they
 contain.
 
+The page properties, which every page with islands carries in a meta tag (see
+<<_page_properties,Page properties>>), are public in the same way. Never add a secret to them with
+_IslandSettings#setPageProperty_.
+
+The body of an island's tag, which the peer's root shows until the peer is mounted, is the page's
+own markup, written as is, like any other static markup of the page.
+
+=== What canMount decides
+
+A _canMount_ function (see <<_before_the_peer_is_mounted,Before the peer is mounted>>) decides
+what is shown, not what is sent. The props of an island it refuses are in the page source all the
+same. Whatever a user may not see, the server must not render: hide the island with
+_setVisible(false)_, or authorize the island or its page.
+
 === Everything from the browser is untrusted
 
 Call payloads and the values of form islands come from the browser. They are converted into the
@@ -62,9 +76,10 @@ and markup in it must be sanitized, as described above.
 
 === Page-bound calls
 
-A page-bound call is a listener invocation on the page, so the usual protection applies. Where
-the application uses _ResourceIsolationRequestCycleListener_, another site cannot invoke it, and
-the island's visibility, enabled state and authorization are checked as for any Ajax behavior.
+A page-bound call is a listener invocation on the page, so the usual protection applies. Unless
+the application turns off _ResourceIsolationRequestCycleListener_, which _WebApplication_
+registers by default, another site cannot invoke it, and the island's visibility, enabled state
+and authorization are checked as for any Ajax behavior.
 
 The island state carries a fixed set of Ajax attributes rather than the behavior's full ones. Ajax
 call listeners and preconditions that an application adds to every Ajax behavior are rendered as

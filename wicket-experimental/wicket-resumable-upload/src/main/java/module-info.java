@@ -23,7 +23,7 @@ module org.apache.wicket.upload.resumable {
     requires org.apache.wicket.util;
     requires org.apache.wicket.request;
     requires org.apache.wicket.core;
-    requires org.danekja.jdk.serializable.functional;
+    requires transitive org.apache.wicket.tus;
 
     exports org.apache.wicket.upload.resumable;
 

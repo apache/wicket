@@ -32,6 +32,12 @@ export interface WicketIsland {
 	 * {@link WicketIslandsOptions.adapter} when absent.
 	 */
 	adapter?: string;
+
+	/**
+	 * The module deciding whether islands of this type are shown, relative to Vite's root; the
+	 * plugin's {@link WicketIslandsOptions.canMount} when absent.
+	 */
+	canMount?: string;
 }
 
 export interface WicketIslandsOptions {
@@ -49,6 +55,15 @@ export interface WicketIslandsOptions {
 	 * plain component keeps the module eligible for the framework's hot reload.
 	 */
 	adapter?: string;
+
+	/**
+	 * The module deciding whether an island is shown, relative to Vite's root, for the islands
+	 * that name none of their own: its default export is a `CanMount` function, which the
+	 * adapter's `defineIsland` receives. Typically one application-wide check, such as the
+	 * user's rights. It decides what is shown, not what is sent: whatever the user may not see,
+	 * Wicket must not render. Needs an adapter.
+	 */
+	canMount?: string;
 
 	/**
 	 * Code run before any island module in development, e.g. React Fast Refresh's preamble.

@@ -29,9 +29,10 @@ import org.apache.wicket.request.cycle.RequestCycle;
  */
 public class CSPNonceHeaderResponseDecorator extends DecoratingHeaderResponse
 {
-	private final ContentSecurityPolicySettings settings;
+	private final ContentSecurityPolicySettings<?> settings;
 
-	public CSPNonceHeaderResponseDecorator(IHeaderResponse real, ContentSecurityPolicySettings settings)
+	public CSPNonceHeaderResponseDecorator(IHeaderResponse real,
+		ContentSecurityPolicySettings<?> settings)
 	{
 		super(real);
 
@@ -41,20 +42,21 @@ public class CSPNonceHeaderResponseDecorator extends DecoratingHeaderResponse
 	@Override
 	public void render(HeaderItem item)
 	{
-		if (settings.isNonceEnabled())
+		super.render(settings.isNonceEnabled() ? withNonce(item) : item);
+	}
+
+	private HeaderItem withNonce(HeaderItem item)
+	{
+		if (item instanceof IWrappedHeaderItem wrapper)
 		{
-			HeaderItem checkitem = item;
-			while (checkitem instanceof IWrappedHeaderItem)
-			{
-				checkitem = ((IWrappedHeaderItem) checkitem).getWrapped();
-			}
-
-			if (checkitem instanceof AbstractCspHeaderItem)
-			{
-				((AbstractCspHeaderItem) checkitem).setNonce(settings.getNonce(RequestCycle.get()));
-			}
+			HeaderItem wrapped = wrapper.getWrapped();
+			HeaderItem withNonce = withNonce(wrapped);
+			return withNonce == wrapped ? item : wrapper.wrap(withNonce);
 		}
-
-		super.render(item);
+		if (item instanceof AbstractCspHeaderItem cspItem)
+		{
+			return cspItem.withNonce(settings.getNonce(RequestCycle.get()));
+		}
+		return item;
 	}
 }

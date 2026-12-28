@@ -52,7 +52,7 @@ class IslandDevServerTest extends IslandTestCase
 	@Test
 	void rendersTheCspNonceForVite()
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 
 		tester.startPage(IslandTestPage.class);
 

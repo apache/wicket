@@ -217,6 +217,8 @@ public class Url implements Serializable
 	 * @param url
 	 *            absolute or relative url with query string
 	 * @return Url object
+	 * @throws NumberFormatException
+	 *             if the url has a port that is not a number
 	 */
 	public static Url parse(final CharSequence url)
 	{
@@ -230,6 +232,8 @@ public class Url implements Serializable
 	 *            absolute or relative url with query string
 	 * @param charset
 	 * @return Url object
+	 * @throws NumberFormatException
+	 *             if the url has a port that is not a number
 	 */
 	public static Url parse(CharSequence _url, Charset charset)
 	{
@@ -245,6 +249,8 @@ public class Url implements Serializable
 	 * @param isFullHint
 	 *            a hint whether to try to parse the protocol, host and port part of the url
 	 * @return Url object
+	 * @throws NumberFormatException
+	 *             if the url has a port that is not a number
 	 */
 	public static Url parse(CharSequence _url, Charset charset, boolean isFullHint)
 	{
@@ -1072,7 +1078,8 @@ public class Url implements Serializable
 	 * Makes this url the result of resolving the {@code relative} url against this url.
 	 * <p>
 	 * Segments will be properly resolved, handling any {@code ..} references, while the query
-	 * parameters will be completely replaced with {@code relative}'s query parameters.
+	 * parameters and the fragment will be completely replaced with {@code relative}'s query
+	 * parameters and fragment.
 	 * </p>
 	 * <p>
 	 * For example:
@@ -1145,6 +1152,8 @@ public class Url implements Serializable
 		// replace query params with the ones from relative
 		parameters.clear();
 		parameters.addAll(relative.getQueryParameters());
+
+		fragment = relative.getFragment();
 	}
 
 	/**

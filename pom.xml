@@ -119,6 +119,7 @@
 		<module>archetypes/quickstart</module>
 		<module>testing/wicket-common-tests</module>
 		<module>testing/wicket-js-tests</module>
+		<module>testing/wicket-browser-tests</module>
 		<module>wicket-native-websocket</module>
 		<module>wicket-bean-validation</module>
 		<module>wicket-user-guide</module>
@@ -168,10 +169,10 @@
 		<commons-lang3.version>3.22.0</commons-lang3.version>
 		<guice.version>7.0.0</guice.version>
 		<el-impl.version>2.2.1-b05</el-impl.version>
-		<error_prone_annotations.version>2.53.0</error_prone_annotations.version>
+		<error_prone_annotations.version>2.54.0</error_prone_annotations.version>
 		<forbiddenapis.version>3.11</forbiddenapis.version>
 		<jacoco.version>0.8.16</jacoco.version>
-		<jackson.version>3.3.0</jackson.version>
+		<jackson.version>3.3.1</jackson.version>
 		<jakarta.annotation-api.version>3.0.0</jakarta.annotation-api.version>
 		<jakarta.cdi-api.version>5.0.0</jakarta.cdi-api.version>
 		<jakarta.el.version>4.0.2</jakarta.el.version>
@@ -195,12 +196,12 @@
 		<mockito.version>5.25.0</mockito.version>
 		<objenesis.version>3.6</objenesis.version>
 		<openjson.version>1.0.13</openjson.version>
-		<owasp-java-html-sanitizer.version>20261110.1</owasp-java-html-sanitizer.version>
-		<selenium.version>4.54.0</selenium.version>
+		<owasp-java-html-sanitizer.version>20261223.1</owasp-java-html-sanitizer.version>
+		<selenium.version>4.55.0</selenium.version>
 		<slf4j.version>2.0.20</slf4j.version>
-		<spring.version>7.1.0</spring.version>
+		<spring.version>7.1.1</spring.version>
 		<wagon-ssh-external.version>3.5.3</wagon-ssh-external.version>
-		<weld.version>7.0.0.Final</weld.version>
+		<weld.version>7.0.1.Final</weld.version>
 		<velocity-engine-core.version>2.5</velocity-engine-core.version>
 		<jspecific.version>1.0.1</jspecific.version>
 
@@ -213,14 +214,14 @@
 		<bom-builder3.version>1.3.4</bom-builder3.version>
 		<build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
 		<frontend-maven-plugin.version>2.0.2</frontend-maven-plugin.version>
-		<japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
+		<japicmp-maven-plugin.version>1.0.0</japicmp-maven-plugin.version>
 		<maven-archetype-plugin.version>3.4.1</maven-archetype-plugin.version>
 		<maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
 		<maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
 		<maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
 		<maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
 		<maven-eclipse-plugin.version>2.10</maven-eclipse-plugin.version>
-		<maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
+		<maven-enforcer-plugin.version>3.8.0</maven-enforcer-plugin.version>
 		<maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
 		<maven-install-plugin.version>3.2.0</maven-install-plugin.version>
 		<maven-invoker-plugin.version>3.10.1</maven-invoker-plugin.version>
@@ -230,8 +231,8 @@
 		<maven-release-plugin.version>3.3.1</maven-release-plugin.version>
 		<maven-remote-resources-plugin.version>3.3.0</maven-remote-resources-plugin.version>
 		<maven-resources-plugin.version>3.5.0</maven-resources-plugin.version>
-		<maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
-		<maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+		<maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
+		<maven-source-plugin.version>3.5.0</maven-source-plugin.version>
 		<maven-toolchains-plugin.version>3.3.0</maven-toolchains-plugin.version>
 		<maven-war-plugin.version>3.5.1</maven-war-plugin.version>
 
@@ -410,12 +411,6 @@
 			</dependency>
 			<dependency>
 				<groupId>org.apache.wicket</groupId>
-				<artifactId>wicket-commons-fileupload</artifactId>
-				<version>10.0.0-M2-SNAPSHOT</version>
-				<type>jar</type>
-			</dependency>
-			<dependency>
-				<groupId>org.apache.wicket</groupId>
 				<artifactId>wicket-core</artifactId>
 				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
@@ -530,6 +525,12 @@
 			<dependency>
 				<groupId>org.apache.wicket.experimental.wicket12</groupId>
 				<artifactId>wicket-resumable-upload</artifactId>
+				<version>12.0.0-SNAPSHOT</version>
+				<type>jar</type>
+			</dependency>
+			<dependency>
+				<groupId>org.apache.wicket.experimental.wicket12</groupId>
+				<artifactId>wicket-tus</artifactId>
 				<version>12.0.0-SNAPSHOT</version>
 				<type>jar</type>
 			</dependency>
@@ -674,6 +675,12 @@
 			</dependency>
 			<dependency>
 				<groupId>org.eclipse.jetty</groupId>
+				<artifactId>jetty-alpn-java-server</artifactId>
+				<version>${jetty.version}</version>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.jetty</groupId>
 				<artifactId>jetty-jmx</artifactId>
 				<version>${jetty.version}</version>
 				<scope>test</scope>
@@ -709,6 +716,12 @@
 						<artifactId>jakarta.enterprise.lang-model</artifactId>
 					</exclusion>
 				</exclusions>
+			</dependency>
+			<dependency>
+				<groupId>org.eclipse.jetty.http2</groupId>
+				<artifactId>jetty-http2-server</artifactId>
+				<version>${jetty.version}</version>
+				<scope>test</scope>
 			</dependency>
 			<dependency>
 				<groupId>org.glassfish</groupId>
@@ -1128,7 +1141,7 @@
 							<configuration>
 								<rules>
 									<requireMavenVersion>
-										<version>3.6.0</version>
+										<version>3.9.0</version>
 									</requireMavenVersion>
 								</rules>
 							</configuration>
@@ -1161,12 +1174,12 @@
 						<dependency>
 							<groupId>com.sun.xml.bind</groupId>
 							<artifactId>jaxb-core</artifactId>
-							<version>4.0.9</version>
+							<version>4.0.10</version>
 						</dependency>
 						<dependency>
 							<groupId>com.sun.xml.bind</groupId>
 							<artifactId>jaxb-impl</artifactId>
-							<version>4.0.9</version>
+							<version>4.0.10</version>
 						</dependency>
 						<dependency>
 							<groupId>javax.activation</groupId>

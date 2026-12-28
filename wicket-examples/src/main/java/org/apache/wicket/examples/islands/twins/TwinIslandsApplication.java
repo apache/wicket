@@ -43,7 +43,7 @@ public class TwinIslandsApplication extends WicketExampleApplication
 		super.init();
 
 		// the policy Svelte creates for the templates of its compiled components
-		getCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "svelte-trusted-html");
+		getPageCspSettings().blocking().add(CSPDirective.TRUSTED_TYPES, "svelte-trusted-html");
 
 		IslandSettings islands = IslandSettings.install(this);
 
@@ -51,7 +51,7 @@ public class TwinIslandsApplication extends WicketExampleApplication
 		if (devServer != null && usesDevelopmentConfig())
 		{
 			islands.setDevServerUrl(devServer);
-			getCspSettings().blocking()
+			getPageCspSettings().blocking()
 				.add(CSPDirective.CONNECT_SRC, devServer, devServer.replaceFirst("^http", "ws"));
 		}
 	}

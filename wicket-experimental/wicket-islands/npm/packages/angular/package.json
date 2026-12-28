@@ -1,0 +1,71 @@
+{
+  "name": "@apache-wicket/islands-angular",
+  "version": "12.0.0-SNAPSHOT",
+  "description": "Angular adapter of Wicket Islands: mounts Angular components as peers of Wicket components",
+  "keywords": [
+    "apache-wicket",
+    "wicket",
+    "islands",
+    "angular"
+  ],
+  "homepage": "https://wicket.apache.org",
+  "bugs": "https://github.com/apache/wicket/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apache/wicket.git",
+    "directory": "wicket-experimental/wicket-islands/npm/packages/angular"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./register": {
+      "types": "./dist/register.d.mts",
+      "default": "./dist/register.mjs"
+    },
+    "./forms": {
+      "types": "./dist/forms.d.mts",
+      "default": "./dist/forms.mjs"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.mts",
+      "default": "./dist/testing.mjs"
+    },
+    "./cdk": {
+      "types": "./dist/cdk.d.mts",
+      "default": "./dist/cdk.mjs"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "npm run build && node ../../scripts/copy.mjs . ../../LICENSE ../../../../../NOTICE"
+  },
+  "peerDependencies": {
+    "@angular/cdk": "^22.0.0",
+    "@angular/common": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "@angular/forms": "^22.0.0",
+    "@angular/platform-browser": "^22.0.0",
+    "@apache-wicket/islands": "12.0.0-SNAPSHOT",
+    "rxjs": "^6.5.3 || ^7.4.0"
+  },
+  "peerDependenciesMeta": {
+    "@angular/cdk": {
+      "optional": true
+    },
+    "@angular/forms": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

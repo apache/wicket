@@ -17,11 +17,22 @@
 
 import { getContext, mount, onDestroy, unmount, type Component } from 'svelte';
 import { readable, type Readable, type Writable } from 'svelte/store';
-import type { FormBinding, FormState, IslandCallError, IslandContext,
-	IslandModule } from '@apache-wicket/islands';
+import { mountWhenReady, type CanMount, type FormBinding, type FormState, type IslandCallError,
+	type IslandContext, type IslandModule } from '@apache-wicket/islands';
 
 export { IslandCallError, cspNonce } from '@apache-wicket/islands';
-export type { FormState, IslandCallErrorKind } from '@apache-wicket/islands';
+export type { CanMount, FormState, IslandCallErrorKind } from '@apache-wicket/islands';
+
+/**
+ * How an island is mounted.
+ */
+export interface IslandOptions {
+	/**
+	 * Decides whether the island is shown. The island stays empty until it answers, keeping a
+	 * placeholder the server rendered, and stays empty for good if it refuses.
+	 */
+	canMount?: CanMount;
+}
 
 const BINDING = Symbol('wicket-islands-svelte');
 
@@ -40,33 +51,42 @@ interface Binding {
  * export default defineIsland(TreasureHint);
  * ```
  */
-export function defineIsland<P extends Props>(component: Component<P>): IslandModule<P> {
+export function defineIsland<P extends Props>(component: Component<P>,
+	options?: IslandOptions): IslandModule<P> {
 	return {
 		mount(root, context) {
-			const props = $state(copy(context.props));
-			const binding: Binding = {
-				context: context as IslandContext<unknown>,
-				updates: new Set()
-			};
-			const instance = mount(component, {
-				target: root,
-				props: props as P,
-				context: new Map([[BINDING, binding]])
-			});
-			return {
-				update(next) {
-					for (const name of Object.keys(props)) {
-						if (!next || !Object.hasOwn(next, name)) {
-							delete props[name];
+			const canMount = options?.canMount;
+			return mountWhenReady(root, context, {
+				prepare: () => canMount
+					? allows(canMount(context as IslandContext<unknown>))
+					: true,
+				create: (_, initial) => {
+					const props = $state(copy(initial));
+					const binding: Binding = {
+						context: context as IslandContext<unknown>,
+						updates: new Set()
+					};
+					const instance = mount(component, {
+						target: root,
+						props: props as P,
+						context: new Map([[BINDING, binding]])
+					});
+					return {
+						update(next) {
+							for (const name of Object.keys(props)) {
+								if (!next || !Object.hasOwn(next, name)) {
+									delete props[name];
+								}
+							}
+							Object.assign(props, next);
+							binding.updates.forEach(listener => listener());
+						},
+						unmount() {
+							void unmount(instance);
 						}
-					}
-					Object.assign(props, next);
-					binding.updates.forEach(listener => listener());
-				},
-				unmount() {
-					void unmount(instance);
+					};
 				}
-			};
+			});
 		}
 	};
 }
@@ -259,4 +279,10 @@ function binding(name: string): Binding {
 			`${name}() can only be used while a component passed to defineIsland() initializes.`);
 	}
 	return found;
+}
+
+function allows(answer: boolean | PromiseLike<boolean>): boolean | PromiseLike<boolean> {
+	return typeof (answer as PromiseLike<boolean> | null)?.then === 'function'
+		? Promise.resolve(answer).then(Boolean)
+		: Boolean(answer);
 }

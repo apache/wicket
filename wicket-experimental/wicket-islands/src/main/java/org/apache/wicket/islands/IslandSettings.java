@@ -17,9 +17,13 @@
 package org.apache.wicket.islands;
 
 import java.io.InputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Pattern;
 
 import org.apache.wicket.Application;
@@ -33,6 +37,7 @@ import org.apache.wicket.islands.modules.ViteManifest;
 import org.apache.wicket.islands.modules.ViteDevServerModuleLoader;
 import org.apache.wicket.islands.modules.ViteManifestModuleLoader;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
+import org.apache.wicket.islands.serializer.IslandSerializationException;
 import org.apache.wicket.islands.serializer.JacksonIslandSerializer;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.resource.IResource;
@@ -72,11 +77,23 @@ public class IslandSettings
 	public static final String LIBRARY_MOUNT_PATH = "wicket-islands-library";
 
 	/**
+	 * The path the files of a {@linkplain #addBuild(String, String) build} are served under,
+	 * followed by the build's name.
+	 */
+	public static final String BUILD_MOUNT_PATH = "wicket-islands-build";
+
+	/**
 	 * The path page-less endpoints are served under.
 	 */
 	public static final String ENDPOINT_PATH = "wicket-islands-call";
 
 	private static final Pattern LIBRARY_NAME = Pattern.compile("[A-Za-z0-9_-]+");
+
+	/**
+	 * The names of the page properties every page with islands has.
+	 */
+	static final Set<String> STANDARD_PAGE_PROPERTIES = Set.of("contextPath", "filterPath",
+		"locale", "development");
 
 	private static final MetaDataKey<IslandSettings> KEY = new MetaDataKey<>()
 	{
@@ -108,6 +125,10 @@ public class IslandSettings
 	private final Map<String, ViteManifestModuleLoader> libraries = new ConcurrentHashMap<>();
 
 	private final Map<String, String> libraryTypes = new ConcurrentHashMap<>();
+
+	private final List<IslandBuild> builds = new CopyOnWriteArrayList<>();
+
+	private final SortedMap<String, Object> pageProperties = new ConcurrentSkipListMap<>();
 
 	/**
 	 * Installs the settings in an application, mounts the resource serving the built files,
@@ -187,6 +208,66 @@ public class IslandSettings
 	}
 
 	/**
+	 * Adds an entry to the properties of every page with islands, which the peers read with
+	 * {@code pageProperties()}, next to the standard ones: {@code contextPath},
+	 * {@code filterPath}, {@code locale} and {@code development}. The value is written by the
+	 * island serializer when a page renders, and has to be one it can write, which is checked
+	 * here: the default serializer writes records, collections, maps, arrays, enums and single
+	 * values such as strings, numbers and dates, and refuses any other class.
+	 * <p>
+	 * <strong>Page properties are public</strong>, like props: they are written into the page,
+	 * where the user can read them. Never put a secret in them, such as a token or a key.
+	 *
+	 * @param name
+	 *            the name of the property, other than a standard one
+	 * @param value
+	 *            the value, or {@code null} to remove the property
+	 * @return this
+	 * @throws IllegalArgumentException
+	 *             if the name is a standard one, or the island serializer cannot write the value
+	 */
+	public IslandSettings setPageProperty(String name, Object value)
+	{
+		Args.notEmpty(name, "name");
+		if (STANDARD_PAGE_PROPERTIES.contains(name))
+		{
+			throw new IllegalArgumentException(
+				"The page property '" + name + "' is a standard one, which islands set themselves");
+		}
+		if (value == null)
+		{
+			pageProperties.remove(name);
+		}
+		else
+		{
+			checkPageProperty(serializer, name, value);
+			pageProperties.put(name, value);
+		}
+		return this;
+	}
+
+	private static void checkPageProperty(IIslandSerializer serializer, String name, Object value)
+	{
+		try
+		{
+			serializer.toJson(value);
+		}
+		catch (IslandSerializationException e)
+		{
+			throw new IllegalArgumentException("The page property '" + name +
+				"' cannot be written by the island serializer: " + e.getMessage(), e);
+		}
+	}
+
+	/**
+	 * @return the page properties the application added, by name
+	 */
+	Map<String, Object> getPageProperties()
+	{
+		return pageProperties;
+	}
+
+	/**
 	 * @return the page-less endpoints of the application
 	 */
 	public PagelessEndpoints getPagelessEndpoints()
@@ -231,10 +312,14 @@ public class IslandSettings
 	 * @param serializer
 	 *            the serializer for props, call payloads and results
 	 * @return {@code this}
+	 * @throws IllegalArgumentException
+	 *             if the serializer cannot write a page property that has been set
 	 */
 	public IslandSettings setSerializer(IIslandSerializer serializer)
 	{
-		this.serializer = Args.notNull(serializer, "serializer");
+		Args.notNull(serializer, "serializer");
+		pageProperties.forEach((name, value) -> checkPageProperty(serializer, name, value));
+		this.serializer = serializer;
 		return this;
 	}
 
@@ -291,15 +376,158 @@ public class IslandSettings
 	}
 
 	/**
+	 * Finds the loader of an island type: the loader of the library providing the type; otherwise
+	 * of the {@linkplain #addBuild(String, String) build} whose manifest has an entry for it;
+	 * otherwise the application's own loader, see {@link #getModuleLoader()}, if its build has an
+	 * entry for it; otherwise the loader of the build serving all other types, if there is one;
+	 * otherwise the application's own loader.
+	 * <p>
+	 * The entries of the application's own build are read from its manifest on the classpath,
+	 * also while its modules come from a Vite dev server. An application that combines a Vite dev
+	 * server with a build serving all other types therefore needs a build of its own islands on
+	 * the classpath, so that their types are known.
+	 *
 	 * @param islandType
 	 *            an island type
-	 * @return the loader of the library providing the type; for any other type the application's
-	 *         loader, see {@link #getModuleLoader()}
+	 * @return the loader
+	 * @throws IllegalStateException
+	 *             if more than one build serves all other types
 	 */
 	public IIslandModuleLoader getModuleLoader(String islandType)
 	{
 		String library = libraryTypes.get(islandType);
-		return library != null ? libraries.get(library) : getModuleLoader();
+		if (library != null)
+		{
+			return libraries.get(library);
+		}
+		for (IslandBuild build : builds)
+		{
+			if (build.names(islandType))
+			{
+				return build.getModuleLoader();
+			}
+		}
+		IIslandModuleLoader own = getModuleLoader();
+		IslandBuild catchAll = findCatchAll();
+		if (catchAll == null || getManifestModuleLoader().hasEntry(islandType))
+		{
+			return own;
+		}
+		return catchAll.getModuleLoader();
+	}
+
+	private IslandBuild findCatchAll()
+	{
+		IslandBuild found = null;
+		for (IslandBuild build : builds)
+		{
+			if (build.isCatchAll())
+			{
+				if (found != null)
+				{
+					throw new IllegalStateException("The island builds '" + found.getName() +
+						"' and '" + build.getName() + "' both serve all island types that no " +
+						"other build names: an application can have only one such build.");
+				}
+				found = build;
+			}
+		}
+		return found;
+	}
+
+	/**
+	 * Adds a build of island modules the application owns next to its own, such as the Angular
+	 * islands of an application whose other islands are built with Vite. Its files are served
+	 * under {@value #BUILD_MOUNT_PATH}{@code /<name>}. The build may have a catch-all entry, as
+	 * the Wicket Islands builder for the Angular CLI writes: it then serves every island type no
+	 * library and no other build names. Unlike a library's, the build's manifest is read when an
+	 * island needs it, so it need not exist yet when the application starts.
+	 *
+	 * <pre>
+	 * IslandSettings.install(this)
+	 * 	.addBuild("angular", "META-INF/wicket-islands-angular/browser")
+	 * 	.setDevServerUrl("http://localhost:4200");
+	 * </pre>
+	 * <p>
+	 * The Angular CLI writes the files of the browser into the subdirectory {@code browser} of
+	 * its output path, which is the build's base path.
+	 *
+	 * @param name
+	 *            the name of the build, used in the URLs of its files: letters, digits, '-' and
+	 *            '_'
+	 * @param basePath
+	 *            the classpath location of the build's output directory, with the manifest in
+	 *            {@value #DEFAULT_MANIFEST_FILE}; a missing trailing slash is added
+	 * @return the build, for further configuration
+	 * @throws IllegalArgumentException
+	 *             if the name is invalid, or another build has it
+	 * @see IslandBuild
+	 */
+	public IslandBuild addBuild(String name, String basePath)
+	{
+		return addBuild(name, basePath, DEFAULT_MANIFEST_FILE);
+	}
+
+	/**
+	 * Adds a build whose manifest is not in the default location.
+	 *
+	 * @param name
+	 *            the name of the build, used in the URLs of its files: letters, digits, '-' and
+	 *            '_'
+	 * @param basePath
+	 *            the classpath location of the build's output directory; a missing trailing slash
+	 *            is added
+	 * @param manifestFile
+	 *            the location of the manifest, relative to the base path
+	 * @return the build, for further configuration
+	 * @see #addBuild(String, String)
+	 */
+	public synchronized IslandBuild addBuild(String name, String basePath, String manifestFile)
+	{
+		Args.notEmpty(name, "name");
+		String directory = directory(Args.notEmpty(basePath, "basePath"));
+		Args.notEmpty(manifestFile, "manifestFile");
+		if (!LIBRARY_NAME.matcher(name).matches())
+		{
+			throw new IllegalArgumentException(
+				"Invalid island build name '" + name + "': use letters, digits, '-' and '_'.");
+		}
+		for (IslandBuild build : builds)
+		{
+			if (build.getName().equals(name))
+			{
+				throw new IllegalArgumentException(
+					"The island build '" + name + "' is added already");
+			}
+		}
+
+		ResourceReference files = new ResourceReference(IslandSettings.class, "build-" + name)
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public IResource getResource()
+			{
+				return new IslandAssetResource(() -> findBuild(name).getManifestModuleLoader());
+			}
+		};
+		IslandBuild build = new IslandBuild(name,
+			new ViteManifestModuleLoader(directory, manifestFile, files));
+		builds.add(build);
+		application.mountResource(BUILD_MOUNT_PATH + "/" + name, files);
+		return build;
+	}
+
+	private IslandBuild findBuild(String name)
+	{
+		for (IslandBuild build : builds)
+		{
+			if (build.getName().equals(name))
+			{
+				return build;
+			}
+		}
+		throw new IllegalStateException("No island build '" + name + "'");
 	}
 
 	/**
@@ -376,7 +604,8 @@ public class IslandSettings
 	 * @throws IllegalArgumentException
 	 *             if the name is invalid, or another library has it
 	 * @throws IllegalStateException
-	 *             if the build has no manifest, or another library provides one of its island types
+	 *             if the build has no manifest, has a catch-all entry, or another library provides
+	 *             one of its island types
 	 */
 	public IslandSettings addLibrary(String name, String basePath)
 	{
@@ -458,6 +687,13 @@ public class IslandSettings
 				"No Vite manifest at '" + manifest + "' on the classpath for island library '" +
 					name + "'");
 		}
-		return ViteManifest.read(in).getEntryNames();
+		ViteManifest read = ViteManifest.read(in);
+		if (read.hasCatchAll())
+		{
+			throw new IllegalStateException("The Vite manifest at '" + manifest +
+				"' of island library '" + name + "' has a catch-all entry '" +
+				ViteManifest.CATCH_ALL + "': a library has to name the island types it provides.");
+		}
+		return read.getEntryNames();
 	}
 }

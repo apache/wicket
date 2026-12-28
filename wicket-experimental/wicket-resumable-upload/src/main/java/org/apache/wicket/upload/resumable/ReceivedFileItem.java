@@ -27,6 +27,7 @@ import java.nio.file.StandardCopyOption;
 
 import org.apache.commons.fileupload2.core.FileItem;
 import org.apache.commons.fileupload2.core.FileItemHeaders;
+import org.apache.wicket.tus.ResumableUpload;
 
 /**
  * The file of a resumable upload all of whose bytes arrived, as the

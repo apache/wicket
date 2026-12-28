@@ -70,6 +70,54 @@ describe('Svelte islands', () => {
 		expect(text('#counter1 h1')).toBe('one');
 	});
 
+	it('shows the island once canMount allows it, keeping the placeholder until then', async () => {
+		document.body.innerHTML = host('counter1', 'counter', 'k1', { label: 'one' })
+			.replace('<div data-wicket-island-root></div>',
+				'<div data-wicket-island-root><p class="placeholder">Loading</p></div>');
+		let allow!: (allowed: boolean) => void;
+		const types: string[] = [];
+
+		runtime.register('counter', defineIsland(Counter, {
+			canMount: island => {
+				types.push(island.type);
+				return new Promise<boolean>(resolve => allow = resolve);
+			}
+		}));
+		expect(text('#counter1 .placeholder')).toBe('Loading');
+		allow(true);
+		await settle();
+
+		expect(types).toEqual(['counter']);
+		expect(text('#counter1 .placeholder')).toBeUndefined();
+		expect(text('#counter1 h1')).toBe('one');
+	});
+
+	it('leaves an island canMount refuses empty', async () => {
+		document.body.innerHTML = host('counter1', 'counter', 'k1', { label: 'one' })
+			.replace('<div data-wicket-island-root></div>',
+				'<div data-wicket-island-root><p class="placeholder">Loading</p></div>');
+
+		runtime.register('counter', defineIsland(Counter, { canMount: () => false }));
+		await settle();
+
+		expect(document.querySelector('#counter1 [data-wicket-island-root]')!.childNodes)
+			.toHaveLength(0);
+	});
+
+	it('leaves an island empty when canMount answers without a boolean', async () => {
+		document.body.innerHTML = host('counter1', 'counter', 'k1', { label: 'one' })
+			.replace('<div data-wicket-island-root></div>',
+				'<div data-wicket-island-root><p class="placeholder">Loading</p></div>');
+
+		runtime.register('counter', defineIsland(Counter, {
+			canMount: () => Promise.resolve(undefined as unknown as boolean)
+		}));
+		await settle();
+
+		expect(document.querySelector('#counter1 [data-wicket-island-root]')!.childNodes)
+			.toHaveLength(0);
+	});
+
 	it('keeps the component state when Wicket re-renders the island with new props', () => {
 		document.body.innerHTML = `<div id="panel">${host('counter1', 'counter', 'k1',
 			{ label: 'one' })}</div>`;

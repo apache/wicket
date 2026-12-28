@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "title": "Wicket Islands manifest builder",
+  "type": "object",
+  "properties": {
+    "buildTarget": {
+      "type": "string",
+      "description": "The target whose build the manifest is written for, such as app:build:production. Its build needs statsJson."
+    },
+    "globalCss": {
+      "type": "string",
+      "enum": ["plain", "layered"],
+      "description": "How the global CSS of the styles option is written: as built, or wrapped in the cascade layer wicket-islands.global, which the page's own CSS beats.",
+      "default": "plain"
+    }
+  },
+  "required": ["buildTarget"],
+  "additionalProperties": false
+}

@@ -61,9 +61,9 @@ import org.apache.wicket.util.lang.Args;
  * 
  * For customizing starting text see {@link #RESOURCE_STARTING}.
  * 
- * Implementation detail: Despite being located in an Ajax package, the progress communication is
- * not done via Ajax but with an IFrame instead due to a bug in Webkit based browsers, see
- * WICKET-3202.
+ * Implementation detail: the progress is read with a {@code fetch} of its own, not through
+ * {@code Wicket.Ajax}, so a Content Security Policy of the page has to allow the application in
+ * {@code connect-src}, as the default one does.
  * 
  * @author Andrew Lombardi
  */

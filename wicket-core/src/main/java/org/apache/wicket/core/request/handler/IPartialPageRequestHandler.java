@@ -74,8 +74,11 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 * target.appendJavaScript("var continueCall = Wicket.Ajax.suspendCall(); try { ... } finally { continueCall(); }");
 	 * </pre>
 	 * <strong>Important</strong>: it is recommended to execute your code in try/finally to make sure
-	 * the function is executed even if an error happens in your code, otherwise all following scripts and
-	 * component replacements wont be made.
+	 * the function is executed even if an error happens in your code, otherwise the rest of the
+	 * response is not processed and the Ajax call never completes.
+	 * <p>
+	 * A script that throws an exception does not stop the scripts added after it. The browser reports
+	 * the exception as an uncaught error.
 	 *
 	 * @param javascript
 	 */
@@ -92,8 +95,11 @@ public interface IPartialPageRequestHandler extends IPageRequestHandler
 	 * target.prependJavaScript("var continueCall = Wicket.Ajax.suspendCall(); try { ... } finally { continueCall(); }");
 	 * </pre>
 	 * <strong>Important</strong>: it is recommended to execute your code in try/finally to make sure
-	 * the function is executed even if an error happens in your code, otherwise all following scripts and
-	 * component replacements wont be made.
+	 * the function is executed even if an error happens in your code, otherwise the components are not
+	 * replaced and the Ajax call never completes.
+	 * <p>
+	 * A script that throws an exception does not stop the scripts added after it. The browser reports
+	 * the exception as an uncaught error.
 	 *
 	 * @param javascript
 	 */

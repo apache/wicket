@@ -19,13 +19,13 @@ package org.apache.wicket.markup.html.form.upload;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -71,9 +71,16 @@ class FileUploadServletPartTest extends WicketTestCase
 		assertEquals(Servlet3Part.CONTENT_TYPE, fileUpload.getContentType());
 		assertArrayEquals(Servlet3Part.DATA, IOUtils.toByteArray(fileUpload.getInputStream()));
 
-		assertNull(part.written.get());
-		fileUpload.writeToTempFile();
-		assertNotNull(part.written.get());
+		java.io.File temp = fileUpload.writeToTempFile();
+		try
+		{
+			assertArrayEquals(Servlet3Part.DATA, Files.readAllBytes(temp.toPath()));
+			assertNull(part.written.get(), "the upload was handed to Part#write");
+		}
+		finally
+		{
+			Files.deleteIfExists(temp.toPath());
+		}
 
 		assertFalse(part.deleted.get());
 		fileUpload.delete();

@@ -21,12 +21,14 @@ import static org.apache.wicket.csp.CSPDirective.CHILD_SRC;
 import static org.apache.wicket.csp.CSPDirective.CONNECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.DEFAULT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FONT_SRC;
+import static org.apache.wicket.csp.CSPDirective.FORM_ACTION;
 import static org.apache.wicket.csp.CSPDirective.FRAME_ANCESTORS;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
 import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.REQUIRE_TRUSTED_TYPES_FOR;
+import static org.apache.wicket.csp.CSPDirective.SANDBOX;
 import static org.apache.wicket.csp.CSPDirective.SCRIPT_SRC;
 import static org.apache.wicket.csp.CSPDirective.STYLE_SRC;
 import static org.apache.wicket.csp.CSPDirective.TRUSTED_TYPES;
@@ -42,7 +44,9 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.wicket.request.cycle.RequestCycle;
 
@@ -126,11 +130,23 @@ public class CSPHeaderConfiguration
 	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
-	 * {@code frame-src 'self'} {@code base-uri 'self'}. This will allow most resources to be loaded
-	 * from {@code 'self'} (the current host). Scripts and styles are only allowed when rendered with
-	 * the correct nonce.
+	 * {@code frame-src 'self'} {@code base-uri 'self'} {@code form-action 'self'}, and those of
+	 * {@link #enableStrictEmbeddingProtection()}: {@code frame-ancestors 'self'}
+	 * {@code object-src 'none'}. This will allow most resources to be loaded from {@code 'self'}
+	 * (the current host). Scripts and styles are only allowed when rendered with the correct
+	 * nonce.
 	 * Wicket will automatically add the nonces to the {@code script} and {@code link} (CSS)
 	 * elements and to the headers.
+	 * <p>
+	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
+	 * host. An application that is embedded by another host on purpose adds that host to
+	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
+	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
+	 * before a value is added to it.
+	 * <p>
+	 * With {@code form-action 'self'} a form is only submitted to the current host. An application
+	 * whose forms are submitted to another host, or redirect to one after a submit that is not an
+	 * Ajax request, adds that host to {@link CSPDirective#FORM_ACTION}, or removes the directive.
 	 * <p>
 	 * A {@code report-uri} that is already configured is kept.
 	 *
@@ -146,12 +162,15 @@ public class CSPHeaderConfiguration
 			.add(FONT_SRC, SELF)
 			.add(MANIFEST_SRC, SELF)
 			.add(CHILD_SRC, SELF)
-			.add(BASE_URI, SELF);
+			.add(BASE_URI, SELF)
+			.add(FORM_ACTION, SELF)
+			.enableStrictEmbeddingProtection();
 	}
 
 	/**
 	 * Hardens the CSP configuration by adding {@code frame-ancestors 'self'} to prevent embedding
-	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution.
+	 * (clickjacking) and {@code object-src 'none'} to disable plugin execution. {@link #strict()}
+	 * already has both.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -235,6 +254,39 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
+	 * Adds the {@code sandbox} directive with the given values, which the browser treats like the
+	 * {@code sandbox} attribute of an {@code iframe}: without values, a document served with this
+	 * policy gets an opaque origin, runs no script, submits no form, opens no popup and does not
+	 * navigate the top-level page. Each value lifts one restriction again, for example
+	 * {@link CSPDirectiveSandboxValue#ALLOW_SCRIPTS}, which needs a {@code script-src} that allows
+	 * the scripts as well.
+	 * <p>
+	 * Values the directive already holds are not added again, and a {@code sandbox} without values
+	 * that is already configured takes the values given here. Called without values, the method
+	 * leaves a directive that holds values as it is. Use {@link #remove(CSPDirective)} with
+	 * {@link CSPDirective#SANDBOX} first to drop values. Browsers ignore this directive in a
+	 * {@code Content-Security-Policy-Report-Only} header.
+	 *
+	 * @param values
+	 *            The values to allow in the sandbox, none for a sandbox that allows nothing.
+	 * @return {@code this} for chaining
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration sandbox(CSPDirectiveSandboxValue... values)
+	{
+		List<CSPRenderable> existing = directives.get(SANDBOX);
+		if (values.length == 0)
+		{
+			return existing == null ? add(SANDBOX, CSPDirectiveSandboxValue.EMPTY) : this;
+		}
+		if (existing != null)
+		{
+			existing.remove(CSPDirectiveSandboxValue.EMPTY);
+		}
+		return add(SANDBOX, values);
+	}
+
+	/**
 	 * True when the {@code trusted-types} directive allows the {@value #TRUSTED_TYPES_POLICY}
 	 * policy, by its name or with {@code *}, which makes Wicket's JavaScript create and use that
 	 * policy.
@@ -312,9 +364,9 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Adds the given values to the CSP directive on this configuration. A {@code report-uri} holds
-	 * a single URI, so values for {@link CSPDirective#REPORT_URI} replace the one that is already
-	 * configured.
+	 * Adds the given values to the CSP directive on this configuration. A value the directive
+	 * already holds is not added again. A {@code report-uri} holds a single URI, so values for
+	 * {@link CSPDirective#REPORT_URI} replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -334,7 +386,8 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds a free-form value to a directive for the CSP header. This is primarily meant to used for
-	 * URIs. A {@code report-uri} holds a single URI, so values for {@link CSPDirective#REPORT_URI}
+	 * URIs. A value the directive already holds is not added again. A {@code report-uri} holds a
+	 * single URI, so values for {@link CSPDirective#REPORT_URI}
 	 * replace the one that is already configured.
 	 *
 	 * @param directive
@@ -438,13 +491,19 @@ public class CSPHeaderConfiguration
 				new ClonedCSPValue(this, CSPDirective.CHILD_SRC));
 		}
 		List<CSPRenderable> values = directives.computeIfAbsent(directive, x -> new ArrayList<>());
+		if (values.contains(value))
+		{
+			return;
+		}
 		directive.checkValueForDirective(value, values);
 		values.add(value);
 	}
 
 	/**
 	 * Renders this {@code CSPHeaderConfiguration} into an HTTP header. The returned String will be
-	 * in the form {@code "key1 value1a value1b; key2 value2a; key3 value3a value3b value3c"}.
+	 * in the form {@code "key1 value1a value1b; key2 value2a; key3 value3a value3b value3c"}. A
+	 * directive without values, such as a {@code sandbox} that allows nothing, is rendered as its
+	 * name alone.
 	 *
 	 * @param settings
 	 *            The {@link ContentSecurityPolicySettings} that renders the header.
@@ -452,15 +511,15 @@ public class CSPHeaderConfiguration
 	 *            The current {@link RequestCycle}.
 	 * @return the rendered header.
 	 */
-	public String renderHeaderValue(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String renderHeaderValue(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return directives.entrySet()
 			.stream()
-			.map(e -> e.getKey().getValue() + " "
-				+ e.getValue()
-					.stream()
-					.map(r -> r.render(settings, cycle))
-					.collect(Collectors.joining(" ")))
+			.map(e -> Stream
+				.concat(Stream.of(e.getKey().getValue()),
+					e.getValue().stream().map(r -> r.render(settings, cycle)))
+				.filter(Predicate.not(String::isEmpty))
+				.collect(Collectors.joining(" ")))
 			.collect(Collectors.joining("; "));
 	}
 }

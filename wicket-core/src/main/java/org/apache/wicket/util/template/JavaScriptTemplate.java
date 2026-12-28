@@ -36,6 +36,11 @@ import org.apache.wicket.util.string.Strings;
  * Every {@code </} in the filled-in template is written as {@code <\/}, so that the content
  * cannot close the &lt;script&gt; element.
  * </p>
+ * <p>
+ * The element gets no nonce, so the browser blocks it under the default Content Security Policy.
+ * Use a {@link org.apache.wicket.markup.head.JavaScriptContentHeaderItem} to write the content
+ * with one.
+ * </p>
  * 
  * @author Eelco Hillenius
  * @since 1.2.6

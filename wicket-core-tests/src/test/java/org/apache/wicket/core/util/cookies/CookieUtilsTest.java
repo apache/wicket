@@ -360,4 +360,22 @@ class CookieUtilsTest extends WicketTestCase
 	{
 		return tester.getResponse().getCookies();
 	}
+
+	@Test
+	void aCookieIsHttpOnlyByDefault()
+	{
+		new CookieUtils().save("name", "value");
+
+		assertTrue(getResponseCookies().get(0).isHttpOnly());
+	}
+
+	@Test
+	void aCookieForScriptsIsNotHttpOnly()
+	{
+		CookieDefaults defaults = new CookieDefaults();
+		defaults.setHttpOnly(false);
+		new CookieUtils(defaults).save("name", "value");
+
+		assertFalse(getResponseCookies().get(0).isHttpOnly());
+	}
 }

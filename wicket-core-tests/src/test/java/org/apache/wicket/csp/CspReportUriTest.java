@@ -189,12 +189,12 @@ class CspReportUriTest
 			protected void init()
 			{
 				super.init();
-				configureInInit.accept(getCspSettings().blocking());
+				configureInInit.accept(getPageCspSettings().blocking());
 			}
 		});
 		try
 		{
-			return Map.copyOf(tester.getApplication().getCspSettings().blocking().getDirectives());
+			return Map.copyOf(tester.getApplication().getPageCspSettings().blocking().getDirectives());
 		}
 		finally
 		{

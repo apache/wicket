@@ -26,7 +26,6 @@ import java.nio.charset.Charset;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.UserDefinedFileAttributeView;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -229,24 +228,73 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 
 	private void checkMaxSize(String sessionIdentifier)
 	{
-		File[] files = Files.list(folders.get(sessionIdentifier, true));
-		Arrays.sort(files, new LastModifiedComparator());
+		long maxSize = maxSizePerSession.bytes();
+		if (maxSize == Long.MAX_VALUE)
+		{
+			// the files of a session cannot add up to more than that
+			return;
+		}
+
+		List<PageFile> files = listPageFiles(folders.get(sessionIdentifier, true));
 
 		long total = 0;
-		for (File candidate : files)
+		for (PageFile candidate : files)
+		{
+			total += candidate.length();
+		}
+		if (total <= maxSize)
+		{
+			return;
+		}
+
+		files.sort(PageFile.NEWEST_FIRST);
+
+		total = 0;
+		for (PageFile candidate : files)
 		{
 			total += candidate.length();
 
-			if (total > maxSizePerSession.bytes())
+			if (total > maxSize)
 			{
-				if (!Files.remove(candidate))
+				if (!Files.remove(candidate.file()))
 				{
-					log.warn("cannot remove page data for session {} page {}", sessionIdentifier, candidate.getName());
+					log.warn("cannot remove page data for session {} page {}", sessionIdentifier, candidate.file().getName());
 				}
 			}
 		}
 	}
 
+	/**
+	 * Lists the files in a folder with their modification time and length, each read once.
+	 * <p>
+	 * Other requests of the same session may store pages while the files are sorted, so the
+	 * sort must not read the modification times from disk: a time that changes during the sort
+	 * breaks the contract of the comparator.
+	 */
+	private static List<PageFile> listPageFiles(File folder)
+	{
+		File[] files = Files.list(folder);
+		List<PageFile> pageFiles = new ArrayList<>(files.length);
+		for (File file : files)
+		{
+			pageFiles.add(new PageFile(file, file.lastModified(), file.length()));
+		}
+		return pageFiles;
+	}
+
+	private record PageFile(File file, long lastModified, long length)
+	{
+		static final Comparator<PageFile> NEWEST_FIRST = Comparator
+			.comparingLong(PageFile::lastModified).reversed();
+	}
+
+	/**
+	 * Sorts files by their modification time, newest first. It reads the times from disk on each
+	 * comparison, so a sort can fail when one of them changes meanwhile.
+	 *
+	 * @deprecated no longer used by Wicket: read the time of each file once and sort by those values
+	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public static class LastModifiedComparator implements Comparator<File>
 	{
 		@Override
@@ -277,10 +325,11 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		File folder = folders.get(sessionIdentifier, false);
 		if (folder.exists())
 		{
-			File[] files = Files.list(folder);
-			Arrays.sort(files, new LastModifiedComparator());
-			for (File file : files)
+			List<PageFile> files = listPageFiles(folder);
+			files.sort(PageFile.NEWEST_FIRST);
+			for (PageFile pageFile : files)
 			{
+				File file = pageFile.file();
 				String name = file.getName();
 				if (name.endsWith(FILE_SUFFIX))
 				{
@@ -297,7 +346,7 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 
 					String pageType = getPageType(file);
 
-					pages.add(new PersistedPage(pageId, pageType, file.length()));
+					pages.add(new PersistedPage(pageId, pageType, pageFile.length()));
 				}
 			}
 		}
