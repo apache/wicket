@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,14 +40,20 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.Page;
+import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.core.request.mapper.CryptoMapper;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
@@ -428,6 +435,96 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void crossSiteNavigationToAnEncryptedUrlReloads() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.setRootRequestMapper(
+			new CryptoMapper(application.getRootRequestMapper(), application)));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertRecoveryResponse(sessionIdentifier());
+	}
+
+	@Test
+	void suppressedCrossOriginListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getSecuritySettings()
+			.getResourceIsolationConfiguration()
+			.setDisallowedOutcomeAction(CsrfAction.SUPPRESS));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.clickLink("invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAnExpiredPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("wicket/page?99-1.-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAStaleMountedPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.getApplication().mountPage("mounted", StartPage.class);
+		Page page = tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("mounted?" + page.getPageId() + "-" + (page.getRenderCount() + 1) +
+			".-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginPageReplacedByAnEarlierListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getRequestCycleListeners()
+			.addFirst(new IRequestCycleListener()
+			{
+				@Override
+				public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
+				{
+					if (handler instanceof RenderPageRequestHandler &&
+						"cross-site".equals(((WebRequest)cycle.getRequest())
+							.getHeader(DeviceBoundSessions.FETCH_SITE_HEADER)))
+					{
+						throw new RestartResponseException(StartPage.class);
+					}
+				}
+			}));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
 	void crossOriginSubresourceIsRejectedWithoutEndingSession() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -726,6 +823,22 @@ class DeviceBoundSessionsTest
 		tester.clickLink("ajax", true);
 
 		assertEquals(1, StartPage.AJAX_CLICKS.get());
+		assertSessionEnded();
+	}
+
+	@Test
+	void listenerRequestWithoutTheBoundCookieDoesNotCreateItsPage() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		List<Component> created = new ArrayList<>();
+		tester.getApplication().getComponentInstantiationListeners().add(created::add);
+
+		withoutBoundCookie();
+		tester.setFollowRedirects(false);
+		tester.executeUrl("wicket/bookmarkable/" + StartPage.class.getName() + "?-1.-start");
+
+		assertEquals(List.of(), created);
 		assertSessionEnded();
 	}
 
