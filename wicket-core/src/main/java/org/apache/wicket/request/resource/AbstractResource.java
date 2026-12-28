@@ -47,6 +47,8 @@ import org.apache.wicket.util.io.Streams;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.string.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Convenience resource implementation. The subclass must implement
@@ -57,6 +59,8 @@ import org.apache.wicket.util.string.Strings;
  */
 public abstract class AbstractResource implements IResource
 {
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractResource.class);
+
 	private static final long serialVersionUID = 1L;
 
 	/** header values that are managed internally and must not be set directly */
@@ -678,6 +682,7 @@ public abstract class AbstractResource implements IResource
 		ResourceResponse data = newResourceResponse(attributes);
 
 		boolean writeStarted = false;
+		Throwable failure = null;
 		try
 		{
 			// is resource supposed to be cached?
@@ -713,14 +718,50 @@ public abstract class AbstractResource implements IResource
 		{
 			throw new WicketRuntimeException(iox);
 		}
+		catch (Throwable t)
+		{
+			failure = t;
+			throw t;
+		}
 		finally
 		{
 			if (!writeStarted)
 			{
 				takeRangeNotSatisfiable();
-				if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
+				discardWriteCallback(data.getWriteCallback(), failure);
+			}
+		}
+	}
+
+	private static void discardWriteCallback(WriteCallback writeCallback, Throwable failure)
+	{
+		if (writeCallback == null)
+		{
+			return;
+		}
+		if (failure == null)
+		{
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (RuntimeException e)
+			{
+				// the response is complete without the data
+				LOG.error("Could not discard the data of a response without a body", e);
+			}
+		}
+		else
+		{
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (Throwable discardFailure)
+			{
+				if (discardFailure != failure)
 				{
-					partWriterCallback.discard();
+					failure.addSuppressed(discardFailure);
 				}
 			}
 		}
@@ -1157,6 +1198,15 @@ public abstract class AbstractResource implements IResource
 		{
 			final Response response = attributes.getResponse();
 			Streams.copy(stream, response.getOutputStream());
+		}
+
+		/**
+		 * Called instead of {@link #writeData(Attributes)} when a response exits before writing a
+		 * body, so callbacks in this package can release resources they hold. A callback outside
+		 * this package is not told about such a response.
+		 */
+		void discard()
+		{
 		}
 	}
 }
