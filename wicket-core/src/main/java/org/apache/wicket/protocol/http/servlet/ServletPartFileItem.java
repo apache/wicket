@@ -22,7 +22,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 
 import jakarta.servlet.http.Part;
@@ -136,10 +138,18 @@ class ServletPartFileItem implements FileItem
 		}
 	}
 
+	/**
+	 * Copies the part's content to {@code path}. {@link Part#write(String)} takes a file name, not
+	 * a path, and the container resolves a relative name against the directory its multipart
+	 * configuration names, so it cannot write to a file the caller chose.
+	 */
 	@Override
 	public ServletPartFileItem write(Path path) throws IOException
 	{
-		part.write(path.toFile().getName());
+		try (InputStream input = getInputStream())
+		{
+			Files.copy(input, path, StandardCopyOption.REPLACE_EXISTING);
+		}
 		return this;
 	}
 
