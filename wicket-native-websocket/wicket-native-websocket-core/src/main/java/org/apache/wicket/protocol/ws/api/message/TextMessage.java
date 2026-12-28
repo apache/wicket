@@ -46,6 +46,9 @@ public class TextMessage extends AbstractClientMessage
 		this.text = Args.notNull(text, "text");
 	}
 
+	/**
+	 * @return the text sent by the client. It can be empty or blank, so check it before parsing it.
+	 */
 	public final String getText()
 	{
 		return text.toString();

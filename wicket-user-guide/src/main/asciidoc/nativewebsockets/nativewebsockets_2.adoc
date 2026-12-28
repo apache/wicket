@@ -98,7 +98,7 @@ public class MyPage extends WebPage {
 }
 ----
 
-Use _message.getText()_ to read the message sent by the client and use _handler.push(String)_ to push a text message to the connected client. Additionally you can use _handler.add(Component...)_ to add Wicket components for re-render, _handler.prependJavaScript(CharSequence)_ and _handler.appendJavaScript(CharSequence)_ as you do with _AjaxRequestTarget_.
+Use _message.getText()_ to read the message sent by the client. The text can be empty or blank, so check it before parsing it. Use _handler.push(String)_ to push a text message to the connected client. Additionally you can use _handler.add(Component...)_ to add Wicket components for re-render, _handler.prependJavaScript(CharSequence)_ and _handler.appendJavaScript(CharSequence)_ as you do with _AjaxRequestTarget_.
 
 A page has a single WebSocket connection, whichever of its behaviors opened it, and a message sent by the client over it is delivered to every _WebSocketBehavior_ of the page. Like an Ajax behavior, a _WebSocketBehavior_ is passed the messages of the client only when _canCallListener(Component)_ allows it for the component it is attached to, so by default a behavior of a component that is not visible or not enabled - including one the _IAuthorizationStrategy_ does not allow to render or to be enabled - does not receive them. Override _canCallListener(Component)_ to receive them regardless. The other callbacks, such as _onPush()_ and _onConnect()_, are always called.
 
