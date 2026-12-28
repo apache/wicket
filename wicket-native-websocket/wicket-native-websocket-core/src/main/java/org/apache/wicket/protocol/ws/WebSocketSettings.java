@@ -411,6 +411,10 @@ public class WebSocketSettings
 	 * browser refuses to open the connection. Add that origin, such as
 	 * {@code ws://www.example.com:8080}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
 	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wsPort The custom port for WS connections
 	 */
@@ -436,6 +440,10 @@ public class WebSocketSettings
 	 * browser refuses to open the connection. Add that origin, such as
 	 * {@code wss://www.example.com:8443}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
 	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wssPort The custom port for WSS connections
 	 */

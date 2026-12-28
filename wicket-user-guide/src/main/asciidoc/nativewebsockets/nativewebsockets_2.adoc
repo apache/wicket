@@ -159,5 +159,16 @@ WebSocketSettings.Holder.get(this).setSecurePort(8443);
 getPageCspSettings().blocking().add(CSPDirective.CONNECT_SRC, "wss://www.example.com:8443");
 ----
 
-The handshake of a connection to a page then comes from another origin than the one it is sent to, so the _ResourceIsolationRequestCycleListener_ refuses it unless the application accepts the origin of the page, as shown above.
+The handshake of a connection to a page then comes from another origin than the one it is sent to, so the _ResourceIsolationRequestCycleListener_ refuses it unless the application accepts the origin of the page. Accept it for WebSocket handshakes only, before the policy that judges all other requests, as the first policy that decides wins:
+
+[source,java]
+----
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(
+		new WebSocketHandshakePolicy(
+			new OriginResourceIsolationPolicy().addAcceptedOrigin("www.example.com")),
+		new FetchMetadataResourceIsolationPolicy());
+----
+
+Other requests from another port or subdomain of the site then still can't invoke the listeners of a page, unlike with _setSameSiteAllowed(true)_.
 
