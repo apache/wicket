@@ -71,6 +71,9 @@ module.exports = function(grunt) {
 			"../../wicket-extensions/src/test/js/trapfocus-test.js",
 			"../../wicket-extensions/src/test/js/veil-test.js"
 		],
+		nativeWebSocketTestsJs = [
+			"../../wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket-test.js"
+		],
 		gymTestsJs = [
 			"../../wicket-examples/src/main/webapp/js-test/tests/ajax/form.js",
 			"../../wicket-examples/src/main/webapp/js-test/tests/bean-validation/birthdate.js",
@@ -99,6 +102,7 @@ module.exports = function(grunt) {
 			nativeWebSocket: nativeWebSocketJs,
 			testsJs: testsJs,
 			extensionsTestsJs: extensionsTestsJs,
+			nativeWebSocketTestsJs: nativeWebSocketTestsJs,
 			gymTestsJs: gymTestsJs,
 			grunt: gruntJs,
 
@@ -137,7 +141,8 @@ module.exports = function(grunt) {
 						'http://localhost:38888/wicket-extensions/src/test/js/autocomplete.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?4.0.0',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?4.0.0',
-						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0'
+						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?4.0.0',
+						'http://localhost:38888/wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket.html?4.0.0'
 					],
 					puppeteer: {
 						headless: true,
@@ -157,7 +162,8 @@ module.exports = function(grunt) {
 						'http://localhost:38888/wicket-extensions/src/test/js/autocomplete.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/palette.html?vanilla',
 						'http://localhost:38888/wicket-extensions/src/test/js/trap-focus.html?vanilla',
-						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla'
+						'http://localhost:38888/wicket-extensions/src/test/js/veil.html?vanilla',
+						'http://localhost:38888/wicket-native-websocket/wicket-native-websocket-core/src/test/js/websocket.html?vanilla'
 					],
 					puppeteer: {
 						headless: true,

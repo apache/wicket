@@ -121,6 +121,9 @@
 						self.ws.close();
 						self.ws = null;
 					}
+					if (Wicket.WebSocket.INSTANCE === self) {
+						delete Wicket.WebSocket.INSTANCE;
+					}
 					Wicket.Event.publish(topics.Closed, evt);
 				};
 
@@ -139,11 +142,11 @@
 		},
 
 		send: function (text) {
-			if (this.ws && text) {
+			if (!text) {
+				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
+			} else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
 				Wicket.Log.info('[WebSocket.send] Sending: ' + text);
 				this.ws.send(text);
-			} else if (!text) {
-				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
 			} else {
 				Wicket.Log.error('[WebSocket.send] No open WebSocket connection! Cannot send text message: ' + text);
 			}
