@@ -615,12 +615,11 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 		assertEquals(ResumableUploadToResourceField.NO_ROOM_RESOURCE_KEY,
 			header(ResumableUploadResourceReference.ERROR_HEADER));
 
-		reference().setMaxTotalStoredFiles(null).setMaxTotalStoredBytes(Bytes.bytes(20));
+		reference().setMaxTotalStoredFiles(Integer.MAX_VALUE)
+			.setMaxTotalStoredBytes(Bytes.bytes(20));
 		assertEquals(507, send("POST", PATH, Map.of("Upload-Length", "21"), null));
 		reference().setMaxTotalStoredBytes(null);
 		assertEquals(201, send("POST", PATH, Map.of("Upload-Length", "21"), null));
-		assertEquals(10 * reference().getMaxStoredFilesPerOwner(),
-			reference().getMaxTotalStoredFiles());
 		assertEquals(10 * reference().getMaxStoredBytesPerOwner().bytes(),
 			reference().getMaxTotalStoredBytes().bytes());
 		assertThrows(IllegalArgumentException.class,

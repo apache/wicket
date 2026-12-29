@@ -59,9 +59,9 @@ import org.slf4j.LoggerFactory;
  * <li>an owner stores at most {@link #setMaxStoredFilesPerOwner(int)} files, of at most
  * {@link #setMaxStoredBytesPerOwner(Long)} together, in {@link #setStoredLimitPeriod(Duration)},
  * its unfinished uploads included;</li>
- * <li>all owners together store at most {@link #setMaxTotalStoredFiles(Integer)} files, of at most
- * {@link #setMaxTotalStoredBytes(Long)} together, in the same period, their unfinished uploads
- * included: each counts as a file once it is created, its bytes as they arrive;</li>
+ * <li>all owners together store at most {@link #setMaxTotalStoredBytes(Long)} in the same period,
+ * the bytes received of their unfinished uploads included, and at most
+ * {@link #setMaxTotalStoredFiles(int)} files when that is set;</li>
  * <li>the bytes received of the uploads of all owners together are at most
  * {@link #setMaxTotalBytes(Long)}, and leave at least {@link #setMinFreeSpace(long)} free on the
  * disk: they are counted as they arrive, so that uploads created and never sent take no room from
@@ -163,6 +163,9 @@ public class UploadRegistry
 	/** The size of the {@link #storedFiles} together, guarded by {@code this}. */
 	private long totalStoredBytes;
 
+	/** When the log last told of each limit of all owners together, guarded by {@code this}. */
+	private final Map<String, Instant> totalLimitWarnings = new HashMap<>();
+
 	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
 	private final AtomicLong heldBytes = new AtomicLong();
 
@@ -189,7 +192,7 @@ public class UploadRegistry
 
 	private Long maxStoredBytesPerOwner;
 
-	private Integer maxTotalStoredFiles;
+	private int maxTotalStoredFiles = Integer.MAX_VALUE;
 
 	private Long maxTotalStoredBytes;
 
@@ -424,31 +427,26 @@ public class UploadRegistry
 	 */
 	public int getMaxTotalStoredFiles()
 	{
-		return maxTotalStoredFiles != null ? maxTotalStoredFiles
-			: Math.max(DEFAULT_MAX_STORED_FILES_PER_OWNER,
-				Math.min(Integer.MAX_VALUE / 10, getMaxStoredFilesPerOwner())) * 10;
+		return maxTotalStoredFiles;
 	}
 
 	/**
 	 * Sets the number of files all owners together store in {@link #setStoredLimitPeriod(Duration)}
-	 * at most, so that a client starting one session after the other, each an owner with limits of
-	 * its own, is held to a limit too. They are counted as for
+	 * at most. There is no limit by default. The files are counted as for
 	 * {@link #setMaxStoredFilesPerOwner(int)}, but a file still counts after its session ended.
 	 * <p>
 	 * Beyond the limit nobody can start an upload until the oldest files stop counting or
-	 * unfinished uploads end, so it has to be well above what the users need together. A client
-	 * with enough sessions can still reach it on purpose. {@link Integer#MAX_VALUE} sets no limit.
+	 * unfinished uploads end. A client with enough sessions can reach it on purpose with empty
+	 * files, and so block the uploads of all users. Set it only when the number of files is a
+	 * problem of its own, and well above what the users need together.
 	 *
 	 * @param maxTotalStoredFiles
-	 *            the number; ten times {@link #DEFAULT_MAX_STORED_FILES_PER_OWNER} by default, or
-	 *            ten times {@link #getMaxStoredFilesPerOwner()} when that is more, which
-	 *            {@code null} restores
+	 *            the number, or {@link Integer#MAX_VALUE} for no limit, the default
 	 * @return {@code this}
 	 */
-	public UploadRegistry setMaxTotalStoredFiles(Integer maxTotalStoredFiles)
+	public UploadRegistry setMaxTotalStoredFiles(int maxTotalStoredFiles)
 	{
-		positive(maxTotalStoredFiles == null || maxTotalStoredFiles > 0,
-			"maxTotalStoredFiles must be positive");
+		positive(maxTotalStoredFiles > 0, "maxTotalStoredFiles must be positive");
 		this.maxTotalStoredFiles = maxTotalStoredFiles;
 		return this;
 	}
@@ -466,10 +464,11 @@ public class UploadRegistry
 
 	/**
 	 * Sets the size of the files all owners together store in
-	 * {@link #setStoredLimitPeriod(Duration)} at most, for the reason
-	 * {@link #setMaxTotalStoredFiles(Integer)} tells. The bytes received of the unfinished uploads
-	 * count too, as they arrive: as for {@link #setMaxTotalBytes(Long)}, a chunk that does not fit
-	 * is refused, the upload keeps what arrived, and the user resumes it later.
+	 * {@link #setStoredLimitPeriod(Duration)} at most, so that a client starting one session after
+	 * the other, each an owner with limits of its own, is held to a limit too. A file still counts
+	 * after its session ended, and the bytes received of the unfinished uploads count as they
+	 * arrive. A chunk that does not fit is refused. The upload keeps what arrived, and the user can
+	 * resume it when there is room again, unless it {@link #setExpiry(Duration) expired} by then.
 	 * {@link Long#MAX_VALUE} sets no limit.
 	 *
 	 * @param maxTotalStoredBytes
@@ -497,7 +496,7 @@ public class UploadRegistry
 	/**
 	 * Sets the period of time the limits of the files stored hold for, those of an owner,
 	 * {@link #setMaxStoredFilesPerOwner(int)} and {@link #setMaxStoredBytesPerOwner(Long)}, and
-	 * those of all owners together, {@link #setMaxTotalStoredFiles(Integer)} and
+	 * those of all owners together, {@link #setMaxTotalStoredFiles(int)} and
 	 * {@link #setMaxTotalStoredBytes(Long)}: a file stops counting once it was stored that long
 	 * ago, and for its owner also once the session that owns it ends.
 	 *
@@ -1127,9 +1126,7 @@ public class UploadRegistry
 		{
 			throw new Refusal(429, TusHandler.STORED_LIMIT);
 		}
-		long unfinished = uploads.values().stream().filter(upload -> !upload.isStored()).count();
-		if (!mayHold(heldBytes.get() + length) || !hasRoom(length) ||
-			unfinished + storedFiles.size() >= getMaxTotalStoredFiles())
+		if (!mayHold(heldBytes.get() + length) || !hasRoom(length) || !mayStoreAnotherFile())
 		{
 			throw new Refusal(507, TusHandler.NO_ROOM);
 		}
@@ -1164,8 +1161,48 @@ public class UploadRegistry
 	private boolean mayHold(long bytes)
 	{
 		dropPast();
-		return bytes <= getMaxTotalBytes() &&
-			totalStoredBytes + bytes <= getMaxTotalStoredBytes();
+		if (totalStoredBytes + bytes > getMaxTotalStoredBytes())
+		{
+			warnOfTotalLimit("maxTotalStoredBytes", getMaxTotalStoredBytes());
+			return false;
+		}
+		return bytes <= getMaxTotalBytes();
+	}
+
+	/**
+	 * @return whether the limit of all owners together lets an upload be created beside the
+	 *         unfinished ones and the files stored
+	 */
+	private boolean mayStoreAnotherFile()
+	{
+		long unfinished = uploads.values().stream().filter(upload -> !upload.isStored()).count();
+		if (unfinished + storedFiles.size() >= getMaxTotalStoredFiles())
+		{
+			warnOfTotalLimit("maxTotalStoredFiles", getMaxTotalStoredFiles());
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Logs that a limit of all owners together refuses uploads, at most once for each limit in
+	 * {@link #getStoredLimitPeriod()}.
+	 */
+	private void warnOfTotalLimit(String setting, long limit)
+	{
+		Instant now = now();
+		Instant last = totalLimitWarnings.get(setting);
+		if (last == null || !last.plus(getStoredLimitPeriod()).isAfter(now))
+		{
+			totalLimitWarnings.put(setting, now);
+			warn("Refused an upload: it does not fit within " + setting + " of " + limit +
+				" for all users together in " + getStoredLimitPeriod());
+		}
+	}
+
+	void warn(String message)
+	{
+		LOG.warn(message);
 	}
 
 	/**

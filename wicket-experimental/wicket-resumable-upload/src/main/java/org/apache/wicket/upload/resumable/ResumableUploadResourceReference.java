@@ -101,9 +101,9 @@ import org.slf4j.LoggerFactory;
  * <li>an owner stores at most {@link #setMaxStoredFilesPerOwner(int)} files, of at most
  * {@link #setMaxStoredBytesPerOwner(Bytes)} together, in {@link #setStoredLimitPeriod(Duration)},
  * its unfinished uploads included;</li>
- * <li>all owners together store at most {@link #setMaxTotalStoredFiles(Integer)} files, of at most
- * {@link #setMaxTotalStoredBytes(Bytes)} together, in the same period, their unfinished uploads
- * included: each counts as a file once it is created, its bytes as they arrive;</li>
+ * <li>all owners together store at most {@link #setMaxTotalStoredBytes(Bytes)} in the same period,
+ * the bytes received of their unfinished uploads included, and at most
+ * {@link #setMaxTotalStoredFiles(int)} files when that is set;</li>
  * <li>the bytes received of the uploads of all owners together are at most
  * {@link #setMaxTotalBytes(Bytes)}, and leave at least {@link #setMinFreeSpace(Bytes)} free on the
  * disk: they are counted as they arrive, so that uploads created and never sent take no room from
@@ -513,21 +513,19 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	/**
 	 * Sets the number of files all owners together store in {@link #setStoredLimitPeriod(Duration)}
-	 * at most, so that a client starting one session after the other, each an owner with limits of
-	 * its own by default, is held to a limit too. They are counted as for
+	 * at most. There is no limit by default. The files are counted as for
 	 * {@link #setMaxStoredFilesPerOwner(int)}, but a file still counts after its session ended.
 	 * <p>
 	 * Beyond the limit nobody can start an upload until the oldest files stop counting or
-	 * unfinished uploads end, so it has to be well above what the users need together. A client
-	 * with enough sessions can still reach it on purpose. {@link Integer#MAX_VALUE} sets no limit.
+	 * unfinished uploads end. A client with enough sessions can reach it on purpose with empty
+	 * files, and so block the uploads of all users. Set it only when the number of files is a
+	 * problem of its own, and well above what the users need together.
 	 *
 	 * @param maxTotalStoredFiles
-	 *            the number; ten times {@link #DEFAULT_MAX_STORED_FILES_PER_OWNER} by default, or
-	 *            ten times {@link #getMaxStoredFilesPerOwner()} when that is more, which
-	 *            {@code null} restores
+	 *            the number, or {@link Integer#MAX_VALUE} for no limit, the default
 	 * @return {@code this}
 	 */
-	public ResumableUploadResourceReference setMaxTotalStoredFiles(Integer maxTotalStoredFiles)
+	public ResumableUploadResourceReference setMaxTotalStoredFiles(int maxTotalStoredFiles)
 	{
 		registry.setMaxTotalStoredFiles(maxTotalStoredFiles);
 		return this;
@@ -544,11 +542,12 @@ public class ResumableUploadResourceReference extends ResourceReference
 
 	/**
 	 * Sets the size of the files all owners together store in
-	 * {@link #setStoredLimitPeriod(Duration)} at most, for the reason
-	 * {@link #setMaxTotalStoredFiles(Integer)} tells. The bytes received of the unfinished uploads
-	 * count too, as they arrive: as for {@link #setMaxTotalBytes(Bytes)}, a chunk that does not fit
-	 * is refused, the upload keeps what arrived, and the user resumes it later. {@link Bytes#MAX}
-	 * sets no limit.
+	 * {@link #setStoredLimitPeriod(Duration)} at most, so that a client starting one session after
+	 * the other, each an owner with limits of its own by default, is held to a limit too. A file
+	 * still counts after its session ended, and the bytes received of the unfinished uploads count
+	 * as they arrive. A chunk that does not fit is refused. The upload keeps what arrived, and the
+	 * user can resume it when there is room again, unless it {@link #setExpiry(Duration) expired}
+	 * by then. {@link Bytes#MAX} sets no limit.
 	 *
 	 * @param maxTotalStoredBytes
 	 *            the size; ten times {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by default, or
@@ -574,7 +573,7 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/**
 	 * Sets the period of time the limits of the files stored hold for, those of an owner,
 	 * {@link #setMaxStoredFilesPerOwner(int)} and {@link #setMaxStoredBytesPerOwner(Bytes)}, and
-	 * those of all owners together, {@link #setMaxTotalStoredFiles(Integer)} and
+	 * those of all owners together, {@link #setMaxTotalStoredFiles(int)} and
 	 * {@link #setMaxTotalStoredBytes(Bytes)}: a file stops counting once it was stored that long
 	 * ago, and for its owner also once the session that owns it ends. The text telling the user of
 	 * the limits of an owner names the period in minutes, rounded up.

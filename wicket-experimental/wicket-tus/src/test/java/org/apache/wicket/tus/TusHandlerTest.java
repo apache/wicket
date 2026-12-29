@@ -116,6 +116,9 @@ class TusHandlerTest
 
 	private TusAnswer answer;
 
+	/** What the registry logged of the limits of all owners together. */
+	private final List<String> warnings = new ArrayList<>();
+
 	@BeforeEach
 	void createTheRegistry()
 	{
@@ -137,6 +140,12 @@ class TusHandlerTest
 				Runnable others = meanwhile;
 				meanwhile = null;
 				return others != null ? new PausingStream(body, others) : body;
+			}
+
+			@Override
+			void warn(String message)
+			{
+				warnings.add(message);
 			}
 		}.setMaxFileSize(100)
 			.setMaxChunkSize(40)
@@ -621,7 +630,7 @@ class TusHandlerTest
 		assertEquals(1, stored.size());
 		registry.setMaxTotalStoredFiles(1);
 		assertNoRoom(0, "it counts for all owners together");
-		registry.setMaxTotalStoredFiles(null);
+		registry.setMaxTotalStoredFiles(Integer.MAX_VALUE);
 		create(10, "b.txt");
 	}
 
@@ -644,14 +653,35 @@ class TusHandlerTest
 
 		clock.add(Duration.ofMinutes(10));
 		store(10, "d.txt");
+	}
 
-		registry.setMaxTotalStoredFiles(null).setMaxStoredFilesPerOwner(7000);
-		assertEquals(70_000, registry.getMaxTotalStoredFiles(), "ten times that of an owner");
-		registry.setMaxStoredFilesPerOwner(7);
-		assertEquals(10_000, registry.getMaxTotalStoredFiles(),
-			"not lowered with that of an owner");
-		registry.setMaxStoredFilesPerOwner(Integer.MAX_VALUE);
-		assertTrue(registry.getMaxTotalStoredFiles() > Integer.MAX_VALUE - 10, "no limit either");
+	@Test
+	void doesNotLimitTheNumberOfFilesAllOwnersStoreByDefault()
+	{
+		assertEquals(Integer.MAX_VALUE, registry.getMaxTotalStoredFiles());
+	}
+
+	@Test
+	void warnsOncePerPeriodOfALimitOfAllOwners()
+	{
+		registry.setMaxTotalStoredFiles(1)
+			.setMaxTotalStoredBytes(10L)
+			.setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		assertEquals(List.of(), warnings);
+		assertNoRoom(0, "too many files");
+		assertNoRoom(0, "too many files");
+		assertEquals(1, warnings.size());
+		assertTrue(warnings.get(0).contains("maxTotalStoredFiles of 1 "), warnings.get(0));
+		assertNoRoom(1, "too many bytes");
+		assertNoRoom(1, "too many bytes");
+		assertEquals(2, warnings.size());
+		assertTrue(warnings.get(1).contains("maxTotalStoredBytes of 10 "), warnings.get(1));
+
+		clock.add(Duration.ofMinutes(10));
+		store(10, "b.txt");
+		assertNoRoom(1, "too many bytes");
+		assertEquals(3, warnings.size());
 	}
 
 	@Test
