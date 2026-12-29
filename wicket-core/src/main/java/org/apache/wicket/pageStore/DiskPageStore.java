@@ -216,6 +216,44 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 		String type = serializedPage.getPageType();
 
 		diskData.savePage(serializedPage.getPageId(), type, data);
+
+		enforceMaxSizePerSession(sessionIdentifier);
+	}
+
+	/**
+	 * Enforce the configured maximum size per session at rest, as the sibling
+	 * stores (FilePageStore's checkMaxSize and InMemoryPageStore's size-limited
+	 * data) already do: the circular window reuse in PageWindowManager only
+	 * reclaims space when a further page is saved, so without this check a
+	 * session's stored pages can exceed the configured maximum indefinitely,
+	 * and a single page larger than the maximum is stored whole. Oldest pages
+	 * are removed first; a page that on its own exceeds the maximum is not
+	 * retained.
+	 */
+	private void enforceMaxSizePerSession(String sessionIdentifier)
+	{
+		long maxSize = maxSizePerSession.bytes();
+		if (maxSize <= 0)
+		{
+			return;
+		}
+
+		// newest first
+		java.util.List<IPersistedPage> pages = getPersistedPages(sessionIdentifier);
+
+		long total = 0;
+		for (IPersistedPage persisted : pages)
+		{
+			total += persisted.getPageSize().bytes();
+		}
+
+		for (int i = pages.size() - 1; i >= 0 && total > maxSize; i--)
+		{
+			IPersistedPage oldest = pages.get(i);
+			removePersistedPage(sessionIdentifier,
+				new SerializedPage(oldest.getPageId(), new byte[0]));
+			total -= oldest.getPageSize().bytes();
+		}
 	}
 
 	/**
