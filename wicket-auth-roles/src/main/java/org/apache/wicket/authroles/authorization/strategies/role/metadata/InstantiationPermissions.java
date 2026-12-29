@@ -31,8 +31,10 @@ import org.apache.wicket.util.io.IClusterable;
  * roles) and denied via unauthorize(Class, Roles roles). All authorization can be removed for a
  * given class with authorizeAll(Class).
  * <p>
- * Permissions can be changed while other threads check them. Each change replaces all roles of a
- * class in one step, so another thread gets either the old roles or the new ones.
+ * Permissions are meant to be set in the init() method of the application. Access that changes while
+ * the application runs belongs in the roles of the user. Permissions can still be changed while other
+ * threads check them: each change replaces all roles of a class in one step, so another thread gets
+ * either the old roles or the new ones.
  * 
  * @author Eelco Hillenius
  * @author Jonathan Locke
@@ -99,6 +101,7 @@ public class InstantiationPermissions implements IClusterable
 	 * @param <T>
 	 * @param componentClass
 	 *            The component class
+	 * @since 10.14.0
 	 */
 	public final <T extends Component> void unauthorizeAll(final Class<T> componentClass)
 	{

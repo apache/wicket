@@ -154,7 +154,8 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	 * There is no danger in removing authorization by calling this method. If the last
 	 * authorization grant is removed for a given componentClass, the internal role NO_ROLE will
 	 * automatically be added, effectively denying access to all roles (if this was not done, all
-	 * roles would suddenly have access since no authorization is equivalent to full access).
+	 * roles would suddenly have access since no authorization is equivalent to full access). Access
+	 * is also denied to all roles when no role was authorized for the given componentClass before.
 	 * 
 	 * @param <T>
 	 * 
@@ -175,7 +176,8 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	 * There is no danger in removing authorization by calling this method. If the last
 	 * authorization grant is removed for a given action, the internal role NO_ROLE will
 	 * automatically be added, effectively denying access to all roles (if this was not done, all
-	 * roles would suddenly have access since no authorization is equivalent to full access).
+	 * roles would suddenly have access since no authorization is equivalent to full access). Access
+	 * is also denied to all roles when no role was authorized for the given action before.
 	 * 
 	 * @param component
 	 *            The component
