@@ -29,7 +29,16 @@ onCall("open", Open.class, (open, call) -> onOpen(open.cardId(), call.getTarget(
 ----
 
 The request type is the class the JSON payload is converted into; _Void_ declares a call without
-payload. Only registered calls can be invoked: a call with another name is refused. The handlers
+payload. Neither a payload nor a result has to be an object: a call that needs one value takes
+it as is, without a record around it:
+
+[source,java]
+----
+onCall("remove", Long.class, (cardId, call) -> onRemove(cardId, call.getTarget()));
+----
+
+The peer then sends the number itself, `call('remove', 42)`. Only registered calls can be
+invoked: a call with another name is refused. The handlers
 are serializable functional interfaces, because the island is stored with the page.
 
 === What a handler can do
@@ -109,6 +118,9 @@ peer belongs to.
 |`error` |Any other failure. The exception is logged; its details reach the client only in
 development mode.
 |`network` |No response arrived.
+|`navigated` |The server answered with a redirect, the browser left the page, and then restored it
+from its back-forward cache. This is not a failure: the redirect was most likely the answer, so
+the call has been carried out. Reset a busy state; do not report an error.
 |===
 
 For a listener invocation that cannot reach its component, Wicket's default is a redirect, to
@@ -119,7 +131,11 @@ reload the page.
 
 A redirect the application asks for still happens: a _RestartResponseException_ from a handler,
 or a sign-in page when the session has ended. The browser leaves the page, and the promise of
-the call is left unsettled, so the peer does not show an error just before the page goes.
+the call is left unsettled, so the peer does not show an error just before the page goes. Should
+the browser later restore the page from its back-forward cache, the promise is rejected as
+`navigated`, so a spinner shown while the call ran does not come back with the page. Wicket sends
+pages with `Cache-Control: no-store`, which keeps most browsers from caching them, so this is
+rare.
 
 When Wicket recreates a bookmarkable page after its original expired, the recreated page holds a
 new island instance with a new key. The peer sends its key with every call, so such a call is

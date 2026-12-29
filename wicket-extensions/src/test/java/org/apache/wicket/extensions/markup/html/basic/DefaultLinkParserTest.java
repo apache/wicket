@@ -19,6 +19,8 @@ package org.apache.wicket.extensions.markup.html.basic;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import org.apache.wicket.util.WicketTestTag;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -34,6 +36,7 @@ public class DefaultLinkParserTest
 	 * 
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void test1()
 	{
 		ILinkParser parser = new DefaultLinkParser();
@@ -73,6 +76,7 @@ public class DefaultLinkParserTest
 	 * https://issues.apache.org/jira/browse/WICKET-4099
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void dontParseMarkup()
 	{
 		String text = "<a href=\"http://some.url\">label</a>";
@@ -116,6 +120,7 @@ public class DefaultLinkParserTest
 	 * The schemes the javadoc promises are linkified, case-insensitively.
 	 */
 	@ParameterizedTest
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	@ValueSource(strings = { "http://www.test.com", "https://www.test.com", "ftp://ftp.test.com/pub",
 			"HTTPS://www.test.com", "Http://www.test.com" })
 	public void allowedSchemesAreLinkified(String url)
@@ -130,6 +135,7 @@ public class DefaultLinkParserTest
 	 * A URL with any other scheme is left as it is, alone and inside other text.
 	 */
 	@ParameterizedTest
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	@ValueSource(strings = { "sftp://ftp.test.com/pub", "ssh://www.test.com", "file://etc/hosts",
 			"gopher://www.test.com/1", "httpx://www.test.com", "Ftps://ftp.test.com",
 			"news://www.test.com?x=1" })
@@ -145,6 +151,7 @@ public class DefaultLinkParserTest
 	 * round.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void mixedSchemesInOneText()
 	{
 		ILinkParser parser = new DefaultLinkParser();
@@ -158,6 +165,7 @@ public class DefaultLinkParserTest
 	 * it is paired with matched.
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
 	public void urlRenderStrategyOnlyLinksAllowedSchemes()
 	{
 		ILinkRenderStrategy strategy = DefaultLinkParser.URL_RENDER_STRATEGY;

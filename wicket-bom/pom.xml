@@ -83,6 +83,10 @@
 								</exclusion>
 								<exclusion>
 									<groupId>org.apache.wicket</groupId>
+									<artifactId>wicket-browser-tests</artifactId>
+								</exclusion>
+								<exclusion>
+									<groupId>org.apache.wicket</groupId>
 									<artifactId>wicket-cdi-tests</artifactId>
 								</exclusion>
 								<exclusion>

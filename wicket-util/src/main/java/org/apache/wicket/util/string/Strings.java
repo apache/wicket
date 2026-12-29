@@ -1076,6 +1076,11 @@ public final class Strings
 	/**
 	 * Converts a String to multiline HTML markup by replacing newlines with line break entities
 	 * (&lt;br/&gt;) and multiple occurrences of newline with paragraph break entities (&lt;p&gt;).
+	 * <p>
+	 * <b>The input is not escaped</b>: it is returned with only the breaks added. Text that may
+	 * contain markup must be escaped before it is passed in, for example with
+	 * {@link #escapeMarkup(CharSequence)}.
+	 * </p>
 	 * 
 	 * @param s
 	 *            String to transform

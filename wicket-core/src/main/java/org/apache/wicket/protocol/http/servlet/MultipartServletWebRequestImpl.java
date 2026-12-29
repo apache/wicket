@@ -19,6 +19,8 @@ package org.apache.wicket.protocol.http.servlet;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -27,6 +29,8 @@ import java.util.Map;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.Part;
 import org.apache.commons.fileupload2.core.AbstractFileUpload;
 import org.apache.commons.fileupload2.core.FileItem;
@@ -40,11 +44,14 @@ import org.apache.commons.fileupload2.jakarta.servlet5.JakartaServletFileUpload;
 import org.apache.commons.fileupload2.jakarta.servlet5.JakartaServletRequestContext;
 import org.apache.wicket.Application;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.util.file.FileCleanerTrackerAdapter;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.string.StringValue;
 import org.apache.wicket.util.value.ValueMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Servlet specific WebRequest subclass for multipart content uploads.
@@ -57,6 +64,8 @@ import org.apache.wicket.util.value.ValueMap;
  */
 public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 {
+	private static final Logger LOG = LoggerFactory.getLogger(MultipartServletWebRequestImpl.class);
+
 	/** Map of file items. */
 	private final Map<String, List<FileItem>> files;
 
@@ -69,10 +78,10 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	/**
 	 * total bytes uploaded (downloaded from server's pov) so far. used for upload notifications
 	 */
-	private int bytesUploaded;
+	private long bytesUploaded;
 
 	/** content length cache, used for upload notifications */
-	private int totalBytes;
+	private long totalBytes;
 
 	/**
 	 * Constructor.
@@ -89,6 +98,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            upload identifier for {@link UploadInfo}
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 										  Bytes maxSize, String upload) throws FileUploadException
@@ -117,6 +128,8 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *            uploaded files
 	 * @throws FileUploadException
 	 *             Thrown if something goes wrong with upload
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if the request has no multipart content
 	 */
 	public MultipartServletWebRequestImpl(HttpServletRequest request, String filterPrefix,
 		Bytes maxSize, String upload, FileItemFactory factory) throws FileUploadException
@@ -130,11 +143,15 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 		files = new HashMap<>();
 
 		// Check that request is multipart
-		final boolean isMultipart = JakartaServletFileUpload.isMultipartContent(request);
+		final boolean isMultipart = JakartaServletFileUpload
+			.isMultipartContent(withRawContentType(request));
 		if (!isMultipart)
 		{
-			throw new IllegalStateException(
-				"ServletRequest does not contain multipart content. One possible solution is to explicitly call Form.setMultipart(true), Wicket tries its best to auto-detect multipart forms but there are certain situations where it cannot.");
+			String message = "ServletRequest does not contain multipart content. One possible solution is " +
+				"to explicitly call Form.setMultiPart(true), Wicket tries its best to auto-detect " +
+				"multipart forms but there are certain situations where it cannot.";
+			LOG.warn(message);
+			throw new AbortWithHttpErrorCodeException(HttpServletResponse.SC_BAD_REQUEST, message);
 		}
 
 		setMaxSize(maxSize);
@@ -145,39 +162,38 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	{
 		HttpServletRequest request = getContainerRequest();
 
-		// The encoding that will be used to decode the string parameters
-		// It should NOT be null at this point, but it may be
-		// especially if the older Servlet API 2.2 is used
-		String encoding = request.getCharacterEncoding();
+		final Charset charset = getCharset();
 
-		// The encoding can also be null when using multipart/form-data encoded forms.
-		// In that case we use the [application-encoding] which we always demand using
-		// the attribute 'accept-encoding' in wicket forms.
-		if (encoding == null)
+		AbstractFileUpload fileUpload = newFileUpload(charset.name());
+
+		// commons-fileupload resolves the request charset eagerly, even when a header charset is set
+		JakartaServletRequestContext context = new JakartaServletRequestContext(
+			withRawContentType(request))
 		{
-			encoding = Application.get().getRequestCycleSettings().getResponseRequestEncoding();
-		}
+			@Override
+			public String getCharacterEncoding()
+			{
+				return charset.name();
+			}
 
-		AbstractFileUpload fileUpload = newFileUpload(encoding);
+			@Override
+			public InputStream getInputStream() throws IOException
+			{
+				InputStream stream = super.getInputStream();
+				return wantUploadProgressUpdates() ? new CountingInputStream(stream) : stream;
+			}
+		};
 
 		List<FileItem> items;
 
 		if (wantUploadProgressUpdates())
 		{
-			JakartaServletRequestContext ctx = new JakartaServletRequestContext(request)
-			{
-				@Override
-				public InputStream getInputStream() throws IOException
-				{
-					return new CountingInputStream(super.getInputStream());
-				}
-			};
-			totalBytes = request.getContentLength();
+			totalBytes = request.getContentLengthLong();
 
 			onUploadStarted(totalBytes);
 			try
 			{
-				items = fileUpload.parseRequest(ctx);
+				items = fileUpload.parseRequest(context);
 			}
 			finally
 			{
@@ -188,7 +204,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 		{
 			// try to parse the file uploads by using Apache Commons FileUpload APIs
 			// because they are feature richer (e.g. progress updates, cleaner)
-			items = fileUpload.parseRequest(new JakartaServletRequestContext(request));
+			items = fileUpload.parseRequest(context);
 			if (items.isEmpty())
 			{
 				// fallback to Servlet 3.0 APIs
@@ -203,19 +219,11 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 			// If item is a form field
 			if (item.isFormField())
 			{
-				// Set parameter value
 				final String value;
-				
-				try 
+
+				try
 				{
-					if (encoding != null)
-					{
-						value = item.getString(Charset.forName(encoding));
-					}
-					else
-					{
-						value = item.getString();
-					}
+					value = item.getString(charset);
 				}
 				catch (IOException e)
 				{
@@ -236,6 +244,29 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 				fileItems.add(item);
 			}
 		}
+	}
+
+	/**
+	 * Jetty resolves the charset in {@link HttpServletRequest#getContentType()}, and throws an
+	 * exception when it does not know the charset. The header has the same content type.
+	 */
+	private static HttpServletRequest withRawContentType(HttpServletRequest request)
+	{
+		return new HttpServletRequestWrapper(request)
+		{
+			@Override
+			public String getContentType()
+			{
+				try
+				{
+					return super.getContentType();
+				}
+				catch (UnsupportedCharsetException | IllegalCharsetNameException e)
+				{
+					return getHeader("Content-Type");
+				}
+			}
+		};
 	}
 
 	/**
@@ -438,7 +469,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 *
 	 * @param totalBytes
 	 */
-	protected void onUploadStarted(int totalBytes)
+	protected void onUploadStarted(long totalBytes)
 	{
 		UploadInfo info = new UploadInfo(totalBytes);
 
@@ -451,7 +482,7 @@ public class MultipartServletWebRequestImpl extends MultipartServletWebRequest
 	 * @param bytesUploaded
 	 * @param total
 	 */
-	protected void onUploadUpdate(int bytesUploaded, int total)
+	protected void onUploadUpdate(long bytesUploaded, long total)
 	{
 		HttpServletRequest request = getContainerRequest();
 		UploadInfo info = getUploadInfo(request, upload);

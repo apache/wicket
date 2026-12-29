@@ -101,6 +101,14 @@ project:
         - dev@wicket.apache.org
         - announce@wicket.apache.org
         - users@wicket.apache.org
+  # Replaces the settings of every cycle, including those made in ATR: a cycle left out loses them.
+  # A new wicket-N.x branch needs an entry here, or ATR keeps using master's files for it.
+  cycles:
+    "10":
+      rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/.rat-excludes
+      announce_release_template_url: https://raw.githubusercontent.com/apache/wicket/wicket-10.x/build-tools/atr/announce.txt
+    "11":
+      rat_excludes_url: https://raw.githubusercontent.com/apache/wicket/wicket-11.x/.rat-excludes
   distributions:
     - platform: maven
       owner_namespace: org.apache.wicket

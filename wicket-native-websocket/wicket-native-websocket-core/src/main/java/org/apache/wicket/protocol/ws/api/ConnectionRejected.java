@@ -28,9 +28,10 @@ public class ConnectionRejected
 	 * Constructor
 	 *
 	 * @param code
-	 *              The error code
+	 *              The error code, one that RFC 6455 lets an endpoint send: 1000 to 1003, 1007 to
+	 *              1014 or 3000 to 4999
 	 * @param reason
-	 *              The reason to reject the connection
+	 *              The reason to reject the connection, of at most 123 bytes in UTF-8
 	 */
     public ConnectionRejected(int code, String reason)
     {

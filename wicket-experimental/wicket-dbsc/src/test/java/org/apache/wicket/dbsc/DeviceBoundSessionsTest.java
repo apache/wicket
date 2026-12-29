@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -39,13 +40,20 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.Page;
+import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.core.request.mapper.CryptoMapper;
 import org.apache.wicket.mock.MockApplication;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
@@ -327,6 +335,277 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void crossSiteNavigationReloadsWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginRecovery("cross-site");
+	}
+
+	@Test
+	void sameSiteNavigationReloadsWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginRecovery("same-site");
+	}
+
+	private void assertCrossOriginRecovery(String site) throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		clock.advance(deviceBoundSessions.getCookieLifetime());
+
+		tester.getApplication().mountPage("recovery-target", SecondPage.class);
+		String path = "recovery-target?name=one%26two&value=3";
+		prepareNavigation(site);
+		tester.executeUrl(path);
+
+		assertRecoveryResponse(identifier);
+		assertEquals(URI.create(cookiePath() + "/" + path), requestUrl(tester.getLastRequest()));
+	}
+
+	@Test
+	void sameOriginNavigationWithoutCredentialEndsSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		prepareNavigation("same-origin");
+		tester.startPage(SecondPage.class);
+
+		assertSessionEnded();
+	}
+
+	@Test
+	void unsuccessfulReloadEndsSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+		assertRecoveryResponse(identifier);
+		String path = relative(requestUrl(tester.getLastRequest()).toString());
+
+		prepareNavigation("same-origin");
+		tester.executeUrl(path);
+		assertSessionEnded();
+	}
+
+	@Test
+	void reloadAfterRefreshKeepsTheSession() throws Exception
+	{
+		TestBrowser browser = TestBrowser.es256();
+		register(browser.registrationProof(start()));
+		String challenge = challenge();
+		String identifier = sessionIdentifier();
+		tester.startPage(StartPage.class);
+		clock.advance(deviceBoundSessions.getCookieLifetime());
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+		assertRecoveryResponse(identifier);
+		String path = relative(requestUrl(tester.getLastRequest()).toString());
+
+		refresh(identifier, browser.refreshProof(challenge));
+		assertEquals(200, tester.getLastResponse().getStatus());
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		assertNotNull(cookie);
+
+		prepareNavigation("same-origin");
+		tester.getRequest().addCookie(cookie);
+		tester.setFollowRedirects(true);
+		tester.executeUrl(path);
+
+		tester.assertRenderedPage(SecondPage.class);
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	@Test
+	void crossOriginListenerIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.getApplication().getRequestCycleListeners()
+			.add(new ResourceIsolationRequestCycleListener());
+
+		prepareNavigation("cross-site");
+		tester.clickLink("invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossSiteNavigationToAnEncryptedUrlReloads() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.setRootRequestMapper(
+			new CryptoMapper(application.getRootRequestMapper(), application)));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertRecoveryResponse(sessionIdentifier());
+	}
+
+	@Test
+	void suppressedCrossOriginListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getSecuritySettings()
+			.getResourceIsolationConfiguration()
+			.setDisallowedOutcomeAction(CsrfAction.SUPPRESS));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.clickLink("invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAnExpiredPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("wicket/page?99-1.-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAStaleMountedPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.getApplication().mountPage("mounted", StartPage.class);
+		Page page = tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("mounted?" + page.getPageId() + "-" + (page.getRenderCount() + 1) +
+			".-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginPageReplacedByAnEarlierListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getRequestCycleListeners()
+			.addFirst(new IRequestCycleListener()
+			{
+				@Override
+				public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
+				{
+					if (handler instanceof RenderPageRequestHandler &&
+						"cross-site".equals(((WebRequest)cycle.getRequest())
+							.getHeader(DeviceBoundSessions.FETCH_SITE_HEADER)))
+					{
+						throw new RestartResponseException(StartPage.class);
+					}
+				}
+			}));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginSubresourceIsRejectedWithoutEndingSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setHeader("Sec-Fetch-Mode", "no-cors");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "image");
+		tester.executeUrl("resource");
+
+		assertCrossOriginRejected(identifier);
+		assertNotEquals("x", tester.getLastResponseAsString());
+	}
+
+	@Test
+	void crossOriginPostIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setMethod("POST");
+		tester.executeUrl("");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginFrameIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "iframe");
+		tester.executeUrl("");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	private void prepareNavigation(String site)
+	{
+		withoutBoundCookie();
+		tester.getRequest().setMethod("GET");
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, site);
+		tester.getRequest().setHeader("Sec-Fetch-Mode", "navigate");
+		tester.getRequest().setHeader("Sec-Fetch-Dest", "document");
+		tester.setFollowRedirects(false);
+	}
+
+	private void assertRecoveryResponse(String identifier)
+	{
+		MockHttpServletResponse response = tester.getLastResponse();
+		assertEquals(200, response.getStatus());
+		assertFalse(response.isRedirect());
+		assertTrue(response.getContentType().startsWith("text/html"));
+		assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+		assertEquals("DENY", response.getHeader("X-Frame-Options"));
+		assertTrue(response.getHeader("Content-Security-Policy")
+			.contains("frame-ancestors 'none'"));
+		String html = tester.getLastResponseAsString();
+		assertTrue(html.contains("<meta http-equiv=\"refresh\" content=\"0\">"));
+		assertFalse(html.contains("<script"));
+		assertNull(tester.getLastRenderedPage());
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	private void assertCrossOriginRejected(String identifier)
+	{
+		MockHttpServletResponse response = tester.getLastResponse();
+		assertEquals(403, response.getStatus());
+		assertFalse(response.isRedirect());
+		assertTrue(response.getHeader("Cache-Control").contains("no-store"));
+		assertFalse(tester.getLastResponseAsString().contains("http-equiv=\"refresh\""));
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	@Test
 	void endedSessionLeavesTheBrowserOnThePageItAskedFor() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -402,6 +681,39 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void boundCookieIsAcceptedAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().addCookie(cookie);
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void boundCookieIsAcceptedWhenTheContainerReportsAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().setHeader("Cookie", cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
 	void newlyBoundSessionWaitsForTheFirstBoundCookieUntilTheGracePeriodEnds() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -465,14 +777,28 @@ class DeviceBoundSessionsTest
 		tester.startPage(StartPage.class);
 
 		assertTrue(missing.get().isCookiePresent());
-		assertTrue(missing.get().isCrossSite());
+		assertTrue(missing.get().isCrossOrigin());
 		assertEquals("quota_exceeded", missing.get().getSkippedRefresh());
+
+		missing.set(null);
+		withoutBoundCookie();
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, "same-site");
+		tester.startPage(StartPage.class);
+
+		assertTrue(missing.get().isCrossOrigin());
+
+		missing.set(null);
+		withoutBoundCookie();
+		tester.getRequest().setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, "same-origin");
+		tester.startPage(StartPage.class);
+
+		assertFalse(missing.get().isCrossOrigin());
 
 		withoutBoundCookie();
 		tester.startPage(StartPage.class);
 
 		assertFalse(missing.get().isCookiePresent());
-		assertFalse(missing.get().isCrossSite());
+		assertFalse(missing.get().isCrossOrigin());
 		assertNull(missing.get().getSkippedRefresh());
 	}
 
@@ -530,6 +856,22 @@ class DeviceBoundSessionsTest
 		tester.clickLink("ajax", true);
 
 		assertEquals(1, StartPage.AJAX_CLICKS.get());
+		assertSessionEnded();
+	}
+
+	@Test
+	void listenerRequestWithoutTheBoundCookieDoesNotCreateItsPage() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		List<Component> created = new ArrayList<>();
+		tester.getApplication().getComponentInstantiationListeners().add(created::add);
+
+		withoutBoundCookie();
+		tester.setFollowRedirects(false);
+		tester.executeUrl("wicket/bookmarkable/" + StartPage.class.getName() + "?-1.-start");
+
+		assertEquals(List.of(), created);
 		assertSessionEnded();
 	}
 
@@ -879,6 +1221,23 @@ class DeviceBoundSessionsTest
 		assertTrue(socket.isOpen());
 		assertEquals(1, SocketPage.RECEIVED.size());
 		assertEquals("hello", SocketPage.RECEIVED.get(0));
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void webSocketAcceptsTheBoundCookieAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		socket.onOpen(null);
+
+		socket.onMessage("hello");
+
+		assertTrue(socket.isOpen());
+		assertEquals(List.of("hello"), SocketPage.RECEIVED);
 		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
 	}
 

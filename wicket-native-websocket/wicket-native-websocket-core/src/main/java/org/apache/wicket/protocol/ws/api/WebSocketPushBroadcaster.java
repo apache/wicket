@@ -28,6 +28,8 @@ import org.apache.wicket.protocol.ws.api.registry.IKey;
 import org.apache.wicket.protocol.ws.api.registry.IWebSocketConnectionRegistry;
 import org.apache.wicket.protocol.ws.concurrent.Executor;
 import org.apache.wicket.util.lang.Args;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Allows pushing events for processing to Pages that have active web sockets.
@@ -37,6 +39,8 @@ import org.apache.wicket.util.lang.Args;
  */
 public class WebSocketPushBroadcaster
 {
+	private static final Logger LOG = LoggerFactory.getLogger(WebSocketPushBroadcaster.class);
+
 	private final IWebSocketConnectionRegistry registry;
 
 	public WebSocketPushBroadcaster(IWebSocketConnectionRegistry registry)
@@ -52,11 +56,13 @@ public class WebSocketPushBroadcaster
 	 * to be updated.
 	 *
 	 * This method can be invoked from any thread, even a non-wicket thread. By default all processing
-	 * is done in the caller thread. Use
+	 * is done in the caller thread, unless that thread is handling a request: then it is done in
+	 * background threads, and this method can return before the message is pushed. Use
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
-	 * to move processing to background threads.
+	 * to change that.
 	 *
-	 * If the given connection is no longer open then the broadcast is silently ignored.
+	 * If the given connection is no longer open then the broadcast is silently ignored. A failure
+	 * to push the message is logged.
 	 *
 	 * @param connection
 	 *			The Web Socket connection that identifies the page and session
@@ -85,11 +91,13 @@ public class WebSocketPushBroadcaster
 	 * to be updated.
 	 *
 	 * This method can be invoked from any thread, even a non-wicket thread. By default all processing
-	 * is done in the caller thread. Use
+	 * is done in the caller thread, unless that thread is handling a request: then it is done in
+	 * background threads, and this method can return before the message is pushed. Use
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
-	 * to move processing to background threads.
+	 * to change that.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -115,11 +123,13 @@ public class WebSocketPushBroadcaster
 	 * to be updated.
 	 *
 	 * This method can be invoked from any thread, even a non-wicket thread. By default all processing
-	 * is done in the caller thread. Use
+	 * is done in the caller thread, unless that thread is handling a request: then it is done in
+	 * background threads, and this method can return before the message is pushed. Use
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
-	 * to move processing to background threads.
+	 * to change that.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -149,11 +159,13 @@ public class WebSocketPushBroadcaster
 	 * to be updated.
 	 *
 	 * This method can be invoked from any thread, even a non-wicket thread. By default all processing
-	 * is done in the caller thread. Use
+	 * is done in the caller thread, unless that thread is handling a request: then it is done in
+	 * background threads, and this method can return before the message is pushed. Use
 	 * {@link WebSocketSettings#setWebSocketPushMessageExecutor(org.apache.wicket.protocol.ws.concurrent.Executor)}
-	 * to move processing to background threads.
+	 * to change that.
 	 *
-	 * If some connections are not in valid state they are silently ignored.
+	 * If some connections are not in valid state they are silently ignored. A failure to push the
+	 * message over one of them is logged, and does not keep it from the others.
 	 *
 	 * @param application
 	 *			The wicket application
@@ -184,21 +196,43 @@ public class WebSocketPushBroadcaster
 		Executor executor = webSocketSettings.getWebSocketPushMessageExecutor();
 		for (final IWebSocketConnection wsConnection : wsConnections)
 		{
-			executor.run(new Runnable()
+			try
 			{
-				@Override
-				public void run()
-				{
-					if (webSocketSettings.isAsynchronousPush())
-					{
-						wsConnection.sendMessageAsync(message, webSocketSettings.getAsynchronousPushTimeout());
-					}
-					else
-					{
-						wsConnection.sendMessage(message);
-					}
-				}
-			});
+				executor.run(() -> push(webSocketSettings, wsConnection, message));
+			}
+			catch (RuntimeException e)
+			{
+				// the executor rejected the push
+				logFailure(wsConnection, e);
+			}
 		}
+	}
+
+	private static void push(WebSocketSettings webSocketSettings, IWebSocketConnection wsConnection,
+		IWebSocketPushMessage message)
+	{
+		// caught here, because the executor may run this in another thread
+		try
+		{
+			if (webSocketSettings.isAsynchronousPush())
+			{
+				wsConnection.sendMessageAsync(message,
+					webSocketSettings.getAsynchronousPushTimeout());
+			}
+			else
+			{
+				wsConnection.sendMessage(message);
+			}
+		}
+		catch (RuntimeException e)
+		{
+			logFailure(wsConnection, e);
+		}
+	}
+
+	private static void logFailure(IWebSocketConnection wsConnection, RuntimeException e)
+	{
+		LOG.error("An error occurred while pushing a message over the WebSocket connection " +
+			"with key '{}'", wsConnection.getKey(), e);
 	}
 }

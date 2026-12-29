@@ -72,6 +72,7 @@ public class MockApplication extends WebApplication
 		// for test cases we usually want stable resource names
 		getResourceSettings().setCachingStrategy(NoOpResourceCachingStrategy.INSTANCE);
 		// disable nonces, CSP is not needed anyway during tests
-		getCspSettings().blocking().disabled();
+		getPageCspSettings().blocking().disabled();
+		getResourceCspSettings().blocking().disabled();
 	}
 }

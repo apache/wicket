@@ -88,9 +88,9 @@ public class TaskBoardPage extends WicketExamplePage
 			}
 		});
 
-		add(new Island<Void>("filter", "board-filter", () -> null)
+		add(new Island<Void>("filter", "board-filter")
 			.usePageless("members", "members", () -> new BoardRef(boardId)));
-		add(new Island<Void>("throughput", "cards-per-week", () -> null)
+		add(new Island<Void>("throughput", "cards-per-week")
 			.usePageless("throughput", "throughput", () -> new BoardRef(boardId)));
 
 		SummaryPanel summary = new SummaryPanel("summary", board);

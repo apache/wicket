@@ -237,7 +237,7 @@ public class WebPage extends Page
 	 */
 	protected void configureResponse(final WebResponse response)
 	{
-		var cspSettings = WebApplication.get().getCspSettings();
+		var cspSettings = WebApplication.get().getPageCspSettings();
 		if (cspSettings.mustProtect(this) && response.isHeaderSupported())
 		{
 			cspSettings.getHeaderWriter().write(response, getRequestCycle());

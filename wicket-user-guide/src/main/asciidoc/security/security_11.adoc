@@ -15,25 +15,19 @@
    limitations under the License.
 ////
 
-Every Wicket release comes with a software bill of materials (SBOM) in the https://cyclonedx.org/[CycloneDX] JSON format. It lists the libraries a Wicket module needs, with their versions, package URLs and declared licenses, so that tools such as https://dependencytrack.org/[Dependency-Track] or https://google.github.io/osv-scanner/[OSV-Scanner] can check them for known vulnerabilities and license policy.
+A browser that receives a response may guess its content type from the content instead of using the one the server sent. A file that the application serves as _text/plain_ can then run as a script. The response header https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-Content-Type-Options[X-Content-Type-Options: nosniff] tells the browser to take the content type as it is, and to refuse a script or a stylesheet that does not have the content type its context asks for.
 
-=== Where to find the SBOMs
+Wicket sets the header on every response, when it creates the response and again after the response is reset, whatever its content type: pages, Ajax responses, resources, redirects, _304 Not Modified_ responses, error pages and responses without a content type. The response to a request that Wicket passes on to the next filter or servlet has it as well, and so has a file that _WicketServlet_ serves itself. What _WicketFilter_ handles before it creates the response does not get it: its answer to an _OPTIONS_ request, its redirect to the filter path with a trailing slash and a request to a path in its _ignorePaths_ parameter. A resource that adds the header to the headers of its own _ResourceResponse_ sends it twice, because _AbstractResource_ adds those headers to the response: remove it there.
 
-Each module on Maven Central has its own SBOM next to its jar, with the classifier `cyclonedx` and the type `json`, for example `wicket-core-<version>-cyclonedx.json`. Maven fetches it like any other artifact:
+The header is on by default. A script or a stylesheet that is served with a wrong content type or without one, such as a JavaScript file served as _text/plain_, no longer runs in the browser: correct its content type. The setting is read when a response is created. A deployment that already sets the header in a proxy or a filter can turn Wicket's header off in _init()_:
 
-[source,shell]
+[source,java]
 ----
-mvn dependency:copy -Dartifact=org.apache.wicket:wicket-core:<version>:json:cyclonedx -DoutputDirectory=.
+@Override
+protected void init()
+{
+   super.init();
+
+   getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
+}
 ----
-
-The binary distribution on https://downloads.apache.org/wicket/[downloads.apache.org] has one SBOM for the whole distribution, `apache-wicket-<version>-bin.cdx.json`, next to the `-bin.tar.gz` and `-bin.zip` archives it describes. It has a PGP signature (`.asc`) and a SHA-512 checksum (`.sha512`), which you verify with the keys in the https://downloads.apache.org/wicket/KEYS[KEYS file], the same way as the archives.
-
-=== What the SBOMs contain
-
-An SBOM lists the dependencies a module needs to compile and run: those in the scopes compile, runtime, provided and system of its POM. Test dependencies are left out. The SBOM of the binary distribution contains the modules in the distribution and their dependencies. It leaves out the examples and the quickstart archetype, which are not part of the distribution.
-
-The libraries are not in the distribution itself: it contains only Wicket's own jars, and your build tool brings in the rest. The SBOM tells you which libraries and versions a Wicket module asks for. The versions your application ends up with are the ones your build resolves, so produce an SBOM of your application as well, for example with the https://github.com/CycloneDX/cyclonedx-maven-plugin[CycloneDX Maven plugin]. It includes Wicket and everything Wicket brings in.
-
-A component with the scope `optional` is only needed for an optional feature. Maven doesn't bring such a dependency into your application: you add it yourself if you use the feature. The OpenRewrite recipe modules that `wicket-migration` builds on are an example. They are licensed under the Moderne Source Available License, which the ASF counts as Category X, and only some of the migration recipes need them.
-
-The SBOMs on Maven Central have no timestamp. Wicket's build is reproducible, and a timestamp would make the SBOM differ between two builds of the same source. The SBOM of the binary distribution carries the timestamp of the release build.

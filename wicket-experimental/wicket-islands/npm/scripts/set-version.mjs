@@ -17,13 +17,13 @@
 
 // Sets the version of the Wicket Islands packages, which is the version of Wicket, in their
 // package.json files, in the dependencies of the adapters on the runtime, and in the lock files of
-// this workspace and of the projects that link the packages.
-// Usage: node set-version.mjs <version> [<package-lock.json of a linking project>...]
+// this workspace and of the projects that install the packages from it.
+// Usage: node set-version.mjs <version> [<package-lock.json of such a project>...]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const RUNTIME = '@apache-wicket/islands';
-const PACKAGES = ['runtime', 'react', 'svelte', 'vite-plugin'];
+const PACKAGES = ['runtime', 'angular', 'angular-builder', 'react', 'svelte', 'vite-plugin'];
 
 const [version, ...lockFiles] = process.argv.slice(2);
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
@@ -56,8 +56,10 @@ for (const name of PACKAGES) {
 
 for (const file of [workspace('package-lock.json'), ...lockFiles]) {
 	update(file, (lock) => {
-		for (const entry of Object.values(lock.packages)) {
-			if (names.has(entry.name)) {
+		for (const [path, entry] of Object.entries(lock.packages)) {
+			// An installed copy has its name only in its path
+			const name = entry.name ?? path.replace(/^.*node_modules\//, '');
+			if (entry.version && names.has(name)) {
 				setVersion(entry);
 			}
 		}

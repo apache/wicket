@@ -18,17 +18,32 @@ package org.apache.wicket.csp;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.regex.Pattern;
 
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.string.Strings;
 
 /**
- * A simple CSP value that renders the string specified.
+ * A simple CSP value that renders the string specified. Two of them are equal when they render
+ * the same string.
+ * <p>
+ * In a {@code -src} directive the value can be a scheme alone, such as {@code wss:}. CSP Level 3
+ * calls it a {@code scheme-source} and takes the syntax of the scheme from RFC 3986, section 3.1:
  * 
+ * <pre>
+ * scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
+ * </pre>
+ * 
+ * @see <a href=
+ *      "https://www.rfc-editor.org/rfc/rfc3986#section-3.1">https://www.rfc-editor.org/rfc/rfc3986#section-3.1</a>
+ * @see <a href=
+ *      "https://www.w3.org/TR/CSP3/#grammardef-scheme-source">https://www.w3.org/TR/CSP3/#grammardef-scheme-source</a>
  * @author papegaaij
  */
 public class FixedCSPValue implements CSPRenderable
 {
+	private static final Pattern SCHEME_SOURCE = Pattern.compile("[A-Za-z][A-Za-z0-9+.\\-]*:");
+
 	private final String value;
 
 	/**
@@ -47,7 +62,7 @@ public class FixedCSPValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return value;
 	}
@@ -55,12 +70,10 @@ public class FixedCSPValue implements CSPRenderable
 	@Override
 	public void checkValidityForSrc()
 	{
+		CSPDirective.checkValidDirectiveValue(value);
+
 		String strValue = value;
-		if ("data:".equals(strValue) ||
-				"blob:".equals(strValue) ||
-				"mediastream:".equals(strValue) ||
-				"filesystem:".equals(strValue) ||
-				"https:".equals(strValue))
+		if (SCHEME_SOURCE.matcher(strValue).matches())
 		{
 			return;
 		}
@@ -80,6 +93,18 @@ public class FixedCSPValue implements CSPRenderable
 		{
 			throw new IllegalArgumentException("Illegal URI for -src directive", urise);
 		}
+	}
+
+	@Override
+	public boolean equals(Object obj)
+	{
+		return obj instanceof FixedCSPValue other && value.equals(other.value);
+	}
+
+	@Override
+	public int hashCode()
+	{
+		return value.hashCode();
 	}
 
 	@Override

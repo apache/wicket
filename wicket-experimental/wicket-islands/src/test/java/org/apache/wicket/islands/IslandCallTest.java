@@ -118,6 +118,12 @@ class IslandCallTest extends IslandTestCase
 	}
 
 	@Test
+	void payloadAndResultCanBeSingleValues()
+	{
+		assertEquals(42, call("double", "1", "21").get("value"));
+	}
+
+	@Test
 	void unknownCallIsInvalid()
 	{
 		assertEquals("invalid", error(call("delete", "1", null)).get("kind"));

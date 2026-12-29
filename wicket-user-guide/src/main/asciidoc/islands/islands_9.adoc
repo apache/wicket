@@ -15,9 +15,9 @@
    limitations under the License.
 ////
 
-The module `wicket-examples` contains three complete applications with islands, in the package
+The module `wicket-examples` contains four complete applications with islands, in the package
 _org.apache.wicket.examples.islands_, with their React and Svelte components in
-`src/main/frontend`:
+`src/main/frontend` and their Angular components in `src/main/angular`:
 
 * *Treasure Hunt* (`/treasurehunt`): a game board as an island, working together with plain
   Wicket components on the page. It shows calls that update other components, errors and expired
@@ -33,6 +33,11 @@ _org.apache.wicket.examples.islands_, with their React and Svelte components in
   by a React component and once by a Svelte one with the same markup. A vote or a new option in
   either updates both and a plain Wicket summary, each component keeps its own state across the
   updates the other causes, and a client store highlights an option in both.
+* *Angular Rooms* (`/angularrooms`): two screens of an Angular CLI application, a list and an
+  edit screen, each the only island of its Wicket page, with their data from a page-less endpoint
+  and the save through a call that sends the browser back to the list. A bookings page opens a
+  Wicket dialog whose form holds an Angular Material date range picker as a form island, without
+  the application's global styles, whose days reach the server as picked in any time zone.
 
 The examples' JavaScript is built under the Maven profile `js-test`; without it, the pages show
 a notice that the JavaScript is missing. The examples use the Wicket Islands packages from the
@@ -47,12 +52,15 @@ mvn -Pjs-test jetty:run
 ----
 
 For development, run `npm run dev` in `src/main/frontend` and start the examples in development
-mode with `-Dwicket.islands.devServer=http://localhost:5173`.
+mode with `-Dwicket.islands.devServer=http://localhost:5173`. For the Angular example, run
+`npm start` in `src/main/angular` and add `-Dwicket.islands.angularDevServer=http://localhost:4200`.
 
 === Current limitations
 
-* React and Svelte are the frameworks with an adapter. The runtime and its mount contract are
-  framework-neutral, so adapters for other frameworks, such as Vue and Angular, can follow.
+* React, Svelte and Angular are the frameworks with an adapter. The runtime and its mount
+  contract are framework-neutral, so adapters for other frameworks, such as Vue, can follow.
+  Angular islands are built with the Angular CLI; an Angular build with Vite is not supported
+  yet.
 * The Svelte adapter's _islandQuery_ is a small query store: unlike the React adapter's TanStack
   Query, it has no cache shared between islands and does not retry failed calls.
 * Islands from separate builds, such as the application's and a library's, each bring their own
@@ -61,7 +69,10 @@ mode with `-Dwicket.islands.devServer=http://localhost:5173`.
   from the Java types yet.
 * Client stores live on the client only. The server cannot seed them or update them yet.
 * Islands cannot contain Wicket components.
-* There is no dedicated test support yet. _WicketTester_ renders islands like any component, so a
-  test can check the host element and the state the page writes.
+* _WicketTester_ renders islands like any component, so a test can check the host element and
+  the state the page writes. On the client, `@apache-wicket/islands/testing` provides a fake
+  island context, and the Angular adapter mounts an island with it (see
+  <<_testing_angular_islands,Testing Angular islands>>); the React and Svelte adapters have no
+  helper of their own yet.
 * The handles of page-less endpoints are kept in the session only; a stateless store, for
   clusters without sticky sessions, does not exist yet.

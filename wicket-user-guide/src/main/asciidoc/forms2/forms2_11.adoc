@@ -42,34 +42,34 @@ The markup and the code for this example are the following:
 [source,html]
 ----
 <form wicket:id="form">
-		<div style="display: table;">
-			<div style="display: table-row;">
-				<div style="display: table-cell;">Name: </div>
-				<div style="display: table-cell;">
+		<div class="table">
+			<div class="row">
+				<div class="cell">Name: </div>
+				<div class="cell">
 					<input type="text" wicket:id="name"/>
 				</div>
 			</div>
-			<div style="display: table-row;">
-				<div style="display: table-cell;">Surname: </div>
-				<div style="display: table-cell;">
+			<div class="row">
+				<div class="cell">Surname: </div>
+				<div class="cell">
 					<input type="text" wicket:id="surname"/>
 				</div>
 			</div>
-			<div style="display: table-row;">
-				<div style="display: table-cell;">Address: </div>
-				<div style="display: table-cell;">
+			<div class="row">
+				<div class="cell">Address: </div>
+				<div class="cell">
 					<input type="text" wicket:id="address"/>
 				</div>
 			</div>
-			<div style="display: table-row;">
-				<div style="display: table-cell;">Email: </div>
-				<div style="display: table-cell;">
+			<div class="row">
+				<div class="cell">Email: </div>
+				<div class="cell">
 					<input type="text" wicket:id="email"/>
 				</div>
 			</div>
-			<div style="display: table-row;">
-				<div style="display: table-cell;">Subscribe list:</div>
-				<div style="display: table-cell;">
+			<div class="row">
+				<div class="cell">Subscribe list:</div>
+				<div class="cell">
 					<input type="checkbox" wicket:id="subscribeList"/>
 				</div>
 			</div>
@@ -77,6 +77,8 @@ The markup and the code for this example are the following:
 	<input type="submit" value="Save"/>
 </form>
 ----
+
+The CSS classes _table_, _row_ and _cell_ set the _display_ property to _table_, _table-row_ and _table-cell_ in a stylesheet of the page.
 
 *Java code:*
 

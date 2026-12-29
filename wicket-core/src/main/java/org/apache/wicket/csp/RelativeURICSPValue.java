@@ -44,7 +44,7 @@ public class RelativeURICSPValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return cycle.getUrlRenderer().renderContextRelativeUrl(relativeUri);
 	}
@@ -52,9 +52,16 @@ public class RelativeURICSPValue implements CSPRenderable
 	@Override
 	public void checkValidityForSrc()
 	{
+		CSPDirective.checkValidDirectiveValue(relativeUri);
 		try
 		{
-			new URI("https://example.com/" + relativeUri);
+			URI uri = new URI(relativeUri);
+			if (uri.getScheme() != null || uri.getRawAuthority() != null
+				|| relativeUri.startsWith("//"))
+			{
+				throw new IllegalArgumentException(
+					"Expected a relative URI, but got " + relativeUri);
+			}
 		}
 		catch (URISyntaxException urise)
 		{

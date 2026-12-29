@@ -660,4 +660,21 @@ class BookmarkableMapperTest extends AbstractMapperTest
 
 		assertEquals("wicket/bookmarkable/" + PAGE_CLASS_NAME, url.toString());
 	}
+
+	/**
+	 * An abstract page cannot be instantiated, so its url is as unknown as that of a missing class.
+	 */
+	@Test
+	void decodeAbstractPageClass()
+	{
+		assertNull(encoder.mapRequest(
+			getRequest(Url.parse("wicket/bookmarkable/" + AbstractPage.class.getName()))));
+		assertNull(encoder.mapRequest(
+			getRequest(Url.parse("wicket/bookmarkable/" + IRequestablePage.class.getName()))));
+	}
+
+	public abstract static class AbstractPage extends MockPage
+	{
+		private static final long serialVersionUID = 1L;
+	}
 }

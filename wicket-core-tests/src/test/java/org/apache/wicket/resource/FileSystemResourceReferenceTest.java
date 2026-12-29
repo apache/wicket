@@ -30,6 +30,11 @@ import java.nio.file.Path;
 import java.util.Collections;
 
 import org.apache.wicket.core.util.lang.WicketObjects;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
+import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.protocol.http.servlet.ServletWebRequest;
+import org.apache.wicket.protocol.http.servlet.ServletWebResponse;
+import org.apache.wicket.request.resource.IResource.Attributes;
 import org.apache.wicket.util.io.ByteArrayOutputStream;
 import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.tester.WicketTestCase;
@@ -257,4 +262,42 @@ class FileSystemResourceReferenceTest extends WicketTestCase
 		}
 	}
 
+
+	/**
+	 * Byte ranges of a file, served with a {@code PartWriterCallback}
+	 *
+	 * @throws IOException
+	 *             if the file can't be read
+	 * @throws URISyntaxException
+	 *             if the URI is not readable
+	 */
+	@Test
+	void testContentRange() throws IOException, URISyntaxException
+	{
+		URL resource = FileSystemResourceReferenceTest.class.getResource("FileSystemResourceReference.txt");
+		FileSystemResource fileSystemResource = new FileSystemResource(
+			FileSystemResourceReference.getPath(resource.toURI()));
+
+		assertRangeResponse(fileSystemResource, "bytes=0-9", 206, "bytes 0-9/54", "FileSystem");
+		assertRangeResponse(fileSystemResource, "bytes=-4", 206, "bytes 50-53/54", "file");
+		assertRangeResponse(fileSystemResource, "bytes=43-99", 206, "bytes 43-53/54", "normal file");
+		assertRangeResponse(fileSystemResource, "bytes=54-", 416, "bytes */54", "");
+		assertRangeResponse(fileSystemResource, "bytes=9-3", 200, null,
+			"FileSystemResourceReference.zip content in normal file");
+	}
+
+	private void assertRangeResponse(FileSystemResource fileSystemResource, String range,
+		int status, String contentRange, String body)
+	{
+		ServletWebRequest request = (ServletWebRequest)tester.getRequestCycle().getRequest();
+		MockHttpServletRequest httpRequest = (MockHttpServletRequest)request.getContainerRequest();
+		httpRequest.setHeader("range", range);
+		MockHttpServletResponse httpResponse = new MockHttpServletResponse(httpRequest);
+		fileSystemResource.respond(
+			new Attributes(request, new ServletWebResponse(request, httpResponse)));
+
+		assertEquals(status, httpResponse.getStatus(), range);
+		assertEquals(contentRange, httpResponse.getHeader("Content-Range"), range);
+		assertEquals(body, httpResponse.getDocument(), range);
+	}
 }

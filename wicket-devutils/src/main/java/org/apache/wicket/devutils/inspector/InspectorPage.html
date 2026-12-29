@@ -24,7 +24,7 @@
 <body>
   <wicket:extend>
   <h1><img border="0" wicket:id="bug" src="bug.png"/> Wicket Inspector (Wicket Version: <span wicket:id="wicketVersion">1.2</span>)</h1>
-	<a href="javascript:history.go(-1)">Go Back</a><br/>
+	<a wicket:id="goBack" href="#">Go Back</a><br/>
 	<a wicket:id="allsessions" href="#">All Sessions</a>
   <span wicket:id="application">Application view here</span>
   <span wicket:id="session">Session view here</span>

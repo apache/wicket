@@ -122,7 +122,7 @@ public class TaskBoardApplication extends WicketExampleApplication
 		});
 
 		// the policies of RichTextField.tsx and of the editor's clipboard handling
-		getCspSettings().blocking()
+		getPageCspSettings().blocking()
 			.add(CSPDirective.TRUSTED_TYPES, "taskboard-rich-text", "ProseMirrorClipboard");
 
 		IslandSettings islands = IslandSettings.install(this);
@@ -136,7 +136,7 @@ public class TaskBoardApplication extends WicketExampleApplication
 		if (devServer != null && usesDevelopmentConfig())
 		{
 			islands.setDevServerUrl(devServer);
-			getCspSettings().blocking()
+			getPageCspSettings().blocking()
 				.add(CSPDirective.CONNECT_SRC, devServer, devServer.replaceFirst("^http", "ws"));
 		}
 	}

@@ -54,6 +54,9 @@ public class Markup extends AbstractMarkupFragment
 	 * Limitation: Please note that MarkupFactory is NOT used and thus no caching is used (which
 	 * doesn't matter for Strings anyway), but what might matter is that your own MarkupFilters are
 	 * not applied, which you might have registered with MarkupFactory.
+	 * <p>
+	 * <b>The string is rendered as a template, without escaping.</b> Like a markup file it is
+	 * trusted, so it must not be built from user input or other dynamic content.
 	 * 
 	 * @param markup
 	 *      the string to use as markup
@@ -70,6 +73,9 @@ public class Markup extends AbstractMarkupFragment
 	 * Limitation: Please note that MarkupFactory is NOT used and thus no caching is used (which
 	 * doesn't matter for Strings anyway), but what might matter is that your own MarkupFilters are
 	 * not applied, which you might have registered with MarkupFactory.
+	 * <p>
+	 * <b>The string is rendered as a template, without escaping.</b> Like a markup file it is
+	 * trusted, so it must not be built from user input or other dynamic content.
 	 *
 	 * @param markup
 	 *      the string to use as markup

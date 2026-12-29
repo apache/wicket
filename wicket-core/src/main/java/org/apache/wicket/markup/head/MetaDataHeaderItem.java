@@ -55,6 +55,11 @@ public class MetaDataHeaderItem extends HeaderItem
 
 	/**
 	 * Build a new {@link MetaDataHeaderItem} having {@code tagName} as tag.
+	 * <p>
+	 * The attribute values are escaped when the tag is written, but <b>the tag name is written as
+	 * is, without escaping</b>. Like attribute names, it is an identifier the application writes,
+	 * not data.
+	 * </p>
 	 * 
 	 * @param tagName
 	 * 		the name of the tag

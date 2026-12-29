@@ -34,6 +34,11 @@ import org.apache.wicket.util.string.Strings;
  * Web URLs will be wrapped with a &lt;a href="xxx"&gt;xxx&lt;/a&gt; tag, where "xxx" is the URL
  * that was detected. Only URLs with an http://, https:// or ftp:// scheme are detected, a URL with
  * any other scheme is displayed as plain text.
+ * <p>
+ * The model text is escaped according to {@link #setEscapeModelStrings(boolean)
+ * escapeModelStrings} before the links are added. <b>What the {@link #getLinkParser() link parser}
+ * returns, including the links it inserts, is written to the markup as is, without escaping.</b>
+ * With the flag cleared, the model text reaches the markup unescaped as well.
  * 
  * @author Juergen Donnerstag
  */

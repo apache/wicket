@@ -23,6 +23,7 @@ import java.util.List;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.devutils.DevUtilsPage;
+import org.apache.wicket.devutils.GoBackLink;
 import org.apache.wicket.markup.html.basic.Label;
 import org.apache.wicket.markup.html.image.NonCachingImage;
 import org.apache.wicket.markup.html.link.Link;
@@ -50,6 +51,7 @@ public class LiveSessionsPage extends DevUtilsPage
 	public LiveSessionsPage()
 	{
 		add(new NonCachingImage("bug"));
+		add(new GoBackLink("goBack"));
 
 		add(new ApplicationView("application", Application.get()));
 

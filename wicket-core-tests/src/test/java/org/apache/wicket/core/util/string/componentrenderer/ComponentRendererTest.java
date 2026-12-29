@@ -45,7 +45,7 @@ class ComponentRendererTest extends WicketTestCase
 	@Test
 	void renderPageWithCspEnabled()
 	{
-		tester.getApplication().getCspSettings().blocking().strict();
+		tester.getApplication().getPageCspSettings().blocking().strict();
 		CharSequence html = ComponentRenderer.renderPage(new PageProvider(new TemplatePage()));
 		assertTrue(html.toString().contains("href=\"http://google.com\""));
 	}

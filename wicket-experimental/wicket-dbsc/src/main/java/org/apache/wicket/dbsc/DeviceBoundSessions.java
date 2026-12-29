@@ -20,18 +20,22 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.RestartResponseException;
 import org.apache.wicket.Session;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Request;
+import org.apache.wicket.request.RequestHandlerExecutor.ReplaceHandlerException;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
@@ -77,7 +81,8 @@ import com.github.openjson.JSONObject;
  * <ul>
  * <li>It protects the requests Wicket handles for a session the browser has registered. Once a
  * session is bound, such a request without a valid bound cookie goes to
- * {@link #onMissingCredential(RequestCycle, MissingCredential)}, which ends the session.</li>
+ * {@link #onMissingCredential(RequestCycle, MissingCredential)}, which rejects the request and
+ * gives cross-origin page navigations a chance to refresh before ending the session.</li>
  * <li>Browsers without DBSC ignore the registration, and their sessions keep working unbound, as
  * does every session in the short time between {@link #start()} and the registration.</li>
  * <li>It does not stop malware that is running on the device, which can use the browser's key
@@ -255,22 +260,28 @@ public class DeviceBoundSessions
 	 * has presented a valid one or the grace period has passed. A copied session cookie is one
 	 * reason, but not the only one. The browser holding the key sends such a request too:
 	 * <ul>
-	 * <li>for a request another site started, for instance a link in a webmail, after the bound
-	 * cookie has expired. The browser only refreshes the cookie first for requests from the
-	 * application's own origin and from the hosts in
+	 * <li>for a request another origin started, for instance a link in a webmail or on a sibling
+	 * subdomain, after the bound cookie has expired. The browser only refreshes the cookie first
+	 * for requests from the application's own origin and from the hosts in
 	 * {@link #setAllowedRefreshInitiators(String...)}, see
-	 * {@link MissingCredential#isCrossSite()};</li>
+	 * {@link MissingCredential#isCrossOrigin()};</li>
 	 * <li>when it skipped a refresh, because the refresh endpoint failed or it ran out of signing
 	 * operations, see {@link MissingCredential#getSkippedRefresh()};</li>
 	 * <li>when it has given up its DBSC session while the server still holds the binding, after a
 	 * lost registration response or an error from the refresh endpoint.</li>
 	 * </ul>
 	 * <p>
-	 * It invalidates the session and redirects the browser to the page the request came from,
-	 * which then starts without a session: an application with a sign-in page asks the user to
-	 * sign in again. The request does not reach its page, behavior or resource. For a session
-	 * whose cookies were copied, the first request from the copy ends the session, which signs the
-	 * user out.
+	 * A cross-origin top-level GET that renders a page receives a small HTML document that
+	 * reloads the same URL. The browser can then refresh the bound cookie from the application's
+	 * own origin. Other cross-origin HTTP requests receive 403 without ending the session; in
+	 * particular, a listener invocation must not be replayed as a same-origin request.
+	 * <p>
+	 * For other requests, including a reload that still lacks a valid cookie, it invalidates the
+	 * session and redirects the browser to the page the request came from, which then starts
+	 * without a session. The rejected request does not reach its page, behavior or resource.
+	 * Install any stricter origin checks for page renders before this module so they see the
+	 * original request. A cross-origin request they refuse receives 403, even when they answer it
+	 * with a page.
 	 * <p>
 	 * Override it to log the attempt, to answer in another way or to tell the cases above apart.
 	 * Stop the request by throwing, for instance an {@link AbortWithHttpErrorCodeException} with
@@ -286,9 +297,54 @@ public class DeviceBoundSessions
 	 */
 	protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
 	{
+		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse response &&
+			response.isHeaderSupported())
+		{
+			throw new ReplaceHandlerException(crossOriginResponse(cycle), true);
+		}
 		Session.get().invalidate();
 		UrlRenderer renderer = cycle.getUrlRenderer();
 		throw new RedirectToUrlException(renderer.renderUrl(renderer.getBaseUrl()));
+	}
+
+	private static IRequestHandler crossOriginResponse(RequestCycle cycle)
+	{
+		WebRequest request = (WebRequest)cycle.getRequest();
+		boolean reload = BoundCredentialCheck.isPageRender(cycle) && !request.isAjax() &&
+			request.getContainerRequest() instanceof HttpServletRequest servletRequest &&
+			"GET".equals(servletRequest.getMethod()) &&
+			"navigate".equals(request.getHeader("Sec-Fetch-Mode")) &&
+			"document".equals(request.getHeader("Sec-Fetch-Dest"));
+		return requestCycle -> {
+			WebResponse response = (WebResponse)requestCycle.getResponse();
+			response.disableCaching();
+			if (reload)
+			{
+				response.setStatus(HttpServletResponse.SC_OK);
+				response.setContentType("text/html; charset=UTF-8");
+				response.setHeader("X-Frame-Options", "DENY");
+				response.addHeader("Content-Security-Policy",
+					"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; " +
+						"form-action 'none'");
+				response.write("""
+					<!DOCTYPE html>
+					<html lang="en">
+					<head>
+					<meta charset="UTF-8">
+					<meta http-equiv="refresh" content="0">
+					<title>Refreshing session</title>
+					</head>
+					<body>
+					<p>Refreshing your session. Reload this page if it does not continue.</p>
+					</body>
+					</html>
+					""");
+			}
+			else
+			{
+				response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+			}
+		};
 	}
 
 	/**
@@ -381,9 +437,10 @@ public class DeviceBoundSessions
 	}
 
 	/**
-	 * Lists the other sites whose requests the browser holds back until it has refreshed the bound
+	 * Lists the other hosts whose requests the browser holds back until it has refreshed the bound
 	 * cookie, as {@code allowed_refresh_initiators} of the session instructions. A request another
-	 * site started after the bound cookie has expired otherwise arrives without it, and goes to
+	 * origin started after the bound cookie has expired, a sibling subdomain's as well as another
+	 * site's, otherwise arrives without it, and goes to
 	 * {@link #onMissingCredential(RequestCycle, MissingCredential)}. Requests from the
 	 * application's own origin are always refreshed.
 	 * <p>
@@ -514,15 +571,17 @@ public class DeviceBoundSessions
 			return;
 		}
 		Instant now = now();
-		String value = boundCookieValue(request);
-		if (binding.acceptsCredential(value, now) || !binding.isArmed(now))
+		List<String> values = boundCookieValues(request);
+		if (values.stream().anyMatch(value -> binding.acceptsCredential(value, now)) ||
+			!binding.isArmed(now))
 		{
 			accept(servletRequest, sessionIdentifier);
 			return;
 		}
+		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
 		onMissingCredential(cycle,
-			new MissingCredential(value != null,
-				"cross-site".equals(request.getHeader(FETCH_SITE_HEADER)),
+			new MissingCredential(!values.isEmpty(),
+				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
 	}
@@ -536,15 +595,22 @@ public class DeviceBoundSessions
 	}
 
 	/**
-	 * @return the value of the bound cookie, also from the {@code Cookie} header of a WebSocket
-	 *         request, which reports no cookies
+	 * Collects the values of all cookies with the name of the bound cookie: a sibling subdomain can
+	 * set one too, and the browser may send that one first.
+	 *
+	 * @return the values, also from the {@code Cookie} header, because
+	 *         {@link WebRequest#getCookies()} does not report all of them for every request and
+	 *         container
 	 */
-	private String boundCookieValue(WebRequest request)
+	private List<String> boundCookieValues(WebRequest request)
 	{
-		Cookie cookie = request.getCookie(cookieName);
-		if (cookie != null)
+		List<String> values = new ArrayList<>();
+		for (Cookie cookie : request.getCookies())
 		{
-			return cookie.getValue();
+			if (cookie.getName().equals(cookieName))
+			{
+				values.add(cookie.getValue());
+			}
 		}
 		for (String header : request.getHeaders("Cookie"))
 		{
@@ -553,11 +619,11 @@ public class DeviceBoundSessions
 				int separator = pair.indexOf('=');
 				if (separator > 0 && pair.substring(0, separator).trim().equals(cookieName))
 				{
-					return pair.substring(separator + 1).trim();
+					values.add(pair.substring(separator + 1).trim());
 				}
 			}
 		}
-		return null;
+		return values;
 	}
 
 	/**
