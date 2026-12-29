@@ -192,15 +192,19 @@ public abstract class GroupingPageStore extends DelegatingPageStore
 		
 		public IManageablePage getPage(IPageContext context, int id, IPageStore delegate)
 		{
-			for (String group : groups)
+			// a synchronized method would change the computed serialVersionUID
+			synchronized (this)
 			{
-				IManageablePage page = delegate.getPage(new GroupContext(context, this, group), id);
-				if (page != null)
+				for (String group : groups)
 				{
-					return page;
+					IManageablePage page = delegate.getPage(new GroupContext(context, this, group), id);
+					if (page != null)
+					{
+						return page;
+					}
 				}
+				return null;
 			}
-			return null;
 		}
 
 		public synchronized void removePage(IPageContext context, IManageablePage page, IPageStore delegate)
