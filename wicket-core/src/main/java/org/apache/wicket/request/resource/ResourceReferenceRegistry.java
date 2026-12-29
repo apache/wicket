@@ -60,11 +60,11 @@ public class ResourceReferenceRegistry
 	// If combinations of parameters (Key) have no registered resource reference yet, a default
 	// resource reference can be created and added to the registry. The following list keeps track
 	// of all auto added references.
-	private Queue<Key> autoAddedQueue;
+	private volatile Queue<Key> autoAddedQueue;
 
 	// max entries. If the queue is full and new references are auto generated, references are
 	// removed starting with the first entry and unregistered from the registry.
-	private int autoAddedCapacity = 1000;
+	private volatile int autoAddedCapacity = 1000;
 
 	/**
 	 * A simple implementation of {@link IResourceReferenceFactory} that creates
@@ -172,9 +172,10 @@ public class ResourceReferenceRegistry
 		ResourceReference removed = map.remove(key);
 
 		// remove from auto-added list, in case the RR was auto-added
-		if (autoAddedQueue != null)
+		Queue<Key> queue = autoAddedQueue;
+		if (queue != null)
 		{
-			autoAddedQueue.remove(key);
+			queue.remove(key);
 		}
 
 		return removed;
@@ -341,17 +342,25 @@ public class ResourceReferenceRegistry
 
 		if (reference != null)
 		{
-			// number of RRs which can be auto-added is restricted (cache size). Remove entries, and
-			// unregister excessive ones, if needed.
-			enforceAutoAddedCacheSize(getAutoAddedCapacity());
-
-			// Register the new RR
-			_registerResourceReference(reference);
-
-			// Add it to the auto-added list
-			if (autoAddedQueue != null)
+			if (reference.canBeRegistered())
 			{
-				autoAddedQueue.add(key);
+				Key registeredKey = reference.getKey();
+				ResourceReference existing = map.putIfAbsent(registeredKey, reference);
+				if (existing != null)
+				{
+					return existing;
+				}
+
+				Queue<Key> queue = autoAddedQueue;
+				if (queue != null)
+				{
+					queue.add(registeredKey);
+					enforceAutoAddedCacheSize(queue, getAutoAddedCapacity());
+				}
+			}
+			else
+			{
+				log.warn("{} cannot be added to the registry.", reference.getClass().getName());
 			}
 		}
 		else
@@ -365,17 +374,23 @@ public class ResourceReferenceRegistry
 	 * The number of {@link ResourceReference}s which can be auto-added is restricted (cache size). Remove entries, and
 	 * unregister excessive ones, if needed.
 	 * 
+	 * @param queue
+	 *            The queue tracking auto-added keys
 	 * @param maxSize
-	 *            Remove all entries, head first, until auto-added cache is smaller than maxSize.
+	 *            Remove all entries, head first, until auto-added cache is no larger than maxSize.
 	 */
-	private void enforceAutoAddedCacheSize(int maxSize)
+	private void enforceAutoAddedCacheSize(Queue<Key> queue, int maxSize)
 	{
-		if (autoAddedQueue != null)
+		if (queue != null)
 		{
-			while (autoAddedQueue.size() > maxSize)
+			while (queue.size() > maxSize)
 			{
 				// remove entry from auto-added list
-				Key first = autoAddedQueue.remove();
+				Key first = queue.poll();
+				if (first == null)
+				{
+					break;
+				}
 
 				// remove entry from registry
 				map.remove(first);
@@ -416,24 +431,24 @@ public class ResourceReferenceRegistry
 		// Disable aging of auto-added references?
 		if (autoAddedCapacity < 0)
 		{
-			// unregister all auto-added references
-			clearAutoAddedEntries();
-
-			// disable aging from now on
+			// disable aging from now on and unregister all previously auto-added references
+			Queue<Key> queue = autoAddedQueue;
 			autoAddedQueue = null;
+			enforceAutoAddedCacheSize(queue, 0);
 		}
 		else
 		{
 			this.autoAddedCapacity = autoAddedCapacity;
 
-			if (autoAddedQueue == null)
+			Queue<Key> queue = autoAddedQueue;
+			if (queue == null)
 			{
 				autoAddedQueue = new ConcurrentLinkedQueue<Key>();
 			}
 			else
 			{
 				// remove all extra entries if necessary
-				enforceAutoAddedCacheSize(autoAddedCapacity);
+				enforceAutoAddedCacheSize(queue, autoAddedCapacity);
 			}
 		}
 	}
@@ -453,7 +468,7 @@ public class ResourceReferenceRegistry
 	 */
 	public final void clearAutoAddedEntries()
 	{
-		enforceAutoAddedCacheSize(0);
+		enforceAutoAddedCacheSize(autoAddedQueue, 0);
 	}
 
 	/**
@@ -461,7 +476,8 @@ public class ResourceReferenceRegistry
 	 */
 	public final int getAutoAddedCacheSize()
 	{
-		return autoAddedQueue == null ? -1 : autoAddedQueue.size();
+		Queue<Key> queue = autoAddedQueue;
+		return queue == null ? -1 : queue.size();
 	}
 
 	/**
