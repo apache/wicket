@@ -250,6 +250,31 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void strictSubmitsFormsToTheCurrentHostOnly()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+        CSPHeaderConfiguration unsafeInline = new CSPHeaderConfiguration().unsafeInline();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FORM_ACTION));
+        assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FORM_ACTION));
+    }
+
+    @Test
+    void anotherHostCanBeAddedToTheOnesThatFormsAreSubmittedTo()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.FORM_ACTION, "https://login.example");
+
+        assertEquals(List.of("'self'", "https://login.example"),
+                strict.getDirectives()
+                        .get(CSPDirective.FORM_ACTION)
+                        .stream()
+                        .map(value -> value.render(null, null))
+                        .toList());
+    }
+
+    @Test
     void objectSrcOfStrictIsRemovedBeforeAValueIsAddedToIt()
     {
         assertThrows(IllegalArgumentException.class, () -> new CSPHeaderConfiguration().strict()

@@ -26,7 +26,8 @@ import org.apache.wicket.util.string.Strings;
 
 /**
  * An AttributeModifier specialized in managing the <em>CSS style</em>
- * attribute
+ * attribute. The browser ignores this attribute under the default Content Security Policy. Use a
+ * {@link ClassAttributeModifier} instead.
  */
 public abstract class StyleAttributeModifier extends AttributeAppender
 {

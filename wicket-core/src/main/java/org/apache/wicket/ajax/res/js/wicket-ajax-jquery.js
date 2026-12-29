@@ -522,6 +522,23 @@
 	Wicket.Ajax._currentSuspension = undefined;
 
 	/**
+	 * Runs a script of an Ajax response. An exception it throws is thrown again
+	 * outside of the response processing, so the browser still reports it and
+	 * the scripts after it still run.
+	 *
+	 * @param {Function} script - the script to run
+	 */
+	Wicket.Ajax.run = function (script) {
+		try {
+			script();
+		} catch (e) {
+			window.setTimeout(function () {
+				throw e;
+			});
+		}
+	};
+
+	/**
 	 * Suspend the currently evaluated Ajax call, fails if no Ajax call is currently
 	 * evaluated.
 	 */
@@ -640,8 +657,8 @@
 					const handler = handlers[i];
 					if (Wicket.isFunction(handler)) {
 						handler.apply(that, args);
-					} else {
-						new Function(handler).apply(that, args);
+					} else if (handler) {
+						Wicket.Log.error("Ajax call listener is ignored because it is not a function:", handler);
 					}
 				}
 			}
@@ -697,14 +714,11 @@
 
 			for (let i = 0; i < deps.length; i++) {
 				const dep = deps[i];
-				let extraParam;
 				if (Wicket.isFunction(dep)) {
-					extraParam = dep(attrs);
-				} else {
-					extraParam = new Function('attrs', dep)(attrs);
+					params = params.concat(this._asParamArray(dep(attrs)));
+				} else if (dep) {
+					Wicket.Log.error("Dynamic extra parameter is ignored because it is not a function:", dep);
 				}
-				extraParam = this._asParamArray(extraParam);
-				params = params.concat(extraParam);
 			}
 			return params;
 		},
@@ -797,12 +811,15 @@
 
 				for (let p = 0; p < preconditions.length; p++) {
 
+					// an empty entry, as in [condition ? check : null], has nothing to check
 					const precondition = preconditions[p];
 					let result;
 					if (Wicket.isFunction(precondition)) {
 						result = precondition.call(that, attrs);
-					} else {
-						result = new Function(precondition).call(that, attrs);
+					} else if (precondition) {
+						// Wicket.Log only prints when the Ajax debug mode is enabled
+						console.error("Ajax precondition fails because it is not a function:", precondition);
+						result = false;
 					}
 					if (result === false) {
 						Wicket.Log.info("Ajax request stopped because of precondition check, url: %s", attrs.u);
@@ -1943,11 +1960,30 @@
 			},
 
 			/**
-			 * An abstraction over native window.location.replace() to be able to suppress it for unit tests
+			 * Whether the browser reads the url as a javascript: URL. The browser's own parser decides,
+			 * because it ignores the case of the scheme, leading whitespace, and tabs and line breaks.
+			 */
+			_isScriptUrl: function(url) {
+				try {
+					return new URL(url).protocol === "javascript:"; // jshint ignore:line
+				} catch (ignore) { // a relative or invalid url, so not a script
+					return false;
+				}
+			},
+
+			/**
+			 * An abstraction over native window.location.replace() to be able to suppress it for unit tests.
+			 * Refuses a javascript: URL: assigning it to window.location would run the script in this page,
+			 * while a browser never runs one that arrives in the Location header of a normal redirect.
 			 *
 			 * @param url The url to redirect to
 			 */
 			redirect: function(url) {
+				if (Wicket.Ajax._isScriptUrl(url)) {
+					// Wicket.Log only prints when the Ajax debug mode is enabled
+					console.error("Refused to redirect to a javascript: URL:", url);
+					return;
+				}
 				window.location = url;
 			}
 		},
@@ -2068,6 +2104,12 @@
 						jQuery.each(attributes, function() {
 							$css.attr(this.name, this.value);
 						});
+
+						// browsers may report neither load nor error for other kinds of links
+						if (!/(^|\s)stylesheet(\s|$)/i.test(css.getAttribute("rel"))) {
+							Wicket.Head.addElement(css);
+							return FunctionsExecuter.DONE;
+						}
 
 						let notifyCalled = false;
 						function doNotify() {
@@ -2521,8 +2563,9 @@
 		Event: {
 			idCounter: 0,
 
-			// maps element -> { eventType -> [{ fn, wrapper }] } so that remove() can
-			// find the wrapper registered for a given original handler in add()
+			// maps element -> { eventType -> [{ fn, wrapper, target }] } so that remove() can
+			// find the wrapper registered for a given original handler in add(), and the
+			// target it is bound to, which is not always the element
 			_listenerRegistry: (typeof(WeakMap) !== 'undefined') ? new WeakMap() : null,
 
 			getId: function (element) {
@@ -2621,7 +2664,9 @@
 						return fn.call(this, jqEvent, extraData);
 					};
 
-					jQuery(el).on(type, selector, wrapper);
+					// window has no descendants a selector can match
+					const target = selector && Wicket.isWindow(el) ? document : el;
+					jQuery(target).on(type, selector, wrapper);
 
 					if (el && Wicket.Event._listenerRegistry) {
 						let map = Wicket.Event._listenerRegistry.get(el);
@@ -2634,7 +2679,7 @@
 							if (!map[types[t]]) {
 								map[types[t]] = [];
 							}
-							map[types[t]].push({ fn: fn, wrapper: wrapper });
+							map[types[t]].push({ fn: fn, wrapper: wrapper, target: target });
 						}
 					}
 				}
@@ -2670,7 +2715,7 @@
 					}
 					for (let i = entries.length - 1; i >= 0; i--) {
 						if (!fn || entries[i].fn === fn) {
-							jQuery(el).off(types[t], entries[i].wrapper);
+							jQuery(entries[i].target).off(types[t], entries[i].wrapper);
 							entries.splice(i, 1);
 						}
 					}
