@@ -26,7 +26,7 @@ Apache Wicket 10 provides automatic migration based on [OpenRewrite](https://doc
 
 ```text
 mvn -U org.openrewrite.maven:rewrite-maven-plugin:run \
-  -Drewrite.recipeArtifactCoordinates=org.apache.wicket:wicket-migration:LATEST \
+  -Drewrite.recipeArtifactCoordinates=org.apache.wicket:wicket-migration:10.13.0 \
   -Drewrite.activeRecipes=org.apache.wicket.MigrateToWicket10
 ```
 
