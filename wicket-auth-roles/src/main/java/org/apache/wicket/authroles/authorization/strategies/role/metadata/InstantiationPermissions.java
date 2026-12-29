@@ -16,8 +16,8 @@
  */
 package org.apache.wicket.authroles.authorization.strategies.role.metadata;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.authroles.authorization.strategies.role.Roles;
@@ -30,6 +30,11 @@ import org.apache.wicket.util.io.IClusterable;
  * Permissions can be granted to instantiate a given component class via authorize(Class, Roles
  * roles) and denied via unauthorize(Class, Roles roles). All authorization can be removed for a
  * given class with authorizeAll(Class).
+ * <p>
+ * Permissions are meant to be set in the init() method of the application. Access that changes while
+ * the application runs belongs in the roles of the user. Permissions can still be changed while other
+ * threads check them: each change replaces all roles of a class in one step, so another thread gets
+ * either the old roles or the new ones.
  * 
  * @author Eelco Hillenius
  * @author Jonathan Locke
@@ -38,8 +43,9 @@ public class InstantiationPermissions implements IClusterable
 {
 	private static final long serialVersionUID = 1L;
 
-	/** Holds roles objects for component classes */
-	private final Map<Class<? extends Component>, Roles> rolesForComponentClass = new HashMap<>();
+	/** Holds roles objects for component classes. These are replaced and never changed. */
+	private final Map<Class<? extends Component>, Roles> rolesForComponentClass =
+		new ConcurrentHashMap<>();
 
 	/**
 	 * Gives the given role permission to instantiate the given class.
@@ -63,13 +69,11 @@ public class InstantiationPermissions implements IClusterable
 			throw new IllegalArgumentException("Argument rolesToadd cannot be null");
 		}
 
-		Roles roles = rolesForComponentClass.get(componentClass);
-		if (roles == null)
-		{
-			roles = new Roles();
-			rolesForComponentClass.put(componentClass, roles);
-		}
-		roles.addAll(rolesToAdd);
+		rolesForComponentClass.compute(componentClass, (key, current) -> {
+			Roles roles = current == null ? new Roles() : new Roles(current);
+			roles.addAll(rolesToAdd);
+			return roles;
+		});
 	}
 
 	/**
@@ -92,7 +96,27 @@ public class InstantiationPermissions implements IClusterable
 	}
 
 	/**
-	 * Gets the roles that have a binding with the given component class.
+	 * Removes permission for all roles to instantiate the given class.
+	 * 
+	 * @param <T>
+	 * @param componentClass
+	 *            The component class
+	 * @since 10.14.0
+	 */
+	public final <T extends Component> void unauthorizeAll(final Class<T> componentClass)
+	{
+		if (componentClass == null)
+		{
+			throw new IllegalArgumentException("Argument componentClass cannot be null");
+		}
+
+		rolesForComponentClass.put(componentClass,
+			new Roles(MetaDataRoleAuthorizationStrategy.NO_ROLE));
+	}
+
+	/**
+	 * Gets the roles that have a binding with the given component class. Later changes of the
+	 * permissions do not show in the returned roles, which must not be modified.
 	 * 
 	 * @param <T>
 	 * 
@@ -134,24 +158,19 @@ public class InstantiationPermissions implements IClusterable
 			throw new IllegalArgumentException("Argument rolesToRemove cannot be null");
 		}
 
-		Roles roles = rolesForComponentClass.get(componentClass);
-		if (roles != null)
-		{
+		rolesForComponentClass.compute(componentClass, (key, current) -> {
+			Roles roles = current == null ? new Roles() : new Roles(current);
 			roles.removeAll(rolesToRemove);
-		}
-		else
-		{
-			roles = new Roles();
-			rolesForComponentClass.put(componentClass, roles);
-		}
 
-		// If we removed the last authorized role, we authorize the empty role
-		// so that removing authorization can't suddenly open something up to
-		// everyone.
-		if (roles.size() == 0)
-		{
-			roles.add(MetaDataRoleAuthorizationStrategy.NO_ROLE);
-		}
+			// If we removed the last authorized role, we authorize the empty role
+			// so that removing authorization can't suddenly open something up to
+			// everyone.
+			if (roles.isEmpty())
+			{
+				roles.add(MetaDataRoleAuthorizationStrategy.NO_ROLE);
+			}
+			return roles;
+		});
 	}
 
 	/**
