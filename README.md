@@ -297,7 +297,8 @@ BestPractices, build on OpenRewrite recipe modules that are licensed under the
 Moderne Source Available License. wicket-migration declares them as optional, so
 add rewrite-migrate-java to the coordinates to run those recipes, for example
 org.apache.wicket:wicket-migration:12.0.0,org.openrewrite.recipe:rewrite-migrate-java:3.42.1.
-Without it OpenRewrite logs that the recipes don't exist, and changes nothing.
+Without it OpenRewrite logs that these modules' recipes don't exist and runs the
+rest, so the code is migrated only partly, while the build still succeeds.
 
 The migration guide of each release line is kept on that line's branch. To
 upgrade across several major versions, follow them one after another:
