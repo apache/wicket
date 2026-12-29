@@ -174,6 +174,21 @@ class PathTest extends WicketTestCase
 		assertContents("second", new FileResourceStream(((FileResourceStream)stream).getFile()));
 	}
 
+	@Test
+	void parentOfALinkIsTheFolderOfTheLink(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path base = createFile(tempDir.resolve("base/page.txt"), "inside")
+			.getParent();
+		java.nio.file.Path target = Files.createDirectories(tempDir.resolve("other/release"));
+		createFile(tempDir.resolve("other/page.txt"), "outside");
+		createFile(tempDir.resolve("other/outside.txt"), "outside");
+		link(base.resolve("current"), target);
+		Path finder = new Path(base.toString());
+
+		assertContents("inside", finder.find(PathTest.class, "current/../page.txt"));
+		assertNull(finder.find(PathTest.class, "current/../outside.txt"));
+	}
+
 	private static java.nio.file.Path createFile(java.nio.file.Path file, String contents)
 		throws IOException
 	{

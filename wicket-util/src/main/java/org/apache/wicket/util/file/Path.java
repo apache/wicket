@@ -86,7 +86,7 @@ public class Path implements IResourceFinder
 			java.nio.file.Path name = file.subpath(base.getNameCount(), file.getNameCount())
 				.normalize();
 			java.nio.file.Path resource = base.resolve(name);
-			if (name.startsWith("..") || !Files.isRegularFile(resource))
+			if (name.startsWith("..") || !Files.exists(resource) || Files.isDirectory(resource))
 			{
 				return null;
 			}
