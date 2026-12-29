@@ -40,7 +40,7 @@ public class UploadInfo implements IClusterable
 	/**
 	 * @param totalBytes
 	 */
-	public UploadInfo(final int totalBytes)
+	public UploadInfo(final long totalBytes)
 	{
 		timeStarted = System.currentTimeMillis();
 		this.totalBytes = totalBytes;

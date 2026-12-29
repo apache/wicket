@@ -44,7 +44,8 @@ whether you are requesting a CVE.
 We ask reporters to keep the issue confidential until a fixed release is
 published and the PMC has announced it. In return, we will keep you informed of
 our assessment and of the release timeline, and credit you in the announcement
-unless you ask us not to.
+unless you ask us not to or have
+[disclosed the issue publicly](#no-credit-after-public-disclosure).
 
 Note that reports are assessed against the scope, the two conditions in
 [Reports We Do Not Assess](#reports-we-do-not-assess), and the security model
@@ -60,6 +61,18 @@ example the package resource guard, or an authorization strategy — is a
 vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
+
+### No credit after public disclosure
+
+We do not credit a reporter who discloses a vulnerability publicly before the PMC
+has announced it, neither in the announcement nor in the CVE record. A GitHub
+issue, a discussion, a pull request that fixes the problem, a message to a public
+mailing list and a blog post are all public disclosure. Deleting it, or reporting
+the issue to security@apache.org afterwards, does not change this: once public,
+the details cannot be made private again.
+
+We still assess the issue and fix it where it is a vulnerability. If you are not
+sure whether what you found is one, report it privately first.
 
 ### Patches supplied with a report are not used
 

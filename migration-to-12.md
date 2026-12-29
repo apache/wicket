@@ -148,6 +148,12 @@ In `postprocessConfiguration(...)`, wrap the function in a `JSONFunction`, becau
 
 The arguments that a string found in `arguments` are the parameters of the function, and `this` is the same as before. An application that allowed `'unsafe-eval'` only for these strings can remove it from its policy.
 
+## An Ajax redirect to a `javascript:` URL is refused
+
+`Wicket.Ajax.redirect()` in the browser no longer follows a `javascript:` URL, and reports it in the console. Before, a redirect to such a URL during an Ajax request, for example with `RedirectToUrlException`, ran the script in the current page when the Content Security Policy allowed it. A browser does not run it when the same redirect answers a normal request.
+
+An application that used this to run JavaScript after an Ajax request calls `AjaxRequestTarget#appendJavaScript(...)` instead.
+
 ## New abstract methods for the data part of an Ajax response
 
 An Ajax response can carry named data for client-side code, besides components and scripts. On the server, `IPartialPageRequestHandler#addData(String, CharSequence)` adds an entry, and on the client the topic `'/ajax/call/data'` publishes it. That added two abstract methods: `IPartialPageRequestHandler#addData(String, CharSequence)` and `PartialPageUpdate#writeData(Response, String, CharSequence)`.
@@ -279,11 +285,11 @@ A resource that extends `AbstractResource` now sends a `Content-Security-Policy`
 
 For the stylesheets, scripts and images that a page loads nothing changes. This affects:
 
-- a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`. Allowing a font or a frame of the application is not enough under `sandbox`: the browser requests such a font from the `null` origin of the document and blocks it, and a page or a resource of the application shown in the frame has `frame-ancestors 'self'`, which does not match that origin. Exclude the resource in these cases;
+- a resource that the browser opens as a document of its own, in a tab or in a frame, such as a file served inline as HTML or SVG. Its scripts no longer run, and it no longer loads its styles, images, fonts or frames. Allow what such documents need, for example with `getResourceCspSettings().blocking().add(CSPDirective.STYLE_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or serve one resource without the header again by excluding it: `getResourceCspSettings().setProtectedFilter(resource -> !(resource instanceof ReportResource))`. An image, a stylesheet or a script that the application serves as a file of its own also needs `Cross-Origin-Resource-Policy: cross-origin`, described below. Allowing a font or a frame of the application is not enough under `sandbox`: the browser requests such a font from the `null` origin of the document and blocks it, and a page or a resource of the application shown in the frame has `frame-ancestors 'self'`, which does not match that origin. Exclude the resource in these cases;
 - the scripts of such a document. Because of `sandbox`, a looser `script-src` alone does not bring them back: the browser still blocks them for the missing `allow-scripts`. Allow both, with `getResourceCspSettings().blocking().sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS).add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)`, or exclude the resource with the filter. Allowed scripts still run in an opaque origin;
 - a form, a popup or a link that targets the top-level page in such a document. The sandbox blocks them, and gives the document an opaque origin, so a page of the application can't read into it in a frame. Allow what is needed with `sandbox(CSPDirectiveSandboxValue.ALLOW_FORMS)` and the other values of `CSPDirectiveSandboxValue`;
 - an audio or video file that is served by a resource and opened on its own, in a tab or in a frame. Chromium does not play it under `default-src 'none'`, and `media-src 'self'` does not bring it back under `sandbox`: Chromium then loads the file from the `null` origin of the document and blocks it. Exclude such a resource with the filter. An image opened on its own is still shown, and so is anything a page loads with `<audio>`, `<video>` or `<img>`;
-- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. Images, scripts and stylesheets that another origin loads are not affected;
+- a resource that a page of another origin shows in a frame, an `<object>` or an `<embed>`. The browser no longer shows it there. Add the origin with `getResourceCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`. This policy does not affect images, scripts and stylesheets that another origin loads; the `Cross-Origin-Resource-Policy` header, described below, does;
 - a script that is served by a resource and started as a worker, with `new Worker(url)`, as a shared worker or as a service worker. The worker runs under the policy of its own response, so its `importScripts()`, `fetch()` and WebSocket connections are blocked. Exclude the resource with the filter;
 - an application that disabled the Content Security Policy with `getPageCspSettings().blocking().disabled()`. That call still disables the policy of the pages only. To serve the resources without the header as well, add `getResourceCspSettings().blocking().disabled()`;
 - the `UploadProgressBar`. It reads the progress with `fetch` instead of an iframe, because a page can't read into a sandboxed document. A page policy of your own has to allow `'self'` in `connect-src`, or in `default-src` if it has no `connect-src`; the default one does. A script that replaces `update()` of `Wicket.WUPB` now gets the HTML of the body of the response as its argument, and `_createIFrame()` is gone;
@@ -304,6 +310,44 @@ A deployment that sets the header itself, in a filter or a proxy, can turn Wicke
 ```java
 getSecuritySettings().getContentTypeOptionsConfiguration().setEnabled(false);
 ```
+
+## `Cross-Origin-Resource-Policy: same-site` is set on every response
+
+`ServletWebResponse` now sets the response header `Cross-Origin-Resource-Policy: same-site`, on the same responses as `X-Content-Type-Options`. A browser no longer hands such a response to a page of another site that loads it without CORS, with an `<img>`, a `<script>` or a `<link>` for example. Pages of the same site, which includes other subdomains and ports, still load it. Links, frames, web fonts and requests that use CORS are not affected.
+
+This affects:
+
+- an image, a script, a stylesheet, an audio or a video file that a page of another site uses, such as a widget, a logo or a tracking pixel, or an HTML mail that is shown in a browser;
+- applications that load the resources of each other and whose host names do not end in the same registered domain, such as `http://portal` and `http://wiki` in an intranet, or two customers of a hosting service. Browsers count them as two sites;
+- a page that loads the resources of the application through a CDN with a host name of another site, when the CDN passes the header on;
+- a page sent over HTTP that loads a resource of the same site over HTTPS, for example while a part of the site still uses HTTP;
+- a document without an origin of its own, such as one that a resource serves with the sandbox described above, a frame with the `sandbox` attribute and without `allow-same-origin`, or an HTML file opened from disk. It is on no site, even when the application itself serves it;
+- a page that uses the plain IP address of the server and another port. Chromium does not count the two as the same site;
+- a file below the path of the Wicket filter that the servlet container, another servlet or another Wicket filter serves. If other sites load it, list its path in the `ignorePaths` parameter of the filter.
+
+Let every site load the responses of the application again in `init()`:
+
+```java
+getSecuritySettings().getCrossOriginResourcePolicyConfiguration().setMode(CorpMode.CROSS_ORIGIN);
+```
+
+or let a single resource replace the header, by setting it on the headers of its `ResourceResponse`:
+
+```java
+@Override
+protected ResourceResponse newResourceResponse(Attributes attributes)
+{
+	ResourceResponse response = super.newResourceResponse(attributes);
+	response.getHeaders().setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+	return response;
+}
+```
+
+An `IResource` that does not extend `AbstractResource` replaces it with `WebResponse#setHeader`. A cache keeps the header with its copy of a resource, so clear the cache of a CDN after you changed the header.
+
+A browser ignores the header when it is sent twice. Code that adds it with `addHeader`, in a page or a request cycle listener for example, must use `setHeader` now. If a proxy adds the header, turn Wicket's header off with `CorpMode.DISABLED`.
+
+Wicket keeps a value that the response already has when the request reaches it, for example from a filter in front of Wicket. Spring Security is different: by default it adds its headers at the end of the request, and only those that the response does not have yet. If you set `Cross-Origin-Resource-Policy` there, turn Wicket's header off with `CorpMode.DISABLED` or set the same mode in Wicket. Otherwise the response has `same-site` instead of your value, even if your value is stricter.
 
 ## `CookieUtils` saves cookies as `HttpOnly` by default
 
@@ -385,6 +429,21 @@ If another user of the machine reads the uploads, such as a web server that serv
 Subclasses that override `createDeflater()` must return a fresh, non-`null` `Deflater` instance on every call. An override that resets and returns a single shared `Deflater` worked in Wicket 11, but now the first `serialize` call ends that instance, and subsequent `serialize` calls log an error and return `null`, so pages are no longer stored.
 
 `DeflatedJavaSerializer` also adds a protected `createInflater()` hook mirroring `createDeflater()` for subclasses that need to customize decompression. Overrides of `createInflater()` must likewise return a fresh, non-`null` `Inflater` instance per call.
+
+## Upload progress and the layout of the disk page store use `long` sizes
+
+These methods had an `int` for a number of bytes, which is wrong from 2 GB on, and have a `long` now:
+
+- the constructor `UploadInfo(long)`, and `onUploadStarted(long)` and `onUploadUpdate(long, long)` of `MultipartServletWebRequestImpl`;
+- `PageWindowManager#getTotalSize()` and `PageWindowManager.FileWindow#getFilePartOffset()`.
+
+A subclass of `MultipartServletWebRequestImpl` that overrides `onUploadStarted` or `onUploadUpdate` has to change the types of the parameters. Without `@Override` the old methods still compile, but Wicket no longer calls them.
+
+## A failing script in an Ajax response no longer stops the scripts after it
+
+All scripts of a phase still go to the browser in one `<evaluate>` (or `<priority-evaluate>`), but each now runs through `Wicket.Ajax.run`. An exception in one script is thrown again from a `setTimeout`, so it still reaches the console and `window.onerror`, and the scripts after it run. Before, it stopped every later script of the block, among them the dom-ready scripts that bind the Ajax behaviors of the components in the response.
+
+The wrapper around each script changed from `(function(){...})();` to `Wicket.Ajax.run(function(){...});`. A test that looks for the old wrapper text in an Ajax response has to look for the new one.
 
 ## `<wicket:message>` escapes the message by default
 
