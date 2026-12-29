@@ -334,6 +334,9 @@
 		}
 	};
 
+	// only known while this script runs, empty when the page has no nonces
+	const documentNonce = document.currentScript ? document.currentScript.nonce : '';
+
 	/**
 	 * Tells whether the server rendered <meta name="wicket-trusted-types">, which it does when
 	 * the application allows the Trusted Types policy 'wicket' in its Content-Security-Policy
@@ -951,6 +954,9 @@
 				'Wicket-Ajax': 'true',
 				'Wicket-Ajax-BaseURL': getAjaxBaseUrl()
 			};
+			if (documentNonce) {
+				headers['Wicket-Ajax-Nonce'] = documentNonce;
+			}
 
 			let url = attrs.u;
 

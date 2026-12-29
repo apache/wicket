@@ -79,9 +79,9 @@ public class ContentSecurityPolicySettings<T>
 	};
 
 	/**
-	 * The metadata of a request cycle that updates a document whose nonce it knows, as a message of
-	 * a WebSocket connection does. {@link #getNonce(RequestCycle)} prefers it to the nonce of the
-	 * page, which may have been rendered again since.
+	 * The metadata of a request cycle that updates a document whose nonce it knows, as an Ajax
+	 * request and a message of a WebSocket connection do. {@link #getNonce(RequestCycle)} prefers
+	 * it to the nonce of the page, which may be another one.
 	 *
 	 * @since 12.0.0
 	 */
@@ -236,11 +236,10 @@ public class ContentSecurityPolicySettings<T>
 	/**
 	 * Returns the nonce of the current page. A page gets a new nonce each time it is rendered
 	 * completely, because the browser then receives a new document with a policy of its own. An
-	 * Ajax request that updates the page gets the nonce of its most recent complete render. A
-	 * WebSocket message gets the nonce that the page had when the connection was opened. An Ajax
-	 * request that creates the page again, such as one of a stateless page, gets a nonce that its
-	 * document does not have. Pages that are rendered in the same request, such as an error page
-	 * that replaces another page, may share a nonce.
+	 * Ajax request that updates the page gets the nonce of the document that sent it, which
+	 * Wicket's JavaScript passes on in a header. A WebSocket message gets the nonce that the page
+	 * had when the connection was opened. Pages that are rendered in the same request, such as an
+	 * error page that replaces another page, may share a nonce.
 	 * <p>
 	 * Call this method while the nonce is rendered. A nonce that is read before the render starts,
 	 * in a constructor, in {@code onInitialize()} or in {@code onClick()} for example, may not be

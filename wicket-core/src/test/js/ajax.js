@@ -283,6 +283,27 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attributes, assert, done);
 		});
 
+		test('a request names the nonce of the document.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			execute({
+				u: 'data/ajax/componentId.xml',
+				c: 'componentToReplace',
+				bsh: [
+					function(attributes, xhr, settings) {
+						assert.equal(settings.headers['Wicket-Ajax-Nonce'], 'documentNonce');
+					}
+				],
+				sh: [
+					function() {
+						assert.equal(document.getElementById('componentToReplace').textContent, 'new body');
+						done();
+					}
+				]
+			}, assert, done);
+		});
+
 		test('processComponent() but the old component doesn\'t exist.', assert => {
 			const done = assert.async();
 			assert.expect(2);

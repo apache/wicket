@@ -111,6 +111,7 @@ public class BrowserTestApplication extends WebApplication
 
 		mountPage("socket", SocketPage.class);
 		mountPage("listener", ListenerPage.class);
+		mountPage("stateless-ajax", StatelessAjaxPage.class);
 		mountPage("secure", SecurePage.class);
 		mountPage("secure-socket", SecureSocketPage.class);
 		mountPage("login", LoginPage.class);

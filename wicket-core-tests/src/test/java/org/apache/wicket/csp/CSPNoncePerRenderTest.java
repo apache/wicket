@@ -24,9 +24,12 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.IPageManagerProvider;
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
+import org.apache.wicket.ajax.AjaxEventBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.core.request.handler.PageProvider;
@@ -187,6 +190,56 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		assertEquals(Set.of(nonce), updateNonces());
 	}
 
+	/** The request creates the page again, and with it a new nonce. */
+	@Test
+	void ajaxUpdateOfAStatelessPageHasTheNonceOfTheDocument()
+	{
+		StatelessNoncePage page = tester.startPage(StatelessNoncePage.class);
+		String nonce = documentNonce();
+
+		sendNonce(nonce);
+		tester.executeBehavior(page.behavior);
+		assertEquals(Set.of(nonce), updateNonces());
+		assertThat(tester.getLastResponseAsString()).contains("read in respond: " + nonce);
+	}
+
+	/** The page is open in two tabs, and the update is added to the document of the first one. */
+	@Test
+	void ajaxUpdateOfAnOlderDocumentHasTheNonceOfThatDocument()
+	{
+		NoncePage page = new NoncePage();
+		UpdateWithoutRender behavior = new UpdateWithoutRender();
+		page.add(behavior);
+		tester.startPage(page);
+		String firstTab = documentNonce();
+		Url ajaxUrl = Url.parse(behavior.getCallbackUrl().toString());
+
+		tester.startPage(page);
+		assertNotEquals(firstTab, documentNonce());
+
+		sendNonce(firstTab);
+		tester.executeAjaxUrl(ajaxUrl);
+		assertEquals(Set.of(firstTab), updateNonces());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "a b", "a\"><script>", "a';script-src *", "=" })
+	void valueThatIsNotANonceIsIgnored(String value)
+	{
+		tester.startPage(NoncePage.class);
+		String nonce = documentNonce();
+
+		sendNonce(value);
+		tester.clickLink("ajaxLink");
+		assertEquals(Set.of(nonce), updateNonces());
+	}
+
+	/** Wicket's JavaScript sends the nonce of the document with every Ajax request. */
+	private void sendNonce(String nonce)
+	{
+		tester.getRequest().setHeader("Wicket-Ajax-Nonce", nonce);
+	}
+
 	@Test
 	void pageRenderedToAStringDoesNotChangeTheNonceOfTheDocument()
 	{
@@ -194,6 +247,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		String nonce = documentNonce();
 
 		page.onAjax = OnAjax.RENDER_TO_STRING;
+		sendNonce(nonce);
 		tester.clickLink("ajaxLink");
 		assertEquals(Set.of(nonce), updateNonces());
 	}
@@ -205,6 +259,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		String nonce = documentNonce();
 
 		page.onAjax = OnAjax.RENDER_PAGE;
+		sendNonce(nonce);
 		tester.clickLink("ajaxLink");
 
 		assertEquals(page.getPageId(), tester.getLastRenderedPage().getPageId());
@@ -466,6 +521,58 @@ class CSPNoncePerRenderTest extends WicketTestCase
 				+ "<a wicket:id=\"twice\"></a><a wicket:id=\"failingLink\"></a>"
 				+ "<script wicket:id=\"script\"></script>"
 				+ "<p wicket:id=\"styled\"></p></body></html>");
+		}
+	}
+
+	private static class UpdateWithoutRender extends AbstractDefaultAjaxBehavior
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected void respond(AjaxRequestTarget target)
+		{
+			target.appendJavaScript("alert('updated')");
+		}
+
+		@Override
+		public boolean rendersPage()
+		{
+			return false;
+		}
+	}
+
+	public static class StatelessNoncePage extends WebPage implements IMarkupResourceStreamProvider
+	{
+		private static final long serialVersionUID = 1L;
+
+		private final AjaxEventBehavior behavior = new AjaxEventBehavior("click")
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void onEvent(AjaxRequestTarget target)
+			{
+				target.appendJavaScript("alert('read in respond: " + nonce() + "')");
+			}
+
+			@Override
+			public boolean getStatelessHint(Component component)
+			{
+				return true;
+			}
+		};
+
+		public StatelessNoncePage()
+		{
+			add(new WebMarkupContainer("clicked").add(behavior));
+		}
+
+		@Override
+		public IResourceStream getMarkupResourceStream(MarkupContainer container,
+			Class<?> containerClass)
+		{
+			return new StringResourceStream(
+				"<html><head></head><body><p wicket:id=\"clicked\"></p></body></html>");
 		}
 	}
 
