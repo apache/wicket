@@ -99,12 +99,12 @@ public abstract class AbstractCrypt implements ICrypt
 		}
 		catch (GeneralSecurityException e)
 		{
-			log.error("Unable to encrypt text '" + plainText + "'", e);
+			log.error("Unable to encrypt text", e);
 			return null;
 		}
 		catch (UnsupportedEncodingException e)
 		{
-			log.error("Unable to encrypt text '" + plainText + "'", e);
+			log.error("Unable to encrypt text", e);
 			return null;
 		}
 	}
