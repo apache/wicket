@@ -46,7 +46,7 @@ public class ModificationWatcher implements IModificationWatcher
 	private final ConcurrentHashMap<IModifiable, Entry> modifiableToEntry = Generics.newConcurrentHashMap();
 
 	/** the <code>Task</code> to run */
-	private Task task;
+	private volatile Task task;
 
 	/**
 	 * Container class for holding modifiable entries to watch.
@@ -54,7 +54,7 @@ public class ModificationWatcher implements IModificationWatcher
 	protected static final class Entry
 	{
 		// The most recent lastModificationTime polled on the object
-		public Instant lastModifiedTime;
+		public volatile Instant lastModifiedTime;
 
 		// The set of listeners to call when the modifiable changes
 		public final ChangeListenerSet<IModifiable> listeners = new ChangeListenerSet<>();
@@ -84,38 +84,39 @@ public class ModificationWatcher implements IModificationWatcher
 	@Override
 	public final boolean add(final IModifiable modifiable, final IChangeListener<IModifiable> listener)
 	{
-		// Look up entry for modifiable
-		final Entry entry = modifiableToEntry.get(modifiable);
+		final boolean[] result = { false };
 
-		// Found it?
-		if (entry == null)
-		{
-			Instant lastModifiedTime = modifiable.lastModifiedTime();
-			if (lastModifiedTime != null)
+		modifiableToEntry.compute(modifiable, (key, existing) -> {
+			if (existing == null)
 			{
-				// Construct new entry
-				final Entry newEntry = new Entry();
+				Instant lastModifiedTime = key.lastModifiedTime();
+				if (lastModifiedTime != null)
+				{
+					final Entry newEntry = new Entry();
 
-				newEntry.modifiable = modifiable;
-				newEntry.lastModifiedTime = lastModifiedTime;
-				newEntry.listeners.add(listener);
+					newEntry.modifiable = key;
+					newEntry.lastModifiedTime = lastModifiedTime;
+					newEntry.listeners.add(listener);
 
-				// Put in map
-				modifiableToEntry.putIfAbsent(modifiable, newEntry);
+					result[0] = true;
+					return newEntry;
+				}
+				else
+				{
+					// The IModifiable is not returning a valid lastModifiedTime
+					log.info("Cannot track modifications to resource '{}'", key);
+					result[0] = true;
+					return null;
+				}
 			}
 			else
 			{
-				// The IModifiable is not returning a valid lastModifiedTime
-				log.info("Cannot track modifications to resource '{}'", modifiable);
+				result[0] = !existing.listeners.add(listener);
+				return existing;
 			}
+		});
 
-			return true;
-		}
-		else
-		{
-			// Add listener to existing entry
-			return !entry.listeners.add(listener);
-		}
+		return result[0];
 	}
 
 	@Override
@@ -170,10 +171,10 @@ public class ModificationWatcher implements IModificationWatcher
 	@Override
 	public void destroy()
 	{
-		if (task != null)
+		Task currentTask = task;
+		if (currentTask != null)
 		{
-			// task.stop();
-			task.interrupt();
+			currentTask.interrupt();
 		}
 	}
 
