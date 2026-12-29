@@ -334,14 +334,8 @@
 		}
 	};
 
-	/**
-	 * The nonce of the document, empty if this script was added without one. The getter is called on
-	 * the prototype because an element named "currentScript" hides the property of the document.
-	 */
-	const documentNonce = (function () {
-		const script = Object.getOwnPropertyDescriptor(Document.prototype, 'currentScript').get.call(document);
-		return script ? script.nonce : '';
-	})();
+	// only known while this script runs, empty when the page has no nonces
+	const documentNonce = document.currentScript ? document.currentScript.nonce : '';
 
 	/**
 	 * Tells whether the server rendered <meta name="wicket-trusted-types">, which it does when
@@ -960,6 +954,9 @@
 				'Wicket-Ajax': 'true',
 				'Wicket-Ajax-BaseURL': getAjaxBaseUrl()
 			};
+			if (documentNonce) {
+				headers['Wicket-Ajax-Nonce'] = documentNonce;
+			}
 
 			let url = attrs.u;
 
@@ -1201,7 +1198,6 @@
 					Wicket.Log.debug(xhr.responseXML);
 
 					// invoke the loaded callback with an xml document
-					this._useDocumentNonce(data, xhr.getResponseHeader('Wicket-Ajax-Nonce'));
 					return this.loadedCallback(data, context);
 				}
 			}
@@ -1272,25 +1268,6 @@
 			} catch (exception) {
 				this.failure(context, null, exception, null);
 			}
-		},
-
-		// Gives the scripts and styles of the response the nonce of the document they are added to. The
-		// nonce to replace has to come from a header: the content of a response cannot be trusted with it.
-		_useDocumentNonce: function (envelope, nonce) {
-			const root = envelope && envelope.documentElement;
-			if (!root || !nonce || !documentNonce || nonce === documentNonce) {
-				return;
-			}
-			const responseAttribute = ' nonce="' + nonce + '"';
-			Array.from(root.children).forEach(function (child) {
-				if (child.tagName === "data") {
-					return;
-				}
-				const text = Wicket.DOM.text(child);
-				if (text.includes(responseAttribute)) {
-					child.textContent = text.split(responseAttribute).join(' nonce="' + documentNonce + '"');
-				}
-			});
 		},
 
 		// Adds a closure to steps that should be invoked after all other steps have been successfully executed

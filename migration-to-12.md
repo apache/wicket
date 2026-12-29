@@ -386,15 +386,13 @@ Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM
 
 ## A page gets a new Content Security Policy nonce each time it is rendered
 
-A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the most recent complete render, and a WebSocket message gets the nonce that the page had when the connection was opened. An Ajax request that creates the page again, such as one of a stateless page, gets a new nonce.
+A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the document that sent it, also when the page is stateless, and a WebSocket message gets the nonce that the page had when the connection was opened.
 
 Header items and automatically linked resources need no change. This affects:
 
 - a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
 - an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
-- an application that writes the `script` element of Wicket's Ajax JavaScript itself. Give the element the nonce of the document, or the browser blocks the styles of an update that has another one;
-- an application that sets a script of its own with `setWicketAjaxReference`. The script has to replace the nonce of an update itself, see the Javadoc of `getNonce`;
-- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. When the WebSocket connection of that tab was opened after the other tab was rendered, its updates have the nonce of the other tab. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
+- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. When its WebSocket connection was opened after the other tab was rendered, the updates of that connection have the nonce of the other tab. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
 
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 

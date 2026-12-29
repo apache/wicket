@@ -19,9 +19,7 @@ package org.apache.wicket.csp;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.util.Collections;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -120,14 +118,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 	private Set<String> updateNonces()
 	{
 		assertThat(tester.getLastResponseAsString()).startsWith("<?xml");
-		Set<String> nonces = nonces(ATTRIBUTE_NONCE, tester.getLastResponseAsString());
-		assertThat(nonces).isSubsetOf(Collections.singleton(nonceHeader()));
-		return nonces;
-	}
-
-	private String nonceHeader()
-	{
-		return tester.getLastResponse().getHeader("Wicket-Ajax-Nonce");
+		return nonces(ATTRIBUTE_NONCE, tester.getLastResponseAsString());
 	}
 
 	private static Set<String> nonces(Pattern pattern, String text)
@@ -199,20 +190,22 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		assertEquals(Set.of(nonce), updateNonces());
 	}
 
-	/** Wicket's JavaScript replaces the nonce that the response names with the one of the document. */
+	/** The request creates the page again, and with it a new nonce. */
 	@Test
-	void ajaxUpdateOfAStatelessPageNamesItsNonce()
+	void ajaxUpdateOfAStatelessPageHasTheNonceOfTheDocument()
 	{
 		StatelessNoncePage page = tester.startPage(StatelessNoncePage.class);
 		String nonce = documentNonce();
 
+		sendNonce(nonce);
 		tester.executeBehavior(page.behavior);
-		assertThat(updateNonces()).hasSize(1).doesNotContain(nonce);
+		assertEquals(Set.of(nonce), updateNonces());
+		assertThat(tester.getLastResponseAsString()).contains("read in respond: " + nonce);
 	}
 
 	/** The page is open in two tabs, and the update is added to the document of the first one. */
 	@Test
-	void ajaxUpdateOfAnOlderDocumentNamesTheNonceOfTheMostRecentRender()
+	void ajaxUpdateOfAnOlderDocumentHasTheNonceOfThatDocument()
 	{
 		NoncePage page = new NoncePage();
 		UpdateWithoutRender behavior = new UpdateWithoutRender();
@@ -222,34 +215,29 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		Url ajaxUrl = Url.parse(behavior.getCallbackUrl().toString());
 
 		tester.startPage(page);
-		String secondTab = documentNonce();
+		assertNotEquals(firstTab, documentNonce());
 
+		sendNonce(firstTab);
 		tester.executeAjaxUrl(ajaxUrl);
-		assertEquals(Set.of(secondTab), updateNonces());
-		assertNotEquals(firstTab, nonceHeader());
+		assertEquals(Set.of(firstTab), updateNonces());
 	}
 
-	@Test
-	void ajaxUpdateNamesNoNonceWithoutOneInThePolicy()
+	@ParameterizedTest
+	@ValueSource(strings = { "", "a b", "a\"><script>", "a';script-src *", "=" })
+	void valueThatIsNotANonceIsIgnored(String value)
 	{
-		tester.getApplication().getPageCspSettings().blocking().unsafeInline();
 		tester.startPage(NoncePage.class);
-
-		tester.clickLink("ajaxLink");
-		assertThat(updateNonces()).isEmpty();
-		assertNull(nonceHeader());
-	}
-
-	@Test
-	void ajaxUpdateWithoutScriptsAndStylesNamesTheNonceToo()
-	{
-		NoncePage page = tester.startPage(NoncePage.class);
 		String nonce = documentNonce();
 
-		page.onAjax = OnAjax.UPDATE_PLAIN_COMPONENT;
+		sendNonce(value);
 		tester.clickLink("ajaxLink");
-		assertThat(updateNonces()).isEmpty();
-		assertEquals(nonce, nonceHeader());
+		assertEquals(Set.of(nonce), updateNonces());
+	}
+
+	/** Wicket's JavaScript sends the nonce of the document with every Ajax request. */
+	private void sendNonce(String nonce)
+	{
+		tester.getRequest().setHeader("Wicket-Ajax-Nonce", nonce);
 	}
 
 	@Test
@@ -259,6 +247,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		String nonce = documentNonce();
 
 		page.onAjax = OnAjax.RENDER_TO_STRING;
+		sendNonce(nonce);
 		tester.clickLink("ajaxLink");
 		assertEquals(Set.of(nonce), updateNonces());
 	}
@@ -270,6 +259,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 		String nonce = documentNonce();
 
 		page.onAjax = OnAjax.RENDER_PAGE;
+		sendNonce(nonce);
 		tester.clickLink("ajaxLink");
 
 		assertEquals(page.getPageId(), tester.getLastRenderedPage().getPageId());
@@ -388,7 +378,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 
 	private enum OnAjax
 	{
-		UPDATE, RENDER_TO_STRING, RENDER_PAGE, UPDATE_PLAIN_COMPONENT
+		UPDATE, RENDER_TO_STRING, RENDER_PAGE
 	}
 
 	private static String nonce()
@@ -499,9 +489,6 @@ class CSPNoncePerRenderTest extends WicketTestCase
 			};
 			add(styled.setOutputMarkupId(true));
 
-			WebMarkupContainer plain = new WebMarkupContainer("plain");
-			add(plain.setOutputMarkupId(true));
-
 			add(new AjaxLink<Void>("ajaxLink")
 			{
 				private static final long serialVersionUID = 1L;
@@ -516,10 +503,6 @@ class CSPNoncePerRenderTest extends WicketTestCase
 							ComponentRenderer.renderPage(new PageProvider(new NoncePage()));
 						}
 						case RENDER_PAGE -> setResponsePage(getPage());
-						case UPDATE_PLAIN_COMPONENT -> {
-							target.add(plain);
-							return;
-						}
 						default -> {
 						}
 					}
@@ -537,7 +520,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 				+ "<a wicket:id=\"newPage\"></a><a wicket:id=\"newPageAjax\"></a>"
 				+ "<a wicket:id=\"twice\"></a><a wicket:id=\"failingLink\"></a>"
 				+ "<script wicket:id=\"script\"></script>"
-				+ "<p wicket:id=\"styled\"></p><p wicket:id=\"plain\"></p></body></html>");
+				+ "<p wicket:id=\"styled\"></p></body></html>");
 		}
 	}
 
@@ -569,7 +552,7 @@ class CSPNoncePerRenderTest extends WicketTestCase
 			@Override
 			protected void onEvent(AjaxRequestTarget target)
 			{
-				target.appendJavaScript("alert('updated')");
+				target.appendJavaScript("alert('read in respond: " + nonce() + "')");
 			}
 
 			@Override
