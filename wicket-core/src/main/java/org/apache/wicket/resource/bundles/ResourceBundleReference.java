@@ -25,6 +25,7 @@ import java.util.Set;
 import org.apache.wicket.Application;
 import org.apache.wicket.ResourceBundles;
 import org.apache.wicket.markup.head.HeaderItem;
+import org.apache.wicket.markup.html.CrossOrigin;
 import org.apache.wicket.request.resource.IResource;
 import org.apache.wicket.request.resource.ResourceReference;
 
@@ -82,6 +83,32 @@ public class ResourceBundleReference extends ResourceReference implements IResou
 	public IResource getResource()
 	{
 		return getBundleReference().getResource();
+	}
+
+	/**
+	 * Returns the Subresource Integrity value set on this bundle reference, or falls back to the
+	 * integrity value of the wrapped {@link #getBundleReference() bundle reference}.
+	 *
+	 * @return the integrity value or {@code null} if none is set
+	 */
+	@Override
+	public String getIntegrity()
+	{
+		String integrity = super.getIntegrity();
+		return integrity != null ? integrity : getBundleReference().getIntegrity();
+	}
+
+	/**
+	 * Returns the cross-origin policy set on this bundle reference, or falls back to the
+	 * cross-origin policy of the wrapped {@link #getBundleReference() bundle reference}.
+	 *
+	 * @return the cross-origin policy or {@code null} if none is set
+	 */
+	@Override
+	public CrossOrigin getCrossOrigin()
+	{
+		CrossOrigin crossOrigin = super.getCrossOrigin();
+		return crossOrigin != null ? crossOrigin : getBundleReference().getCrossOrigin();
 	}
 
 
