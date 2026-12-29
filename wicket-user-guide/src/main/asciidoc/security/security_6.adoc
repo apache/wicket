@@ -66,13 +66,13 @@ The _form-action_ directive of the strict preset keeps a form that is injected i
   getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example");
 ----
 
-The strict preset also sets _object-src_ to _'none'_, which blocks the content of _object_ and _embed_ elements. A directive that holds _'none'_ accepts no other value, so remove it before allowing a source:
+The strict preset also sets _object-src_ to _'none'_, which blocks the content of _object_ and _embed_ elements. _'none'_ can't stand next to another value, so _add_ throws an exception for a directive that holds it, and also when _'none'_ is added to a directive that holds another value. Use _set_ to replace the value of the preset instead, for example to allow a source for _object_ and _embed_, or to keep every host, the current one included, from showing the application in a frame:
 
 [source,java]
 ----
   getPageCspSettings().blocking()
-      .remove(CSPDirective.OBJECT_SRC)
-      .add(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF);
+      .set(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF)
+      .set(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.NONE);
 ----
 
 A third preset is available that allows unsafe inline Javascript and styling and the use of unsafe _eval_. As can be inferred from the names, use of _unsafe_ is not recommended. It removes the most important protection offered by CSP. However, older applications may not be ready to apply a strict CSP. For those applications, _CSPHeaderConfiguration.unsafeInline()_ can be a starting point for the path to a strict CSP.

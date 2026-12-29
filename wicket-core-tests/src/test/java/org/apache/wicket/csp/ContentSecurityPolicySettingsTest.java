@@ -357,6 +357,20 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@Test
+	void testSetKeepsTheCopiesInOtherDirectives()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		CSPHeaderConfiguration blocking = settings.blocking();
+		blocking.strict()
+			.add(WORKER_SRC, new ClonedCSPValue(blocking, IMG_SRC))
+			.set(IMG_SRC, "https://wicket.apache.org");
+
+		String header = blockingHeader();
+		assertEquals("https://wicket.apache.org", headerDirective(header, "img-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "worker-src"));
+	}
+
+	@Test
 	void testRemoveChildSrcAlsoRemovesTheFrameSrcCopy()
 	{
 		var settings = tester.getApplication().getPageCspSettings();

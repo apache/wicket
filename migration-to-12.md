@@ -370,7 +370,8 @@ A cookie that the application creates itself and adds to the response is not cha
 This affects:
 
 - an application that is embedded by another origin on purpose, such as a portal: the browser no longer shows its pages there. Add the origin with `getPageCspSettings().blocking().add(CSPDirective.FRAME_ANCESTORS, "https://portal.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FRAME_ANCESTORS)` to be embedded by any origin again;
-- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Call `remove(CSPDirective.OBJECT_SRC)` before it.
+- an application that forbids embedding altogether with `add(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.NONE)`: the directive now holds `'self'`, and `'none'` can't stand next to another value, so `add` throws an `IllegalArgumentException` when the application starts. Replace the value with `set(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.NONE)`;
+- an application that adds a source to `object-src` after `strict()`, to show a PDF in an `<object>` for example: `add(CSPDirective.OBJECT_SRC, ...)` now throws an `IllegalArgumentException` when the application starts, because a directive that holds `'none'` accepts no other value. Use `set(CSPDirective.OBJECT_SRC, ...)` instead.
 
 ## The strict Content Security Policy submits forms to the current host only
 
@@ -382,7 +383,13 @@ This affects an application where a form ends up at another origin. The browser 
 - a form that is submitted to Wicket, without Ajax, and redirects to another host from `onSubmit()`, with a `RedirectToUrlException` to a payment provider for example. Chromium also applies the directive to the redirect. An Ajax submit is not affected;
 - a form on a page with `@RequireHttps` that redirects to a page that `HttpsMapper` serves over HTTP: `'self'` of an HTTPS page does not match the same host over HTTP.
 
-Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again.
+Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again. An application that forbids forms altogether with `add(CSPDirective.FORM_ACTION, CSPDirectiveSrcValue.NONE)` now gets an `IllegalArgumentException`, as described for `frame-ancestors` above. Use `set(CSPDirective.FORM_ACTION, CSPDirectiveSrcValue.NONE)` instead.
+
+## The values of a Content Security Policy directive are changed on the configuration only
+
+The lists in the map of `CSPHeaderConfiguration#getDirectives()` can't be modified anymore. Before, only the map was unmodifiable, and an application could change the values of a directive through its list. That now throws an `UnsupportedOperationException`: use `add`, `set` or `remove` of the configuration instead.
+
+A list that the application keeps may not represent the configuration after a change. Call `getDirectives()` again to get the current values.
 
 ## A page gets a new Content Security Policy nonce each time it is rendered
 
