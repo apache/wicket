@@ -48,6 +48,11 @@ class HttpsMapperTest
 		assertEquals(Scheme.HTTPS, mapper.getDesiredSchemeFor(SecurePage.class));
 		assertEquals(Scheme.HTTPS, mapper.getDesiredSchemeFor(SecureDecendantPage.class));
 		assertEquals(Scheme.HTTPS, mapper.getDesiredSchemeFor(SecureMixinPage.class));
+		assertEquals(Scheme.ANY, mapper.getDesiredSchemeFor(InsecurePage.class));
+
+		mapper = new HttpsMapper(delegate, redirectToHttp(new HttpsConfig()));
+
+		assertEquals(Scheme.HTTPS, mapper.getDesiredSchemeFor(SecurePage.class));
 		assertEquals(Scheme.HTTP, mapper.getDesiredSchemeFor(InsecurePage.class));
 	}
 
@@ -61,7 +66,7 @@ class HttpsMapperTest
 		assertEquals(Scheme.HTTPS, mapper.getDesiredSchemeFor(handler));
 
 		handler = new RenderPageRequestHandler(new PageProvider(InsecurePage.class));
-		assertEquals(Scheme.HTTP, mapper.getDesiredSchemeFor(handler));
+		assertEquals(Scheme.ANY, mapper.getDesiredSchemeFor(handler));
 
 		handler = mock(IRequestHandler.class);
 		assertEquals(Scheme.ANY, mapper.getDesiredSchemeFor(handler));
@@ -129,7 +134,17 @@ class HttpsMapperTest
 		mapper.mapHandler(handler, request);
 		assertNull(url.getProtocol());
 
-		// render url to http page on https, set protocol
+		// render url to http page on https, ignore protocol
+		handler = new RenderPageRequestHandler(new PageProvider(InsecurePage.class));
+		url = new Url();
+		reset(delegate);
+		when(delegate.mapHandler(handler)).thenReturn(url);
+		when(req.getScheme()).thenReturn("https");
+		mapper.mapHandler(handler, request);
+		assertNull(url.getProtocol());
+
+		// render url to http page on https with redirects to http, set protocol
+		mapper = new HttpsMapper(delegate, redirectToHttp(new HttpsConfig()));
 		handler = new RenderPageRequestHandler(new PageProvider(InsecurePage.class));
 		url = new Url();
 		reset(delegate);
@@ -186,14 +201,25 @@ class HttpsMapperTest
 		assertThat(resolved, instanceOf(RedirectHandler.class));
 		assertEquals("https://localhost:20/ctx?foo=bar", ((RedirectHandler)resolved).getUrl());
 
-		// http handler on http request, return the original handler
+		// http handler on https request, return the original handler
 		handler = new RenderPageRequestHandler(new PageProvider(InsecurePage.class));
 		reset(delegate);
 		when(delegate.mapRequest(request)).thenReturn(handler);
 		setupRequest(req, "https", "localhost", 20, "/ctx", "foo=bar");
 		resolved = mapper.mapRequest(request);
+		assertSame(handler, resolved);
+
+		// http handler on https request with redirects to http, redirect to http
+		mapper = new HttpsMapper(delegate, redirectToHttp(new HttpsConfig(10, 20)));
+		resolved = mapper.mapRequest(request);
 		assertThat(resolved, instanceOf(RedirectHandler.class));
 		assertEquals("http://localhost:10/ctx?foo=bar", ((RedirectHandler)resolved).getUrl());
+	}
+
+	private static HttpsConfig redirectToHttp(HttpsConfig config)
+	{
+		config.setRedirectToHttp(true);
+		return config;
 	}
 
 	private static void setupRequest(HttpServletRequest mock, String scheme, String host, int port,

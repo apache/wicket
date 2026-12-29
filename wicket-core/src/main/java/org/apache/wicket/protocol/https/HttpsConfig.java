@@ -33,6 +33,12 @@ public class HttpsConfig
 	private boolean preferStateful = true;
 
 	/**
+	 * A flag which can be used to configure {@link HttpsMapper} to redirect from https to http for
+	 * pages without {@link RequireHttps}
+	 */
+	private boolean redirectToHttp = false;
+
+	/**
 	 * Constructor
 	 */
 	public HttpsConfig()
@@ -56,7 +62,7 @@ public class HttpsConfig
 
 
 	/**
-	 * Sets http port
+	 * Sets http port, which is only used when redirecting to http
 	 * 
 	 * @param httpPort
 	 */
@@ -116,5 +122,34 @@ public class HttpsConfig
 	public void setPreferStateful(boolean preferStateful)
 	{
 		this.preferStateful = preferStateful;
+	}
+
+	/**
+	 * @see #setRedirectToHttp(boolean)
+	 * @return whether pages without {@link RequireHttps} are only served over {@code http}
+	 * @since 12.0.0
+	 */
+	public boolean isRedirectToHttp()
+	{
+		return redirectToHttp;
+	}
+
+	/**
+	 * Sets whether {@link HttpsMapper} redirects a request from {@code https} to {@code http} when
+	 * its page does not have the {@link RequireHttps} annotation, and renders links to such a page
+	 * with {@code http}. The default is {@code false}: the page is served over the scheme it is
+	 * requested with.
+	 * <p>
+	 * Whoever can intercept the traffic of a client can read and change what is sent over
+	 * {@code http}. Do not use this together with HSTS: the browser goes back to {@code https} by
+	 * itself and is redirected again, without end.
+	 *
+	 * @param redirectToHttp
+	 *            {@code true} to serve pages without {@link RequireHttps} over {@code http} only
+	 * @since 12.0.0
+	 */
+	public void setRedirectToHttp(boolean redirectToHttp)
+	{
+		this.redirectToHttp = redirectToHttp;
 	}
 }

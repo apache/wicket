@@ -21,7 +21,7 @@ import org.apache.wicket.protocol.http.WebApplication;
 
 class HttpsMapperApplication extends WebApplication
 {
-	private HttpsConfig config;
+	final HttpsConfig config;
 
 	public HttpsMapperApplication(int httpPort, int httpsPort)
 	{

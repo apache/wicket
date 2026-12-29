@@ -61,9 +61,25 @@ class HttpsMapperApplicationTest
 	}
 
 	@Test
+	void pageWithoutAnnotationStaysOnHttps()
+	{
+		WicketTester tester = new WicketTester(new HttpsMapperApplication(123, 456));
+
+		tester.getRequest().setScheme("https");
+		tester.getRequest().setServerPort(456);
+
+		requestPage(tester, HttpPage.class);
+
+		assertEquals("https", tester.getLastRequest().getScheme());
+		assertEquals(456, tester.getLastRequest().getServerPort());
+	}
+
+	@Test
 	void switchHttpsToHttpWithDefaultPorts()
 	{
-		WicketTester tester = new WicketTester(new HttpsMapperApplication());
+		HttpsMapperApplication application = new HttpsMapperApplication();
+		application.config.setRedirectToHttp(true);
+		WicketTester tester = new WicketTester(application);
 
 		tester.getRequest().setScheme("https");
 		tester.getRequest().setServerPort(443);
@@ -76,7 +92,9 @@ class HttpsMapperApplicationTest
 	@Test
 	void switchHttpsToHttpWithCustomPorts()
 	{
-		WicketTester tester = new WicketTester(new HttpsMapperApplication(123, 456));
+		HttpsMapperApplication application = new HttpsMapperApplication(123, 456);
+		application.config.setRedirectToHttp(true);
+		WicketTester tester = new WicketTester(application);
 
 		tester.getRequest().setScheme("https");
 		tester.getRequest().setServerPort(443);

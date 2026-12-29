@@ -23,7 +23,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Marks a page as requiring https.
+ * Marks a page as requiring https. A page without the annotation can be requested over both http
+ * and https, unless {@link HttpsConfig#setRedirectToHttp(boolean)} is set.
  * 
  * NOTES: Adding {@link Inherited} annotation to this annotation will not work because we also want
  * it to work for interfaces

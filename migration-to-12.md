@@ -380,9 +380,27 @@ This affects an application where a form ends up at another origin. The browser 
 
 - a form with an `action` on another host, such as a search engine or a SAML identity provider that is reached with a POST;
 - a form that is submitted to Wicket, without Ajax, and redirects to another host from `onSubmit()`, with a `RedirectToUrlException` to a payment provider for example. Chromium also applies the directive to the redirect. An Ajax submit is not affected;
-- a form on a page with `@RequireHttps` that redirects to a page that `HttpsMapper` serves over HTTP: `'self'` of an HTTPS page does not match the same host over HTTP.
+- a form on a page with `@RequireHttps` that redirects to a page that `HttpsMapper` serves over HTTP, which it only does with [`HttpsConfig#setRedirectToHttp(true)`](#httpsmapper-does-not-redirect-to-http-by-default): `'self'` of an HTTPS page does not match the same host over HTTP.
 
 Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again.
+
+## `HttpsMapper` does not redirect to HTTP by default
+
+`HttpsMapper` redirected a request over HTTPS for a page without `@RequireHttps` to HTTP, and rendered links to such a page with `http://`. One forgotten annotation was enough to take a user off HTTPS. Such a page is now served over the scheme it is requested with. A page with the annotation is redirected to HTTPS as before.
+
+An application that wants to serve its other pages only over HTTP has to turn this on:
+
+```java
+HttpsConfig config = new HttpsConfig(8080, 8443);
+config.setRedirectToHttp(true);
+setRootRequestMapper(new HttpsMapper(getRootRequestMapper(), config));
+```
+
+Note that other defaults of Wicket 12 get in the way of such a page. A browser sends no Fetch Metadata over HTTP to a host other than `localhost`, so [the CSRF protection](#csrf-protection-is-on-by-default) refuses a request that invokes a listener on it. This is also the case for a page that the user opens over HTTP without any redirect. Annotate such a page with `@RequireHttps`.
+
+`HttpsMapper#getDesiredSchemeFor(Class)` returns `Scheme.ANY` for a page without the annotation, where it returned `Scheme.HTTP`. This matters for a subclass that looks at the value: `urlName()`, `getPort()` and `usesStandardPort()` of `Scheme.ANY` throw an `UnsupportedOperationException`.
+
+A page that was moved to HTTP before now stays on HTTPS. If it loads scripts, frames or other content over `http://`, the browser may block that as mixed content. Load it over HTTPS.
 
 ## A page gets a new Content Security Policy nonce each time it is rendered
 

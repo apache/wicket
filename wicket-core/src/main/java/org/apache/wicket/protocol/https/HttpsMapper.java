@@ -59,6 +59,11 @@ import org.apache.wicket.util.lang.Args;
  * any request to <em>http://hostname:httpPort/secured</em> will be redirected to
  * <em>https://hostname:httpsPort/secured</em>
  * <p>
+ * A page without the annotation is served over the scheme it is requested with, and links and
+ * redirects to it keep the scheme of the current request, unless
+ * {@link HttpsConfig#setRedirectToHttp(boolean)} asks for http. A destination that was first
+ * requested over http and is resumed after a sign in is resumed over http.
+ * <p>
  * <strong>Deployment note:</strong> the <em>hostname</em> in the generated redirect is the host
  * reported by the servlet container ({@link HttpServletRequest#getServerName()}, i.e. the
  * {@code Host} header), which Wicket trusts as its own identity. This mapper deliberately performs
@@ -85,7 +90,7 @@ public class HttpsMapper implements IRequestMapperDelegate
 	public HttpsMapper(IRequestMapper delegate, HttpsConfig config)
 	{
 		this.delegate = Args.notNull(delegate, "delegate");
-		this.config = config;
+		this.config = Args.notNull(config, "config");
 	}
 
 	/**
@@ -250,7 +255,9 @@ public class HttpsMapper implements IRequestMapperDelegate
 	}
 
 	/**
-	 * Determines which {@link Scheme} should be used to access the page
+	 * Determines which {@link Scheme} should be used to access the page: {@link Scheme#HTTPS} for a
+	 * page with the {@link RequireHttps} annotation. For any other page it is {@link Scheme#ANY},
+	 * or {@link Scheme#HTTP} with {@link HttpsConfig#setRedirectToHttp(boolean)}.
 	 * 
 	 * @param pageClass
 	 *            type of page
@@ -272,9 +279,14 @@ public class HttpsMapper implements IRequestMapperDelegate
 			}
 			else
 			{
-				SCHEME = Scheme.HTTP;
+				SCHEME = Scheme.ANY;
 			}
 			cache.put(pageClass, SCHEME);
+		}
+
+		if (SCHEME == Scheme.ANY && config.isRedirectToHttp())
+		{
+			return Scheme.HTTP;
 		}
 		return SCHEME;
 	}
