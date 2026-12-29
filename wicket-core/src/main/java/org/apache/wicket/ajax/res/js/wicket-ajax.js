@@ -2359,6 +2359,12 @@
 						// first check for feature support
 						if (typeof(scriptDomNode.onload) !== 'undefined') {
 							scriptDomNode.onload = onScriptReady;
+							scriptDomNode.onerror = function () {
+								Wicket.Log.error("Wicket.Head.Contributor.processScript: Could not load the script '%s'", src);
+								// a script that is found in the document is not requested again
+								scriptDomNode.remove();
+								onScriptReady();
+							};
 						} else if (typeof(scriptDomNode.onreadystatechange) !== 'undefined') {
 							scriptDomNode.onreadystatechange = function () {
 								if (scriptDomNode.readyState === 'loaded' || scriptDomNode.readyState === 'complete') {
