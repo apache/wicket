@@ -67,7 +67,7 @@ Person person = new Person();
 Label label = new Label("name", new PropertyModel(person, "name"));
 ----
 
-PropertyModel has just one constructor with two parameters: the model object (person in our example) and the name of the property we want to read/write ( _name_ in our example). This last parameter is called property expression. Internally, methods getObject/setObject use property expression to get/set property's value. To resolve class properties PropertyModel uses class _org.apache.wicket.core.util.lang.PropertyResolver_ which can access any kind of property, private fields included.
+PropertyModel has just one constructor with two parameters: the model object (person in our example) and the name of the property we want to read/write ( _name_ in our example). This last parameter is called property expression. Internally, methods getObject/setObject use property expression to get/set property's value. To resolve class properties PropertyModel uses class _org.apache.wicket.core.util.lang.PropertyResolver_ which can access any kind of property, private fields included. Reflection and runtime types such as _ClassLoader_ or _Thread_ are left out: it refuses to resolve their members; of a _Class_ only the names can be read, for example with _class.simpleName_.
 
 Just like the Java language, property expressions support dotted notation to select sub properties. So if we want to display the name of the Person's spouse we can write:
 

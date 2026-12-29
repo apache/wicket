@@ -21,8 +21,10 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.security.ProtectionDomain;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.wicket.Application;
@@ -69,6 +71,10 @@ import org.slf4j.LoggerFactory;
  * <strong>Note that the {@link DefaultPropertyLocator} by default provides access to private members
  * and methods. If guaranteeing encapsulation of the target objects is a big concern, you should consider
  * using an alternative implementation.</strong>
+ * <p>
+ * The {@link DefaultPropertyLocator} refuses to resolve members of reflection and runtime types
+ * such as {@link ClassLoader} or {@link Thread}, and of {@link Class} it resolves only the names.
+ * See there for how to opt out.
  * <p>
  * <strong>Note: If a property evaluates to an instance of {@link org.apache.wicket.model.IModel} then
  * the expression should use '.object' to work with its value.</strong>
@@ -1312,11 +1318,38 @@ public final class PropertyResolver
 
 	/**
 	 * Default locator supporting <em>Java Beans</em> properties, maps, lists and method invocations.
+	 * <p>
+	 * As defence in depth it refuses to resolve members of reflection and runtime types, see
+	 * {@link #isRestricted(Class)}. Only the names of a {@link Class} can be read, for example with
+	 * {@code class.simpleName}. This does not make an expression built from user input safe.
+	 * <p>
+	 * To opt out, override {@link #isRestricted(Class)} and pass the locator, wrapped in a
+	 * {@link CachingPropertyLocator}, to
+	 * {@link PropertyResolver#setLocator(Application, IPropertyLocator)}.
 	 */
 	public static class DefaultPropertyLocator implements IPropertyLocator
 	{
+		/**
+		 * Types whose members are not resolved, including those of their subtypes.
+		 */
+		private static final List<Class<?>> RESTRICTED_TYPES = List.of(Class.class,
+			ClassLoader.class, Module.class, ModuleLayer.class, Runtime.class, Process.class,
+			ProcessHandle.class, ProcessBuilder.class, Thread.class, ThreadGroup.class,
+			ProtectionDomain.class);
+
+		/**
+		 * Methods of {@link Class} that return one of its names.
+		 */
+		private static final Set<String> READABLE_CLASS_METHODS = Set.of("getName", "getSimpleName",
+			"getTypeName", "getCanonicalName", "getPackageName");
+
 		@Override
 		public IGetAndSet get(Class<?> clz, String exp) {
+			if (isRestricted(clz))
+			{
+				return getOfRestricted(clz, exp);
+			}
+
 			IGetAndSet getAndSet = null;
 			
 			Method method = null;
@@ -1514,6 +1547,67 @@ public final class PropertyResolver
 				}
 			}
 			return method;
+		}
+
+		/**
+		 * Decides whether the members of a class are kept from property expressions. By default
+		 * these are the members of {@link Class}, {@link ClassLoader}, {@link Module},
+		 * {@link ModuleLayer}, {@link Runtime}, {@link Process}, {@link ProcessHandle},
+		 * {@link ProcessBuilder}, {@link Thread}, {@link ThreadGroup}, {@link ProtectionDomain} and
+		 * their subtypes, and of the classes in {@code java.lang.reflect} and
+		 * {@code java.lang.invoke} other than exceptions and enums. The names of a {@link Class}
+		 * can be read nevertheless.
+		 *
+		 * @param clz
+		 *            the class whose member is to be resolved
+		 * @return {@code true} to refuse access to the members of the class
+		 * @since 12.0.0
+		 */
+		protected boolean isRestricted(final Class<?> clz)
+		{
+			for (Class<?> type : RESTRICTED_TYPES)
+			{
+				if (type.isAssignableFrom(clz))
+				{
+					return true;
+				}
+			}
+			// by package, not by supertype: every JDK dynamic proxy extends java.lang.reflect.Proxy
+			String packageName = clz.getPackageName();
+			if (!packageName.equals("java.lang.reflect") && !packageName.equals("java.lang.invoke"))
+			{
+				return false;
+			}
+			// exceptions and enums only carry data, an error page may show the former
+			return !clz.isArray() && !Throwable.class.isAssignableFrom(clz) &&
+				!Enum.class.isAssignableFrom(clz);
+		}
+
+		/**
+		 * @param clz
+		 *            a restricted class
+		 * @param exp
+		 * @return read-only access to a harmless member
+		 * @throws WicketRuntimeException
+		 *             if access to the member is refused
+		 */
+		private IGetAndSet getOfRestricted(final Class<?> clz, final String exp)
+		{
+			Method method = findGetter(clz, exp);
+			if (method == null)
+			{
+				method = findMethod(clz, exp);
+			}
+			if (clz != Class.class || method == null ||
+				!READABLE_CLASS_METHODS.contains(method.getName()))
+			{
+				throw new WicketRuntimeException("Property expressions may not access '" +
+					exp + "' of " + clz.getName() +
+					". To allow it, override DefaultPropertyLocator#isRestricted and install that" +
+					" locator with PropertyResolver.setLocator(application, locator).");
+			}
+			// without the field, which would make the property writable
+			return new MethodGetAndSet(clz, method, null);
 		}
 
 		private Method findMethod(final Class<?> clz, String expression)

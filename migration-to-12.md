@@ -416,6 +416,29 @@ This affects:
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
 
+## Property expressions no longer reach into reflection and runtime types
+
+`PropertyModel`, `CompoundPropertyModel` and `PropertyResolver` now refuse to resolve a member of `Class`, `ClassLoader`, `Module`, `ModuleLayer`, `Runtime`, `Process`, `ProcessHandle`, `ProcessBuilder`, `Thread`, `ThreadGroup`, `ProtectionDomain` and their subtypes, and of the classes in `java.lang.reflect` and `java.lang.invoke` other than exceptions and enums. An expression such as `class.classLoader` throws a `WicketRuntimeException` that names the class and the member. `class` of any other object still resolves, and so do the names of a class: `class.name`, `class.simpleName`, `class.typeName`, `class.canonicalName` and `class.packageName`.
+
+This affects:
+
+- an application that shows such an object with property expressions, for example a list of threads or methods, or `class.superclass.simpleName`. Read the values in Java instead, with a `LambdaModel` or a bean that holds them;
+- a bean that extends one of these types, such as a subclass of `Thread`: its own properties are refused as well;
+- a custom `IPropertyLocator` that extends or delegates to `DefaultPropertyLocator`: it refuses these types too. Other implementations are not affected.
+
+To opt out, override `DefaultPropertyLocator#isRestricted(Class)` and install the locator in `Application#init()`. Return `false` for the types to allow only, or for all of them to get the old behavior:
+
+```java
+PropertyResolver.setLocator(this, new CachingPropertyLocator(new DefaultPropertyLocator()
+{
+	@Override
+	protected boolean isRestricted(Class<?> clz)
+	{
+		return !Thread.class.isAssignableFrom(clz) && super.isRestricted(clz);
+	}
+}));
+```
+
 ## `FolderUploadsFileManager` keeps uploads private to their owner
 
 On a POSIX file system, `FolderUploadsFileManager` now creates files with the permissions `rw-------` and the uploads folder and its sub-folders with `rwx------`, where the umask used to decide. Files and folders that already exist keep their permissions.

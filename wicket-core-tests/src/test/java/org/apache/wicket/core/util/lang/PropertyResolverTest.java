@@ -26,8 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.AccessFlag;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -40,6 +44,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Vector;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import javax.swing.JList;
 import javax.swing.ListModel;
@@ -61,6 +66,7 @@ import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /**
  * @author jcompagner
@@ -940,6 +946,124 @@ public class PropertyResolverTest extends WicketTestCase
 		PropertyResolver.setValue("location.1.street", bean, "Main Street", CONVERTER);
 
 		assertEquals("Main Street", bean.getLocation(1).getStreet());
+	}
+
+	@Test
+	void everyAccessToMembersOfClassIsRefused()
+	{
+		String expression = "class.classLoader";
+		// the second time with a filled cache
+		for (int i = 0; i < 2; i++)
+		{
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getValue(expression, person));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.setValue(expression, person, null, CONVERTER));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getPropertyClass(expression, person));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getPropertyClass(expression, Person.class));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getPropertyField(expression, person));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getPropertyGetter(expression, person));
+			assertRefused(Class.class, "classLoader",
+				() -> PropertyResolver.getPropertySetter(expression, person));
+		}
+	}
+
+	@Test
+	void refusalInTheMiddleOfAnExpressionIsReported()
+	{
+		assertRefused(Class.class, "classLoader",
+			() -> PropertyResolver.getValue("class.classLoader.parent.name", person));
+		assertRefused(Class.class, "getModule()",
+			() -> PropertyResolver.getValue("class.getModule().name", person));
+		assertRefused(Class.class, "toString()",
+			() -> PropertyResolver.getValue("class.toString()", person));
+	}
+
+	@Test
+	void membersOfReflectionAndRuntimeTypesAreRefused()
+	{
+		assertRefused(getClass().getClassLoader(), "parent");
+		assertRefused(getClass().getModule(), "name");
+		assertRefused(ModuleLayer.boot(), "modules()");
+		assertRefused(Runtime.getRuntime(), "freeMemory()");
+		assertRefused(ProcessHandle.current(), "pid()");
+		assertRefused(new ProcessBuilder(), "command()");
+		assertRefused(Thread.currentThread(), "name");
+		assertRefused(Thread.currentThread().getThreadGroup(), "name");
+		assertRefused(getClass().getProtectionDomain(), "codeSource");
+		assertRefused(Object.class.getMethods()[0], "name");
+		assertRefused(MethodHandles.lookup(), "lookupClass()");
+		assertRefused(Process.class, "inputStream",
+			() -> PropertyResolver.getPropertyClass("inputStream", Process.class));
+	}
+
+	@Test
+	void namesOfClassCanBeRead()
+	{
+		Class<?> clazz = person.getClass();
+
+		assertSame(clazz, PropertyResolver.getValue("class", person));
+		assertEquals(clazz.getName(), PropertyResolver.getValue("class.name", person));
+		assertEquals(clazz.getName(), PropertyResolver.getValue("class.getName()", person));
+		assertEquals(clazz.getSimpleName(), PropertyResolver.getValue("class.simpleName", person));
+		assertEquals(clazz.getTypeName(), PropertyResolver.getValue("class.typeName", person));
+		assertEquals(clazz.getCanonicalName(),
+			PropertyResolver.getValue("class.canonicalName", person));
+		assertEquals(clazz.getPackageName(),
+			PropertyResolver.getValue("class.packageName", person));
+		assertNull(PropertyResolver.getPropertyField("class.name", person));
+	}
+
+	@Test
+	void enumsExceptionsArraysAndDynamicProxiesAreNotRestricted()
+	{
+		assertEquals("NEW", PropertyResolver.getValue("name()", Thread.State.NEW));
+		assertEquals("State",
+			PropertyResolver.getValue("declaringClass.simpleName", Thread.State.NEW));
+		assertEquals("PUBLIC", PropertyResolver.getValue("name()", AccessFlag.PUBLIC));
+		assertEquals("failed", PropertyResolver.getValue("cause.message",
+			new InvocationTargetException(new IllegalStateException("failed"))));
+		assertEquals(2, PropertyResolver.getValue("length", new Method[2]));
+
+		Object proxy = Proxy.newProxyInstance(getClass().getClassLoader(),
+			new Class<?>[] { Supplier.class }, (self, method, args) -> "supplied");
+		assertEquals("supplied", PropertyResolver.getValue("get()", proxy));
+	}
+
+	@Test
+	void restrictionCanBeLiftedForSomeTypesWithALocator()
+	{
+		PropertyResolver.setLocator(tester.getApplication(),
+			new CachingPropertyLocator(new DefaultPropertyLocator()
+			{
+				@Override
+				protected boolean isRestricted(Class<?> clz)
+				{
+					return !Thread.class.isAssignableFrom(clz) && super.isRestricted(clz);
+				}
+			}));
+
+		Thread thread = Thread.currentThread();
+		assertEquals(thread.getName(), PropertyResolver.getValue("name", thread));
+		assertRefused(thread.getThreadGroup(), "name");
+	}
+
+	private static void assertRefused(Object object, String expression)
+	{
+		assertRefused(object.getClass(), expression,
+			() -> PropertyResolver.getValue(expression, object));
+	}
+
+	private static void assertRefused(Class<?> type, String member, Executable access)
+	{
+		String message = assertThrows(WicketRuntimeException.class, access).getMessage();
+		assertTrue(message.contains(type.getName()), message);
+		assertTrue(message.contains(member), message);
+		assertTrue(message.contains("PropertyResolver.setLocator"), message);
 	}
 
 	record AddressRecord(Address address)
