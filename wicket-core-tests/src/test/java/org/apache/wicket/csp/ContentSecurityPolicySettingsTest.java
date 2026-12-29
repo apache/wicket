@@ -485,7 +485,8 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"blob", "data", "mediastream", "filesystem", "https"})
+	@ValueSource(strings = {"blob", "data", "mediastream", "filesystem", "https", "http", "ws",
+		"wss", "web+app", "x-custom.scheme"})
 	void testConstantValues_whenValidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
@@ -502,7 +503,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"foo", "datadata", "blob2", "random", "*"})
+	@ValueSource(strings = {"*", "1http", "ht tp", "my_scheme", "-scheme", ""})
 	void testConstantValues_whenInvalidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
