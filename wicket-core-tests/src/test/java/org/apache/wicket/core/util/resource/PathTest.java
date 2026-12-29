@@ -18,20 +18,25 @@ package org.apache.wicket.core.util.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.util.Arrays;
 
 import org.apache.wicket.util.file.Path;
+import org.apache.wicket.util.resource.FileResourceStream;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PathTest extends WicketTestCase
 {
@@ -104,5 +109,87 @@ class PathTest extends WicketTestCase
 		IResourceStream rs = path.find(PathTest.class, file.getName());
 		assertNotNull(rs);
 		assertContents(contents, rs);
+	}
+
+	@Test
+	void findsNamesInsideTheFolder(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path base = createFile(tempDir.resolve("base/sub/inside.txt"), "ok")
+			.getParent().getParent();
+		Path finder = new Path(base.toString());
+
+		for (String name : new String[] { "sub/inside.txt", "/sub/inside.txt", "//sub/inside.txt",
+				"sub/./inside.txt", "sub/../sub/inside.txt" })
+		{
+			assertContents("ok", finder.find(PathTest.class, name));
+		}
+	}
+
+	@Test
+	void doesNotFindNamesOutsideTheFolder(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path base = createFile(tempDir.resolve("base/sub/inside.txt"), "ok")
+			.getParent().getParent();
+		java.nio.file.Path outside = createFile(tempDir.resolve("outside.txt"), "outside");
+		createFile(tempDir.resolve("base-outside/sibling.txt"), "outside");
+		Path finder = new Path(base.toString());
+
+		for (String name : new String[] { "../outside.txt", "/../outside.txt",
+				"sub/../../outside.txt", "../base-outside/sibling.txt", outside.toString() })
+		{
+			assertNull(finder.find(PathTest.class, name), name);
+		}
+	}
+
+	@Test
+	void doesNotFindFoldersAndInvalidNames(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path base = createFile(tempDir.resolve("base/sub/inside.txt"), "ok")
+			.getParent().getParent();
+		Path finder = new Path(base.toString());
+
+		for (String name : new String[] { "", "/", ".", "..", "sub", "sub/", "sub/..",
+				"sub/inside.txt\0", "missing.txt" })
+		{
+			assertNull(finder.find(PathTest.class, name), name);
+		}
+	}
+
+	@Test
+	void followsLinksAlsoAfterTheyAreSwitched(@TempDir java.nio.file.Path tempDir) throws Exception
+	{
+		java.nio.file.Path base = Files.createDirectory(tempDir.resolve("base"));
+		java.nio.file.Path first = createFile(tempDir.resolve("release-1/page.txt"), "first")
+			.getParent();
+		java.nio.file.Path second = createFile(tempDir.resolve("release-2/page.txt"), "second")
+			.getParent();
+		java.nio.file.Path link = base.resolve("current");
+		link(link, first);
+
+		IResourceStream stream = new Path(base.toString()).find(PathTest.class, "current/page.txt");
+		assertContents("first", stream);
+
+		Files.delete(link);
+		link(link, second);
+		assertContents("second", new FileResourceStream(((FileResourceStream)stream).getFile()));
+	}
+
+	private static java.nio.file.Path createFile(java.nio.file.Path file, String contents)
+		throws IOException
+	{
+		Files.createDirectories(file.getParent());
+		return Files.writeString(file, contents);
+	}
+
+	private static void link(java.nio.file.Path link, java.nio.file.Path target)
+	{
+		try
+		{
+			Files.createSymbolicLink(link, target);
+		}
+		catch (IOException | UnsupportedOperationException e)
+		{
+			assumeTrue(false, "symbolic links are not supported here");
+		}
 	}
 }

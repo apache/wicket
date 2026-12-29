@@ -17,6 +17,8 @@
 package org.apache.wicket.util.file;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 
 import org.apache.wicket.util.resource.FileResourceStream;
 import org.apache.wicket.util.resource.IResourceStream;
@@ -59,7 +61,9 @@ public class Path implements IResourceFinder
 	}
 
 	/**
-	 * Looks for {@code pathname} in the provided {@code folder}.
+	 * Looks for the file {@code pathname} in the provided {@code folder}. A name that leads outside
+	 * the folder with {@code ..} is not found, and neither is a folder. Symbolic links are
+	 * followed, also when they lead outside the folder.
 	 *
 	 * @param clazz
 	 *      The class requesting the resource stream
@@ -70,13 +74,25 @@ public class Path implements IResourceFinder
 	@Override
 	public IResourceStream find(final Class<?> clazz, final String pathname)
 	{
-		final File file = new File(folder, pathname);
-
-		if (file.exists())
+		try
 		{
-			return new FileResourceStream(file);
+			java.nio.file.Path base = folder.toPath();
+			java.nio.file.Path file = new File(folder, pathname).toPath();
+			if (file.getNameCount() == base.getNameCount())
+			{
+				return null;
+			}
+
+			java.nio.file.Path name = file.subpath(base.getNameCount(), file.getNameCount())
+				.normalize();
+			java.nio.file.Path resource = base.resolve(name);
+			if (name.startsWith("..") || !Files.isRegularFile(resource))
+			{
+				return null;
+			}
+			return new FileResourceStream(resource.toFile());
 		}
-		else
+		catch (InvalidPathException e)
 		{
 			return null;
 		}
