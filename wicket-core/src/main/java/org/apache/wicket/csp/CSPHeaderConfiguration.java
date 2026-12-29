@@ -261,18 +261,15 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Adds the {@code sandbox} directive with the given values, which the browser treats like the
+	 * Sets the {@code sandbox} directive to the given values, which the browser treats like the
 	 * {@code sandbox} attribute of an {@code iframe}: without values, a document served with this
 	 * policy gets an opaque origin, runs no script, submits no form, opens no popup and does not
 	 * navigate the top-level page. Each value lifts one restriction again, for example
 	 * {@link CSPDirectiveSandboxValue#ALLOW_SCRIPTS}, which needs a {@code script-src} that allows
 	 * the scripts as well.
 	 * <p>
-	 * Values the directive already holds are not added again, and a {@code sandbox} without values
-	 * that is already configured takes the values given here. Called without values, the method
-	 * leaves a directive that holds values as it is. Use {@link #remove(CSPDirective)} with
-	 * {@link CSPDirective#SANDBOX} first to drop values. Browsers ignore this directive in a
-	 * {@code Content-Security-Policy-Report-Only} header.
+	 * The values replace those the directive already holds, so pass all of them in one call.
+	 * Browsers ignore this directive in a {@code Content-Security-Policy-Report-Only} header.
 	 *
 	 * @param values
 	 *            The values to allow in the sandbox, none for a sandbox that allows nothing.
@@ -281,14 +278,9 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration sandbox(CSPDirectiveSandboxValue... values)
 	{
-		List<CSPRenderable> existing = directives.get(SANDBOX);
-		if (values.length == 0)
-		{
-			return existing == null ? add(SANDBOX, CSPDirectiveSandboxValue.EMPTY) : this;
-		}
-		return existing != null && existing.contains(CSPDirectiveSandboxValue.EMPTY)
-			? set(SANDBOX, values)
-			: add(SANDBOX, values);
+		return values.length == 0
+			? set(SANDBOX, CSPDirectiveSandboxValue.EMPTY)
+			: set(SANDBOX, values);
 	}
 
 	/**
