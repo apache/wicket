@@ -89,14 +89,7 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	public static <T extends Component> void authorize(final Class<T> componentClass,
 		final String roles)
 	{
-		final Application application = Application.get();
-		InstantiationPermissions permissions = application.getMetaData(INSTANTIATION_PERMISSIONS);
-		if (permissions == null)
-		{
-			permissions = new InstantiationPermissions();
-			application.setMetaData(INSTANTIATION_PERMISSIONS, permissions);
-		}
-		permissions.authorize(componentClass, new Roles(roles));
+		getOrCreateInstantiationPermissions().authorize(componentClass, new Roles(roles));
 	}
 
 	/**
@@ -174,14 +167,7 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	public static <T extends Component> void unauthorize(final Class<T> componentClass,
 		final String roles)
 	{
-		final Application application = Application.get();
-		InstantiationPermissions permissions = application.getMetaData(INSTANTIATION_PERMISSIONS);
-		if (permissions == null)
-		{
-			permissions = new InstantiationPermissions();
-			application.setMetaData(INSTANTIATION_PERMISSIONS, permissions);
-		}
-		permissions.unauthorize(componentClass, new Roles(roles));
+		getOrCreateInstantiationPermissions().unauthorize(componentClass, new Roles(roles));
 	}
 
 	/**
@@ -222,8 +208,23 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	 */
 	public static <T extends Component> void unauthorizeAll(Class<T> componentClass)
 	{
-		authorizeAll(componentClass);
-		authorize(componentClass, NO_ROLE);
+		getOrCreateInstantiationPermissions().unauthorizeAll(componentClass);
+	}
+
+	private static InstantiationPermissions getOrCreateInstantiationPermissions()
+	{
+		final Application application = Application.get();
+		synchronized (application)
+		{
+			InstantiationPermissions permissions = application
+				.getMetaData(INSTANTIATION_PERMISSIONS);
+			if (permissions == null)
+			{
+				permissions = new InstantiationPermissions();
+				application.setMetaData(INSTANTIATION_PERMISSIONS, permissions);
+			}
+			return permissions;
+		}
 	}
 
 	/**
