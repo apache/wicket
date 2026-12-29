@@ -117,7 +117,7 @@ import org.slf4j.LoggerFactory;
  * ends, and all of them when the application stops; the requests look for those at most every
  * {@link #setExpiryCheckInterval(Duration)};</li>
  * <li>the header {@code Upload-Metadata} has at most {@link #setMaxMetadataLength(int)}
- * characters.</li>
+ * characters and {@link #setMaxMetadataPairs(int)} pairs.</li>
  * </ul>
  * <p>
  * The reference does not delete the files that went to the file manager: the application has to
@@ -208,6 +208,9 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/** The length of the header {@code Upload-Metadata} at most, by default. */
 	public static final int DEFAULT_MAX_METADATA_LENGTH =
 		UploadRegistry.DEFAULT_MAX_METADATA_LENGTH;
+
+	/** The number of pairs in the header {@code Upload-Metadata} at most, by default. */
+	public static final int DEFAULT_MAX_METADATA_PAIRS = UploadRegistry.DEFAULT_MAX_METADATA_PAIRS;
 
 	private final IUploadsFileManager fileManager;
 
@@ -936,6 +939,30 @@ public class ResumableUploadResourceReference extends ResourceReference
 	public ResumableUploadResourceReference setMaxMetadataLength(int maxMetadataLength)
 	{
 		registry.setMaxMetadataLength(maxMetadataLength);
+		return this;
+	}
+
+	/**
+	 * @return the number of pairs in the header {@code Upload-Metadata} at most
+	 */
+	public final int getMaxMetadataPairs()
+	{
+		return registry.getMaxMetadataPairs();
+	}
+
+	/**
+	 * Sets the number of pairs in the header {@code Upload-Metadata} at most: the field sends four,
+	 * another tus client may send more. The server keeps the pairs in memory as long as their
+	 * upload, and many short ones take far more room there than the header. A header with more
+	 * pairs is refused with {@code 400 Bad Request}.
+	 *
+	 * @param maxMetadataPairs
+	 *            the number, {@link #DEFAULT_MAX_METADATA_PAIRS} by default
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxMetadataPairs(int maxMetadataPairs)
+	{
+		registry.setMaxMetadataPairs(maxMetadataPairs);
 		return this;
 	}
 

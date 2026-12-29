@@ -49,6 +49,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -523,6 +525,23 @@ class TusHandlerTest
 		create(1, "b.txt");
 		assertEquals(403, send("POST", null, Map.of("Upload-Length", "1"), null));
 		assertEquals(TusHandler.TOO_MANY_UPLOADS, answer.getHeader(TusHandler.ERROR_HEADER));
+	}
+
+	@Test
+	void limitsTheNumberOfPairsInTheMetadata()
+	{
+		String pairs = IntStream.range(0, 64)
+			.mapToObj(String::valueOf)
+			.collect(Collectors.joining(","));
+		assertEquals(201, send("POST", null, Map.of("Upload-Length", "1", "Upload-Metadata",
+			pairs), null));
+		assertEquals(400, send("POST", null, Map.of("Upload-Length", "1", "Upload-Metadata",
+			pairs + ",64"), null));
+		assertEquals(1, registry.size());
+
+		registry.setMaxMetadataPairs(65);
+		assertEquals(201, send("POST", null, Map.of("Upload-Length", "1", "Upload-Metadata",
+			pairs + ",64"), null));
 	}
 
 	@Test

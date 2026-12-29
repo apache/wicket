@@ -74,7 +74,7 @@ import org.slf4j.LoggerFactory;
  * {@link #endSession(String)}, and all of them when the registry is {@link #destroy() destroyed};
  * the requests look for those at most every {@link #setExpiryCheckInterval(Duration)};</li>
  * <li>the header {@code Upload-Metadata} has at most {@link #setMaxMetadataLength(int)}
- * characters.</li>
+ * characters and {@link #setMaxMetadataPairs(int)} pairs.</li>
  * </ul>
  * <p>
  * The registry does not delete the files that went to the receiver: the application has to remove
@@ -136,6 +136,9 @@ public class UploadRegistry
 
 	/** The length of the header {@code Upload-Metadata} at most, by default. */
 	public static final int DEFAULT_MAX_METADATA_LENGTH = 4096;
+
+	/** The number of pairs in the header {@code Upload-Metadata} at most, by default. */
+	public static final int DEFAULT_MAX_METADATA_PAIRS = 64;
 
 	/** The names of the uploads, and of their files: 32 hexadecimal digits. */
 	private static final Pattern NAME_PATTERN = Pattern.compile("[0-9a-f]{32}");
@@ -215,6 +218,8 @@ public class UploadRegistry
 	private Duration lockTimeout = DEFAULT_LOCK_TIMEOUT;
 
 	private int maxMetadataLength = DEFAULT_MAX_METADATA_LENGTH;
+
+	private int maxMetadataPairs = DEFAULT_MAX_METADATA_PAIRS;
 
 	private IUploadGrantSigner grantSigner;
 
@@ -833,6 +838,30 @@ public class UploadRegistry
 	{
 		positive(maxMetadataLength > 0, "maxMetadataLength must be positive");
 		this.maxMetadataLength = maxMetadataLength;
+		return this;
+	}
+
+	/**
+	 * @return the number of pairs in the header {@code Upload-Metadata} at most
+	 */
+	public int getMaxMetadataPairs()
+	{
+		return maxMetadataPairs;
+	}
+
+	/**
+	 * Sets the number of pairs in the header {@code Upload-Metadata} at most. The registry keeps
+	 * the pairs in memory as long as their upload, and many short ones take far more room there
+	 * than the header. A header with more pairs is refused with {@code 400 Bad Request}.
+	 *
+	 * @param maxMetadataPairs
+	 *            the number, {@link #DEFAULT_MAX_METADATA_PAIRS} by default
+	 * @return {@code this}
+	 */
+	public UploadRegistry setMaxMetadataPairs(int maxMetadataPairs)
+	{
+		positive(maxMetadataPairs > 0, "maxMetadataPairs must be positive");
+		this.maxMetadataPairs = maxMetadataPairs;
 		return this;
 	}
 

@@ -755,6 +755,17 @@ class ResumableUploadToResourceFieldTest extends WicketTestCase
 	}
 
 	@Test
+	void refusesMetadataOfMorePairsThanItTakes()
+	{
+		reference().setMaxMetadataPairs(2);
+		assertEquals(400, send("POST", PATH, Map.of("Upload-Length", "10",
+			"Upload-Metadata", "a,b,c"), null));
+		assertEquals(201, send("POST", PATH, Map.of("Upload-Length", "10",
+			"Upload-Metadata", "a,b"), null));
+		assertThrows(IllegalArgumentException.class, () -> reference().setMaxMetadataPairs(0));
+	}
+
+	@Test
 	void keepsTheUploadsOfAnOwnerBeyondItsSession()
 	{
 		owner = "user-1";
