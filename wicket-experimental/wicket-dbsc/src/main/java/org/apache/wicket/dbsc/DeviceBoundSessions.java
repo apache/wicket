@@ -26,7 +26,6 @@ import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.wicket.Application;
@@ -610,18 +609,8 @@ public class DeviceBoundSessions
 
 	private static boolean hasForeignOrigin(HttpServletRequest handshake)
 	{
-		// the request is a ServletRequestCopy of the handshake, which reports ws or wss as scheme,
-		// while the Origin header has http or https
-		HttpServletRequest httpHandshake = new HttpServletRequestWrapper(handshake)
-		{
-			@Override
-			public String getScheme()
-			{
-				return super.getScheme().replaceFirst("^ws", "http");
-			}
-		};
 		return handshake.getHeader(WebRequest.HEADER_ORIGIN) != null &&
-			new OriginResourceIsolationPolicy().isRequestAllowed(httpHandshake,
+			new OriginResourceIsolationPolicy().isRequestAllowed(handshake,
 				null) != ResourceIsolationOutcome.ALLOWED;
 	}
 
