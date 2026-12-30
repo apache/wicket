@@ -198,69 +198,26 @@ h2 > a.link:hover, h3 > a.link:hover, h4 > a.link:hover { text-decoration: under
 #toc li li a { margin: 1px 0; padding-block: 2px 3px; font-size: .95rem; }
 #toc a:hover { color: var(--ink); background: var(--ribbon-wash); text-decoration: none; }
 #toc a.is-current { color: var(--on-ribbon); background: var(--ribbon); }
-#toc a .toc-num { font-variant-numeric: tabular-nums; color: inherit; opacity: .7; margin-right: .35em; }
+#toc a .toc-num { font-variant-numeric: tabular-nums; white-space: nowrap; color: inherit; opacity: .7; margin-right: .35em; }
 
-/* With JavaScript, chapter subsections can be expanded independently. */
-.js-toc #toc li > ul {
-	display: none;
-}
+/* With the script, a chapter shows its sections while it is read, has focus or is opened by hand. */
+.js-toc #toc li > ul { display: none; }
+.js-toc #toc li.is-open > ul, .js-toc #toc li.has-focus > ul, .js-toc #toc li.is-manually-open > ul { display: block; }
+.js-toc #toc li.is-manually-closed > ul { display: none; }
 
-.js-toc #toc li.is-open > ul,
-.js-toc #toc li.is-manually-open > ul,
-.js-toc #toc li:focus-within > ul {
-	display: block;
+#toc a:has(+ .toc-toggle) { margin-right: 20px; }
+.toc-toggle {
+	position: absolute; top: 5px; right: -8px; width: 24px; height: 24px;
+	display: flex; align-items: center; justify-content: center;
+	padding: 0; border: 0; border-radius: 3px; background: none; color: var(--ink-soft); cursor: pointer;
 }
-
-.js-toc #toc li.is-manually-closed > ul {
-	display: none;
+.toc-toggle::before {
+	content: ""; width: 7px; height: 7px; transform: rotate(-45deg);
+	border: solid currentColor; border-width: 0 1.5px 1.5px 0;
 }
-
-#toc .toc-toggle {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 24px;
-	height: 24px;
-	margin: 2px 0 2px 2px;
-	padding: 0;
-	border: 0;
-	border-radius: 3px;
-	background: transparent;
-	color: var(--ink-soft);
-	cursor: pointer;
-	vertical-align: middle;
-}
-
-#toc .toc-toggle::before {
-	content: "";
-	width: 7px;
-	height: 7px;
-	border-right: 1.5px solid currentColor;
-	border-bottom: 1.5px solid currentColor;
-	transform: rotate(-45deg);
-	transition: transform .15s ease;
-}
-
-#toc .toc-toggle[aria-expanded="true"]::before {
-	transform: rotate(45deg);
-}
-
-#toc .toc-toggle:hover {
-	background: var(--ribbon-wash);
-	color: var(--ink);
-}
-
-#toc .toc-toggle:focus-visible {
-	outline: 2px solid var(--ribbon);
-	outline-offset: 2px;
-}
-
-@media (pointer: coarse) {
-	#toc .toc-toggle {
-		width: 44px;
-		height: 44px;
-	}
-}
+.toc-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
+.toc-toggle:hover { color: var(--ink); background: var(--ribbon-wash); }
+.toc-toggle:focus-visible { outline: 2px solid var(--ribbon-deep); outline-offset: 2px; }
 
 @media screen and (min-width: 768px) {
 	body.toc2 { padding-left: 0; }
@@ -456,6 +413,8 @@ mark { background: var(--ribbon-wash); color: inherit; }
 
 @media (pointer: coarse) {
 	#toc a { display: inline-flex; align-items: center; min-height: 40px; margin: 0; padding-block: 0; }
+	#toc a:has(+ .toc-toggle) { margin-right: 36px; }
+	.toc-toggle { top: -2px; width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
 	* { transition: none !important; scroll-behavior: auto !important; }

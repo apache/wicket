@@ -16,9 +16,10 @@
  */
 
 /*
- * The reference guide's page behaviour: the table of contents follows the section being read and
- * shows only that chapter's sections, every listing gets a bar with its language and a copy button,
- * and the places where markup binds to Java are marked in the code.
+ * The reference guide's page behaviour: the table of contents follows the section being read,
+ * opens that chapter's sections and lets the reader expand or collapse any chapter, every
+ * listing gets a bar with its language and a copy button, and the places where markup binds to
+ * Java are marked in the code.
  */
 (function () {
 	'use strict';
@@ -95,13 +96,58 @@
 			});
 	}
 
+	function syncDisclosureButtons(toc) {
+		toc.querySelectorAll('.toc-toggle').forEach(function (button) {
+			var expanded = String(button.nextElementSibling.getClientRects().length > 0);
+			if (button.getAttribute('aria-expanded') !== expanded) {
+				button.setAttribute('aria-expanded', expanded);
+			}
+		});
+	}
+
+	function addDisclosureButtons(toc) {
+		toc.querySelectorAll('li > ul').forEach(function (list, index) {
+			var chapter = list.parentElement;
+			list.id = 'toc-sections-' + (index + 1);
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'toc-toggle';
+			button.setAttribute('aria-label',
+				'Sections for ' + chapter.querySelector('a').textContent.replace(/^[\d.]+/, '$& '));
+			button.setAttribute('aria-controls', list.id);
+			button.addEventListener('click', function () {
+				var close = button.getAttribute('aria-expanded') === 'true';
+				chapter.classList.toggle('is-manually-open', !close);
+				chapter.classList.toggle('is-manually-closed', close);
+				if (close) {
+					chapter.classList.remove('has-focus');
+				}
+				syncDisclosureButtons(toc);
+			});
+			chapter.insertBefore(button, list);
+		});
+
+		toc.addEventListener('focusin', function (event) {
+			// Focus on the button itself must not open the chapter, or its click would close it again.
+			if (event.target.matches('a')) {
+				event.target.closest('#toc > ul > li').classList.add('has-focus');
+				syncDisclosureButtons(toc);
+			}
+		});
+		toc.addEventListener('focusout', function (event) {
+			var chapter = event.target.closest('#toc > ul > li');
+			if (chapter && !chapter.contains(event.relatedTarget)) {
+				chapter.classList.remove('has-focus');
+				syncDisclosureButtons(toc);
+			}
+		});
+	}
 
 	function followSections() {
 		var toc = document.getElementById('toc');
 		if (!toc) {
 			return;
 		}
-
 		var links = Array.prototype.slice.call(toc.querySelectorAll('a[href^="#"]'));
 		var entries = links.map(function (link) {
 			var match = /^(\d+(?:\.\d+)*\.)\s+(.*)$/.exec(link.textContent);
@@ -113,172 +159,78 @@
 				link.appendChild(number);
 				link.appendChild(document.createTextNode(match[2]));
 			}
-
 			var id = decodeURIComponent(link.getAttribute('href').substring(1));
-			return {
-				link: link,
-				heading: document.getElementById(id)
-			};
+			return { link: link, heading: document.getElementById(id) };
 		}).filter(function (entry) {
 			return entry.heading;
 		});
-
 		if (!entries.length) {
 			return;
 		}
-
 		document.documentElement.classList.add('js-toc');
-
-		var disclosures = [];
-		var generatedId = 0;
-
-		function syncDisclosureStates() {
-			disclosures.forEach(function (disclosure) {
-				var expanded = disclosure.list.getClientRects().length > 0;
-				disclosure.button.setAttribute('aria-expanded', String(expanded));
-			});
-		}
-
-		// Add a disclosure button to every chapter containing subsections.
-		Array.prototype.slice.call(toc.querySelectorAll('li')).forEach(function (li) {
-			var sublist = Array.prototype.slice.call(li.children).filter(function (child) {
-				return child.tagName === 'UL';
-			})[0];
-
-			if (!sublist) {
-				return;
-			}
-
-			if (!sublist.id) {
-				do {
-					generatedId++;
-					sublist.id = 'toc-subsections-' + generatedId;
-				} while (document.getElementById(sublist.id) !== sublist);
-			}
-
-			var link = Array.prototype.slice.call(li.children).filter(function (child) {
-				return child.tagName === 'A';
-			})[0];
-
-			if (!link) {
-				return;
-			}
-
-			var button = document.createElement('button');
-			button.type = 'button';
-			button.className = 'toc-toggle';
-			button.setAttribute('aria-label', 'Sections for ' + link.textContent.trim());
-			button.setAttribute('aria-controls', sublist.id);
-			button.setAttribute('aria-expanded', 'false');
-
-			link.parentNode.insertBefore(button, link.nextSibling);
-
-			var disclosure = {
-				list: sublist,
-				button: button
-			};
-
-			disclosures.push(disclosure);
-
-			button.addEventListener('click', function () {
-				var expanded = button.getAttribute('aria-expanded') === 'true';
-
-				if (expanded) {
-					li.classList.remove('is-manually-open');
-					li.classList.add('is-manually-closed');
-				} else {
-					li.classList.remove('is-manually-closed');
-					li.classList.add('is-manually-open');
-				}
-
-				syncDisclosureStates();
-			});
-		});
+		addDisclosureButtons(toc);
 
 		var current = null;
-
 		function update() {
-			var offset = parseFloat(
-				getComputedStyle(document.documentElement).scrollPaddingTop
-			) || 0;
-
+			var offset = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
 			var line = offset + window.innerHeight / 4;
 			var found = entries[0];
-
 			for (var i = 0; i < entries.length; i++) {
 				if (entries[i].heading.getBoundingClientRect().top > line) {
 					break;
 				}
 				found = entries[i];
 			}
-
 			if (found === current) {
-				syncDisclosureStates();
 				return;
 			}
-
 			if (current) {
 				current.link.classList.remove('is-current');
 				current.link.removeAttribute('aria-current');
 			}
-
+			if (!found.link.closest('#toc > ul > li').classList.contains('is-open')) {
+				toc.querySelectorAll('li.is-manually-closed').forEach(function (li) {
+					li.classList.remove('is-manually-closed');
+				});
+			}
 			toc.querySelectorAll('li.is-open').forEach(function (li) {
 				li.classList.remove('is-open');
 			});
-
 			current = found;
 			current.link.classList.add('is-current');
 			current.link.setAttribute('aria-current', 'location');
-
-			for (
-				var li = current.link.parentElement;
-				li && li !== toc;
-				li = li.parentElement
-			) {
+			for (var li = current.link.parentElement; li && li !== toc; li = li.parentElement) {
 				if (li.tagName === 'LI') {
 					li.classList.add('is-open');
 				}
 			}
-
-			syncDisclosureStates();
-
+			syncDisclosureButtons(toc);
 			if (toc.scrollHeight > toc.clientHeight) {
-				var linkBox = current.link.getBoundingClientRect();
+				var link = current.link;
+				while (!link.getClientRects().length) {
+					link = link.closest('ul').parentElement.querySelector('a');
+				}
+				var linkBox = link.getBoundingClientRect();
 				var tocBox = toc.getBoundingClientRect();
-
-				if (
-					linkBox.top < tocBox.top + 40 ||
-					linkBox.bottom > tocBox.bottom - 40
-				) {
+				if (linkBox.top < tocBox.top + 40 || linkBox.bottom > tocBox.bottom - 40) {
 					toc.scrollTop += linkBox.top - tocBox.top - tocBox.height / 3;
 				}
 			}
 		}
 
-		// Keep aria-expanded synchronized when keyboard focus changes.
-		toc.addEventListener('focusin', syncDisclosureStates);
-		toc.addEventListener('focusout', function () {
-			requestAnimationFrame(syncDisclosureStates);
-		});
-
 		var pending = false;
-
 		window.addEventListener('scroll', function () {
 			if (!pending) {
 				pending = true;
-
 				requestAnimationFrame(function () {
 					pending = false;
 					update();
 				});
 			}
 		}, { passive: true });
-
 		window.addEventListener('hashchange', update);
-
 		update();
 	}
-
 
 	addLandmarks();
 	addCodeBars();
