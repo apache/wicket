@@ -2358,6 +2358,11 @@
 					// determine whether it is external javascript (has src attribute set)
 					const src = node.getAttribute("src");
 					if (src !== null && src !== "") {
+						if (scriptDomNode.noModule && scriptDomNode.type !== "module") {
+							// the browser skips it without a load or error event, so the call would wait forever
+							return FunctionsExecuter.DONE;
+						}
+
 						const onScriptReady = function () {
 							notify();
 						};
