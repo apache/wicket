@@ -68,7 +68,7 @@ public class ResourceUtil
 			attribute.contains("\0"))
 		{
 			log.warn("Ignoring the {} because it contains a path separator or NUL: {}",
-				attributeName, attribute);
+				attributeName, Strings.replaceControlCharacters(attribute, '?'));
 
 			return null;
 		}

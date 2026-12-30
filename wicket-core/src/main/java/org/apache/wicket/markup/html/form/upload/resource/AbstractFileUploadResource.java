@@ -45,6 +45,7 @@ import org.apache.wicket.request.resource.AbstractResource;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.string.StringValue;
 import org.apache.wicket.util.string.StringValueConversionException;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.github.openjson.JSONObject;
@@ -147,7 +148,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 		if (!hasValidUploadToken(webRequest, uploadId, maxSize, fileMaxSize, fileCountMax))
 		{
 			LOG.warn("Rejected upload for '{}' because the signed upload settings were invalid",
-				uploadId);
+				Strings.replaceControlCharacters(uploadId, '?'));
 			return createErrorResponse(resourceResponse, Form.UPLOAD_FAILED_RESOURCE_KEY);
 		}
 		try

@@ -29,6 +29,7 @@ import org.apache.wicket.request.IRequestMapper;
 import org.apache.wicket.request.Request;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.mapper.AbstractMapper;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,7 +68,8 @@ public class ReportCSPViolationMapper extends AbstractMapper
 							((ServletWebRequest) requestCycle.getRequest()).getContainerRequest();
 						if (log.isErrorEnabled())
 						{
-							log.error(reportToString(httpRequest));
+							log.error(
+								Strings.replaceControlCharacters(reportToString(httpRequest), ' '));
 						}
 					}
 					catch (IOException e)
