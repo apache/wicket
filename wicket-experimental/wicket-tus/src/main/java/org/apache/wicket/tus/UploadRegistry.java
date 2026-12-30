@@ -20,6 +20,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -48,7 +50,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The resumable uploads a {@link TusHandler} serves, kept in memory, with the limits they are held
  * to: the bytes received go into files of their own in a folder until the file is whole, and then
- * to an {@link IUploadReceiver}.
+ * to an {@link IUploadReceiver}. On a POSIX file system these files, and the folder if the registry
+ * creates it, are accessible to their owner only.
  * <p>
  * The registry keeps no more than it is allowed to:
  * <ul>
@@ -1135,7 +1138,7 @@ public class UploadRegistry
 		String id = HexFormat.of().formatHex(random);
 		try
 		{
-			Path file = Files.createFile(folder.resolve(id));
+			Path file = Files.createFile(folder.resolve(id), ownerOnly("rw-------"));
 			ResumableUpload upload = new ResumableUpload(id, owner, grant.context(),
 				endingWithSession, grant.uploadFieldId(), length, metadata, file, now());
 			upload.lock.lock();
@@ -1224,7 +1227,7 @@ public class UploadRegistry
 	{
 		try
 		{
-			Files.createDirectories(folder);
+			createFolder();
 			// read first: bytes written meanwhile are counted twice, never missed
 			long unwritten = unwrittenBytes.get();
 			return usableSpace() - unwritten - bytes >= getMinFreeSpace();
@@ -1520,6 +1523,33 @@ public class UploadRegistry
 		{
 			LOG.warn("Could not delete the files of resumable uploads in {}", folder, e);
 		}
+	}
+
+	/**
+	 * Creates the folder unless it exists, accessible to its owner only. Missing parents get the
+	 * default permissions.
+	 */
+	private void createFolder() throws IOException
+	{
+		if (!Files.isDirectory(folder))
+		{
+			Files.createDirectories(folder.toAbsolutePath().normalize().getParent());
+			Files.createDirectories(folder, ownerOnly("rwx------"));
+		}
+	}
+
+	/**
+	 * @return the permissions as an attribute for a new file or folder, none unless the file system
+	 *         is a POSIX one
+	 */
+	private FileAttribute<?>[] ownerOnly(String permissions)
+	{
+		if (!folder.getFileSystem().supportedFileAttributeViews().contains("posix"))
+		{
+			return new FileAttribute<?>[0];
+		}
+		return new FileAttribute<?>[] {
+			PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
 	}
 
 	private static void positive(boolean condition, String message)

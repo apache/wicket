@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
@@ -32,6 +33,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -214,6 +216,11 @@ class TusHandlerTest
 	private ResumableUpload find(String id)
 	{
 		return registry.find(id, owner);
+	}
+
+	private static String permissions(Path path) throws IOException
+	{
+		return PosixFilePermissions.toString(Files.getPosixFilePermissions(path));
 	}
 
 	private static String base64(String text)
@@ -835,6 +842,21 @@ class TusHandlerTest
 		assertTrue(registry.reserve(30));
 		other.join();
 		assertFalse(alsoReserved.get(), "50 bytes may be used, 30 of them are reserved");
+	}
+
+	@Test
+	void keepsTheFilesOfUploadsAccessibleToTheirOwnerOnly() throws IOException
+	{
+		assumeTrue(folder.getFileSystem().supportedFileAttributeViews().contains("posix"));
+		Path parts = folder.resolve("parent").resolve("parts");
+		registry = new UploadRegistry(parts, receiver).setMinFreeSpace(0);
+		handler = new TusHandler(registry);
+		query = registry.newQuery("field", null, 100, SESSION);
+		String id = create(10, "a.txt");
+		assertEquals("rwx------ rw-------",
+			permissions(parts) + " " + permissions(parts.resolve(id)));
+		assertEquals(permissions(Files.createDirectory(folder.resolve("default"))),
+			permissions(parts.getParent()), "only the folder itself is private");
 	}
 
 	@Test
