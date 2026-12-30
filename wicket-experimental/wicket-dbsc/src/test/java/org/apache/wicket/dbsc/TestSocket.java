@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -43,6 +44,8 @@ final class TestSocket extends AbstractWebSocketProcessor
 
 	private boolean open;
 
+	private int closeCode;
+
 	private String closeReason;
 
 	/**
@@ -51,11 +54,20 @@ final class TestSocket extends AbstractWebSocketProcessor
 	 */
 	TestSocket(WicketTester tester, Page page, String cookieHeader)
 	{
-		super(handshake(tester, page, cookieHeader), (WebApplication)page.getApplication());
+		this(tester, page, cookieHeader, request -> request.setHeader(
+			FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
+			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN));
+	}
+
+	TestSocket(WicketTester tester, Page page, String cookieHeader,
+		Consumer<MockHttpServletRequest> customizer)
+	{
+		super(handshake(tester, page, cookieHeader, customizer),
+			(WebApplication)page.getApplication());
 	}
 
 	private static HttpServletRequest handshake(WicketTester tester, Page page,
-		String cookieHeader)
+		String cookieHeader, Consumer<MockHttpServletRequest> customizer)
 	{
 		if (tester.getApplication().getWicketFilter().getFilterPath() == null)
 		{
@@ -66,12 +78,11 @@ final class TestSocket extends AbstractWebSocketProcessor
 		request.addParameter("pageId", String.valueOf(page.getPageId()));
 		request.addParameter("context", page.getClass().getName());
 		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
-		request.setHeader(FetchMetadataResourceIsolationPolicy.SEC_FETCH_SITE_HEADER,
-			FetchMetadataResourceIsolationPolicy.SAME_ORIGIN);
 		if (cookieHeader != null)
 		{
 			request.setHeader("Cookie", cookieHeader);
 		}
+		customizer.accept(request);
 		return request;
 	}
 
@@ -85,6 +96,11 @@ final class TestSocket extends AbstractWebSocketProcessor
 	boolean isOpen()
 	{
 		return open;
+	}
+
+	int getCloseCode()
+	{
+		return closeCode;
 	}
 
 	String getCloseReason()
@@ -109,6 +125,7 @@ final class TestSocket extends AbstractWebSocketProcessor
 		public void close(int code, String reason)
 		{
 			open = false;
+			closeCode = code;
 			closeReason = reason;
 		}
 

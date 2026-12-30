@@ -56,11 +56,12 @@ public final class MissingCredential
 	/**
 	 * @return whether the browser says another origin started the request, in
 	 *         {@code Sec-Fetch-Site: same-site} for a sibling subdomain or another port, or
-	 *         {@code cross-site} for another site. The browser does not refresh the bound cookie
-	 *         for such a request unless its host is one of
+	 *         {@code cross-site} for another site; or, when {@code Sec-Fetch-Site} is absent, in an
+	 *         {@code Origin} header that does not match the request's origin. The browser does not
+	 *         refresh the bound cookie for such a request unless its host is one of
 	 *         {@link DeviceBoundSessions#getAllowedRefreshInitiators()}. It is {@code false} for
 	 *         {@code same-origin}, for {@code none}, a request the user started, and for a request
-	 *         without the header.
+	 *         with neither header.
 	 */
 	public boolean isCrossOrigin()
 	{

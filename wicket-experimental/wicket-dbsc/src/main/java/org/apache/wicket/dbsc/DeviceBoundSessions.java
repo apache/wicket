@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.dbsc;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,12 +44,14 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.UrlRenderer;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.flow.RedirectToUrlException;
+import org.apache.wicket.request.handler.EmptyRequestHandler;
 import org.apache.wicket.request.handler.resource.ResourceReferenceRequestHandler;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.util.cookies.CookieDefaults.SameSite;
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.string.Strings;
 
 import com.github.openjson.JSONArray;
 import com.github.openjson.JSONObject;
@@ -273,7 +278,8 @@ public class DeviceBoundSessions
 	 * <p>
 	 * A cross-origin top-level GET that renders a page receives a small HTML document that
 	 * reloads the same URL. The browser can then refresh the bound cookie from the application's
-	 * own origin. Other cross-origin HTTP requests receive 403 without ending the session; in
+	 * own origin. A cross-origin WebSocket handshake has its connection closed without ending the
+	 * session. Other cross-origin HTTP requests receive 403 without ending the session; in
 	 * particular, a listener invocation must not be replayed as a same-origin request.
 	 * <p>
 	 * For other requests, including a reload that still lacks a valid cookie, it invalidates the
@@ -297,14 +303,32 @@ public class DeviceBoundSessions
 	 */
 	protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
 	{
-		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse response &&
-			response.isHeaderSupported())
+		if (credential.isCrossOrigin() && cycle.getResponse() instanceof WebResponse response)
 		{
-			throw new ReplaceHandlerException(crossOriginResponse(cycle), true);
+			if (response.isHeaderSupported())
+			{
+				throw new ReplaceHandlerException(crossOriginResponse(cycle), true);
+			}
+			if (closeWebSocket(response))
+			{
+				throw new ReplaceHandlerException(new EmptyRequestHandler(), true);
+			}
 		}
 		Session.get().invalidate();
 		UrlRenderer renderer = cycle.getUrlRenderer();
 		throw new RedirectToUrlException(renderer.renderUrl(renderer.getBaseUrl()));
+	}
+
+	private static boolean closeWebSocket(Response response)
+	{
+		try
+		{
+			return WebSocketSupport.closeIfWebSocket(response);
+		}
+		catch (NoClassDefFoundError ignored)
+		{
+			return false;
+		}
 	}
 
 	private static IRequestHandler crossOriginResponse(RequestCycle cycle)
@@ -578,12 +602,93 @@ public class DeviceBoundSessions
 			accept(servletRequest, sessionIdentifier);
 			return;
 		}
-		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
 		onMissingCredential(cycle,
-			new MissingCredential(!values.isEmpty(),
-				"cross-site".equals(fetchSite) || "same-site".equals(fetchSite),
+			new MissingCredential(!values.isEmpty(), isCrossOrigin(request),
 				StructuredFields.tokenFor(request.getHeaders(SKIPPED_HEADER),
 					"session_identifier", sessionIdentifier)));
+	}
+
+	private static boolean isCrossOrigin(WebRequest request)
+	{
+		String fetchSite = request.getHeader(FETCH_SITE_HEADER);
+		if (fetchSite != null)
+		{
+			return "cross-site".equals(fetchSite) || "same-site".equals(fetchSite);
+		}
+		String origin = request.getHeader(WebRequest.HEADER_ORIGIN);
+		if (Strings.isEmpty(origin))
+		{
+			return false;
+		}
+		if (!(request.getContainerRequest() instanceof HttpServletRequest servletRequest))
+		{
+			return true;
+		}
+		return !isLocalOrigin(servletRequest, origin);
+	}
+
+	private static boolean isLocalOrigin(HttpServletRequest request, String originHeader)
+	{
+		String origin = normalizeOrigin(originHeader);
+		if (origin == null)
+		{
+			return false;
+		}
+		String target = requestOrigin(request);
+		return target != null && origin.equalsIgnoreCase(target);
+	}
+
+	private static String normalizeOrigin(String originHeader)
+	{
+		if (Strings.isEmpty(originHeader) || "null".equals(originHeader))
+		{
+			return null;
+		}
+		try
+		{
+			URI uri = new URI(originHeader);
+			String scheme = uri.getScheme();
+			String host = uri.getHost();
+			if (scheme == null || host == null || uri.getRawUserInfo() != null ||
+				!Strings.isEmpty(uri.getRawPath()) || uri.getRawQuery() != null ||
+				uri.getRawFragment() != null)
+			{
+				return null;
+			}
+			return formatOrigin(scheme.toLowerCase(Locale.ROOT), host, uri.getPort());
+		}
+		catch (URISyntaxException e)
+		{
+			return null;
+		}
+	}
+
+	private static String requestOrigin(HttpServletRequest request)
+	{
+		String scheme = request.getScheme();
+		String host = request.getServerName();
+		if (scheme == null || host == null)
+		{
+			return null;
+		}
+		scheme = scheme.toLowerCase(Locale.ROOT);
+		if ("ws".equals(scheme))
+		{
+			scheme = "http";
+		}
+		else if ("wss".equals(scheme))
+		{
+			scheme = "https";
+		}
+		int port = request.getServerPort();
+		return formatOrigin(scheme, host, port > 0 ? port : -1);
+	}
+
+	private static String formatOrigin(String scheme, String host, int port)
+	{
+		boolean includePort = port != -1 &&
+			!(("http".equals(scheme) && port == 80) || ("https".equals(scheme) && port == 443));
+		return includePort ? scheme + "://" + host + ":" + port : scheme + "://" + host;
 	}
 
 	private static void accept(HttpServletRequest servletRequest, String sessionIdentifier)

@@ -1273,6 +1273,83 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void crossSiteWebSocketClosesConnectionWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginWebSocketKeepsSession("cross-site");
+	}
+
+	@Test
+	void sameSiteWebSocketClosesConnectionWithoutEndingSession() throws Exception
+	{
+		assertCrossOriginWebSocketKeepsSession("same-site");
+	}
+
+	private void assertCrossOriginWebSocketKeepsSession(String fetchSite) throws Exception
+	{
+		String identifier = register(TestBrowser.es256().registrationProof(start()))
+			.getString("session_identifier");
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, "JSESSIONID=copied",
+			request -> request.setHeader(DeviceBoundSessions.FETCH_SITE_HEADER, fetchSite));
+		socket.onOpen(null);
+
+		assertFalse(socket.isOpen());
+		assertEquals(1008, socket.getCloseCode());
+		assertTrue(socket.sent.isEmpty());
+		socket.onMessage("hello");
+		assertTrue(SocketPage.RECEIVED.isEmpty());
+
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+		tester.getRequest().addCookie(cookie);
+		tester.startPage(SecondPage.class);
+		tester.assertRenderedPage(SecondPage.class);
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	@Test
+	void webSocketWithoutFetchSiteUsesOriginHeader() throws Exception
+	{
+		String identifier = register(TestBrowser.es256().registrationProof(start()))
+			.getString("session_identifier");
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+
+		for (String crossOrigin : List.of("http://sibling.localhost", "https://localhost",
+			"http://localhost:8080", "null"))
+		{
+			TestSocket socket = new TestSocket(tester, page, "JSESSIONID=copied",
+				request -> request.setHeader("Origin", crossOrigin));
+			socket.onOpen(null);
+
+			assertFalse(socket.isOpen());
+			assertEquals(1008, socket.getCloseCode());
+			assertTrue(socket.sent.isEmpty());
+			assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+		}
+
+		// wss handshake matching https Origin is same-origin and ends the session
+		TestSocket sameOriginWss = new TestSocket(tester, page, "JSESSIONID=copied", request -> {
+			request.setScheme("wss");
+			request.setServerPort(443);
+			request.setHeader("Origin", "https://localhost");
+		});
+		sameOriginWss.onOpen(null);
+		sameOriginWss.onMessage("hello");
+
+		assertTrue(SocketPage.RECEIVED.isEmpty());
+		assertFalse(sameOriginWss.isOpen());
+		assertTrue(
+			sameOriginWss.sent.stream().anyMatch(message -> message.contains("<redirect>")));
+
+		// verify a fresh session is not bound to the old identifier
+		tester.getRequest().addCookie(cookie);
+		tester.startPage(SecondPage.class);
+		assertFalse(deviceBoundSessions.isBound(tester.getSession()));
+		assertNotEquals(identifier, tester.getSession().getId());
+	}
+
+	@Test
 	void registrationWithoutStartIsRefusedBeforeItsKeyIsRead() throws Exception
 	{
 		tester.startPage(StartPage.class);
