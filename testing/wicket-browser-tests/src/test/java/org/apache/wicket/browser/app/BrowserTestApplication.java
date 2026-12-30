@@ -116,6 +116,9 @@ public class BrowserTestApplication extends WebApplication
 		mountPage("secure-socket", SecureSocketPage.class);
 		mountPage("login", LoginPage.class);
 		mountPage("update", UpdatePage.class);
+		mountPage("resource-socket", ResourceSocketPage.class);
+		getSharedResources().add(ResourceSocketPage.RESOURCE,
+			new ResourceSocketPage.ScriptResource());
 		mountImage("image", new ByteArrayResource("image/gif", GIF));
 		mountImage("shared-image", new ByteArrayResource("image/gif", GIF)
 		{

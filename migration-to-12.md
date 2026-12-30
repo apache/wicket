@@ -399,13 +399,12 @@ The browser reports a blocked script in its console. To see during a test what t
 
 ## A page gets a new Content Security Policy nonce each time it is rendered
 
-A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the document that sent it, also when the page is stateless, and a WebSocket message gets the nonce that the page had when the connection was opened.
+A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the document that sent it, also when the page is stateless, and a WebSocket message gets the nonce of the document that opened the connection, also when the connection goes to a `WebSocketResource`.
 
 Header items and automatically linked resources need no change. This affects:
 
 - a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
-- an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
-- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. When its WebSocket connection was opened after the other tab was rendered, the updates of that connection have the nonce of the other tab. The browser then blocks the scripts and styles that the update adds. With `'strict-dynamic'` in the policy, it blocks only the styles.
+- an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead.
 
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 

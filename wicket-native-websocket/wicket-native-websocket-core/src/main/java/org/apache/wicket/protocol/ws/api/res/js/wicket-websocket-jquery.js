@@ -36,6 +36,9 @@
 		}
 	});
 
+	// only known while this script runs, empty when the page has no nonces
+	const documentNonce = document.currentScript ? document.currentScript.nonce : '';
+
 	Wicket.WebSocket = Wicket.Class.create();
 
 	Wicket.WebSocket.MESSAGE_CHANNEL = 'websocketMessage|s';
@@ -86,6 +89,9 @@
 
 				url += '&wicket-ajax-baseurl=' + encodeURIComponent(WWS.baseUrl);
 				url += '&wicket-app-name=' + encodeURIComponent(WWS.appName);
+				if (documentNonce) {
+					url += '&wicket-nonce=' + encodeURIComponent(documentNonce);
+				}
 
 				self.ws = new WebSocket(url);
 

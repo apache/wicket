@@ -82,6 +82,36 @@ class UpdateContentSecurityPolicyTest extends BrowserTestCase
 			updateByWebSocket(open(browser, protocol, engine), Update.HEADER_ITEMS));
 	}
 
+	/** As when the page is opened in a second tab, and the first one opens its connection again. */
+	@BrowserMatrix(protocols = Protocol.H1)
+	void aWebSocketThatIsOpenedAgainRunsItsHeaderItems(Browser browser, Protocol protocol,
+		Engine engine)
+	{
+		Client client = open(browser, protocol, engine);
+		openSocketPage(client, client.app("update"));
+		client.script("fetch(location.href).then(response => window.rendered = response.ok);");
+		client.await("the page to be rendered again",
+			() -> Boolean.TRUE.equals(client.script("return window.rendered;")));
+		client.script("Wicket.WebSocket.close(); Wicket.WebSocket.createDefaultConnection();");
+		client.await("the second connection",
+			() -> client.events().stream().filter("opened"::equals).count() == 2);
+
+		client.script("Wicket.WebSocket.send(arguments[0]);", Update.HEADER_ITEMS.name());
+		awaitFinished(client);
+		assertHeaderItems(client);
+	}
+
+	@BrowserMatrix(protocols = Protocol.H1)
+	void theScriptsOfAWebSocketResourceRun(Browser browser, Protocol protocol, Engine engine)
+	{
+		Client client = open(browser, protocol, engine);
+		openSocketPage(client, client.app("resource-socket"));
+		client.script("Wicket.WebSocket.send('scripts');");
+		awaitFinished(client);
+		assertEquals(true, client.script("return window.prepended;"), client.describe());
+		assertNothingBlocked(client);
+	}
+
 	@BrowserMatrix(protocols = Protocol.H1)
 	void theComponentsOfAnAjaxUpdateWork(Browser browser, Protocol protocol, Engine engine)
 	{
