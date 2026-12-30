@@ -261,6 +261,43 @@ class UrlValidatorTest
 		assertFalse(urlVal.isValid("HTTP://www.apache.org/"));
 	}
 
+	@Test
+	void schemeHoldsOnlyTheCharactersOfItsProduction()
+	{
+		UrlValidator urlVal = new UrlValidator(null, UrlValidator.ALLOW_ALL_SCHEMES);
+		assertTrue(urlVal.isValid("h3t://www.apache.org/"));
+		assertTrue(urlVal.isValid("view-source+http://www.apache.org/"));
+		assertFalse(urlVal.isValid("h t://www.apache.org/"));
+		assertFalse(urlVal.isValid("h\"t://www.apache.org/"));
+		assertFalse(urlVal.isValid("h\u0000t://www.apache.org/"));
+	}
+
+	@Test
+	void userInfoHoldsOnlyTheCharactersOfItsProduction()
+	{
+		UrlValidator urlVal = new UrlValidator();
+		assertTrue(urlVal.isValid("http://user@www.apache.org/"));
+		assertTrue(urlVal.isValid("http://user:password@www.apache.org/"));
+		assertTrue(urlVal.isValid("http://user%40name@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://\"><script>@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://user name@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://user\tname@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://user\u0000name@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://user%4@www.apache.org/"));
+		assertFalse(urlVal.isValid("http://user@name@www.apache.org/"));
+	}
+
+	@Test
+	void authorityEndsWithItsHostAndPort()
+	{
+		UrlValidator urlVal = new UrlValidator();
+		assertFalse(urlVal.isValid("http://www.apache.org /index.html"));
+		assertFalse(urlVal.isValid("http://www.apache.org\t/index.html"));
+		assertFalse(urlVal.isValid("http://www.apache.org:80 /index.html"));
+		assertFalse(urlVal.isValid("http://www.apache.org\u0000"));
+		assertFalse(urlVal.isValid("http://www.apache.org "));
+	}
+
 	/**
 	 * 
 	 * @param testPartsIndex

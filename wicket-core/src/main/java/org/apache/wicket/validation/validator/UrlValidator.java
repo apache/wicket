@@ -32,6 +32,11 @@ import org.apache.wicket.validation.ValidationError;
  * <code>https://</code>, and <code>ftp://</code>. Schemes are case-insensitive, so
  * <code>HTTP://</code> is accepted like <code>http://</code>.
  * <p>
+ * Every part of the value has to hold the characters RFC 3986 gives it, the scheme and the
+ * userinfo of the authority included, so a value carrying a space, a control character or a
+ * quote anywhere is not a valid URL. A value is taken as it was submitted: one surrounded by
+ * whitespace is invalid rather than trimmed.
+ * <p>
  * The behavior of validation is modified by passing in one of these options:
  * <p>
  * <ul>
@@ -106,13 +111,23 @@ public class UrlValidator implements IValidator<String>
 	private static final int PARSE_URL_FRAGMENT = 9;
 
 	/**
-	 * Protocol (<code>http:</code>, <code>ftp:</code>, or <code>https:</code>).
+	 * Protocol (<code>http:</code>, <code>ftp:</code>, or <code>https:</code>), as
+	 * <code>scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )</code>.
 	 */
-	private static final String SCHEME_PATTERN = "^[" + SCHEME_CHARS + "].*$";
+	private static final String SCHEME_PATTERN = "^[" + SCHEME_CHARS + "][" + ALPHA_NUMERIC_CHARS +
+		"+\\-.]*$";
 
 	private static final String AUTHORITY_PATTERN = "^(.+@)?([" + AUTHORITY_CHARS +
 		"]*)(:\\d*)?(.*)?";
 
+	/**
+	 * The userinfo of an authority with the <code>@</code> that ends it, as
+	 * <code>userinfo = *( unreserved / pct-encoded / sub-delims / ":" )</code>.
+	 */
+	private static final String USER_INFO_PATTERN = "^(?:[" + ALPHA_NUMERIC_CHARS +
+		"\\-._~!$&'()*+,;=:]|%[0-9A-Fa-f]{2})*@$";
+
+	private static final int PARSE_AUTHORITY_USER_INFO = 1;
 	private static final int PARSE_AUTHORITY_HOST_IP = 2;
 	private static final int PARSE_AUTHORITY_PORT = 3;
 	private static final int PARSE_AUTHORITY_EXTRA = 4; // Should always be empty.
@@ -334,11 +349,12 @@ public class UrlValidator implements IValidator<String>
 
 	/**
 	 * Returns <code>true</code> if the authority is properly formatted. An authority is the
-	 * combination of host name and port. A <code>null</code> authority value is considered invalid.
+	 * combination of userinfo, host name and port. A <code>null</code> authority value is
+	 * considered invalid, and so is one that carries anything else, whitespace included.
 	 * 
 	 * @param authority
 	 *            an authority value to validate
-	 * @return true if authority (host name and port) is valid.
+	 * @return true if authority (userinfo, host name and port) is valid.
 	 */
 	protected boolean isValidAuthority(String authority)
 	{
@@ -349,6 +365,13 @@ public class UrlValidator implements IValidator<String>
 
 		Matcher authorityMatcher = Pattern.compile(AUTHORITY_PATTERN).matcher(authority);
 		if (!authorityMatcher.matches())
+		{
+			return false;
+		}
+
+		String userInfo = authorityMatcher.group(PARSE_AUTHORITY_USER_INFO);
+		if (userInfo != null &&
+			!Pattern.compile(USER_INFO_PATTERN).matcher(userInfo).matches())
 		{
 			return false;
 		}
@@ -460,7 +483,7 @@ public class UrlValidator implements IValidator<String>
 		}
 
 		String extra = authorityMatcher.group(PARSE_AUTHORITY_EXTRA);
-		if (!isBlankOrNull(extra))
+		if (extra != null && !extra.isEmpty())
 		{
 			return false;
 		}
