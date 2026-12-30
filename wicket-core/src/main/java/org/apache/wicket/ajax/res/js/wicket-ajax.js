@@ -2352,7 +2352,7 @@
 					const attrs = node.attributes;
 					for (let a = 0; a < attrs.length; a++) {
 						const attr = attrs[a];
-						scriptDomNode[attr.name] = attr.name === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value;
+						scriptDomNode.setAttribute(attr.name, attr.name.toLowerCase() === 'src' ? Wicket.TrustedTypes.scriptURL(attr.value) : attr.value);
 					}
 
 					// determine whether it is external javascript (has src attribute set)
