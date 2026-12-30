@@ -96,7 +96,7 @@ public final class Task
 				public void run()
 				{
 					// Sleep until start time
-					Duration untilStart = Duration.between(startTime, Instant.now());
+					Duration untilStart = Duration.between(Instant.now(), startTime);
 
 					final Logger log = getLog();
 
