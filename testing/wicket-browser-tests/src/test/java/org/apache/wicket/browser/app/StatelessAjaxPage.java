@@ -21,11 +21,12 @@ import org.apache.wicket.ajax.AjaxEventBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.WebMarkupContainer;
 import org.apache.wicket.markup.html.WebPage;
 
 /**
- * A stateless page with a component that brings a style when it is updated.
+ * A stateless page with a component that brings a style and a script when it is updated.
  */
 public class StatelessAjaxPage extends WebPage
 {
@@ -48,6 +49,8 @@ public class StatelessAjaxPage extends WebPage
 				{
 					response.render(
 						CssHeaderItem.forCSS(".styled { opacity: 0.5 }", "added-style"));
+					response.render(JavaScriptHeaderItem.forScript("window.inlineRan = true;",
+						"added-script"));
 				}
 			}
 		};

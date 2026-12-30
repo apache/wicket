@@ -149,13 +149,14 @@ mvn verify -pl wicket-examples -Dwicket.selenium=true -Dtest=SubmitEventSelenium
 	-Dwicket.selenium.host=host.docker.internal
 ```
 
-## Browser tests of WebSockets and resource isolation
+## Browser tests of WebSockets, resource isolation and the Content Security Policy
 
 `testing/wicket-browser-tests` holds tests only, and is not released. They drive Chrome and
 Firefox against small applications of their own, in a Jetty that runs in the tests' JVM, to
-check what `WicketTester` cannot see: the requests a browser actually sends. They cover WebSocket
-handshakes and resource isolation - a page's own connection, connections and listener calls from
-another origin, sandboxed frames, and a destination resumed after signing in.
+check what `WicketTester` cannot see: the requests a browser actually sends, and the scripts it
+runs. They cover WebSocket handshakes and resource isolation - a page's own connection, connections
+and listener calls from another origin, sandboxed frames, and a destination resumed after signing
+in - and the scripts of Ajax and WebSocket updates under the default Content Security Policy.
 
 Like the Selenium tests of the examples, they only run with `-Dwicket.selenium=true`:
 
@@ -164,7 +165,7 @@ mvn install -DskipTests -Pfast
 mvn verify -pl testing/wicket-browser-tests -Dwicket.selenium=true
 ```
 
-Every test runs in each browser, over each protocol and, where it matters, with each Ajax
+Every test runs in each browser and, where it matters, over each protocol and with each Ajax
 engine. The Jetty has a connector per protocol: plain HTTP/1.1, HTTP/1.1 over TLS, and HTTP/2
 over TLS with HTTP/1.1 offered through ALPN. TLS is needed because browsers send Fetch Metadata
 only to trustworthy origins, and HTTP/2 only over TLS. The certificate is self-signed and

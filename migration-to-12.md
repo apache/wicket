@@ -384,6 +384,19 @@ This affects an application where a form ends up at another origin. The browser 
 
 Add the other origin with `getPageCspSettings().blocking().add(CSPDirective.FORM_ACTION, "https://login.example")`, or call `getPageCspSettings().blocking().remove(CSPDirective.FORM_ACTION)` to allow any again.
 
+## The strict Content Security Policy allows only scripts with the nonce
+
+`CSPHeaderConfiguration#strict()`, the default policy of the pages, no longer includes `'strict-dynamic'` in `script-src`. With it, the browser blocked a script without the nonce when the page was loaded, but ran it when it was added by an Ajax or WebSocket update or by another script.
+
+Header items for JavaScript and CSS, `appendJavaScript`, `<wicket:link>` and components that use them need no change, except in the last case below. This affects:
+
+- JavaScript of the application or of a library that adds scripts without the nonce: a map or an analytics tool that creates `script` elements, `$.getScript()`, or `$(...).html()` with a `<script>` in the markup. If the library has an option for the nonce, use it: `document.querySelector('script[nonce]').nonce` is the nonce of the page. `jQuery.ajax` takes it as `scriptAttrs: { nonce: ... }`. If there is no such option, allow the URL of the scripts: `getPageCspSettings().blocking().add(CSPDirective.SCRIPT_SRC, "https://maps.example/api/")`. That does not help for a script of the current host that jQuery adds from markup, with `$(...).html()` for example: jQuery requests the file and runs it as an inline script. If the scripts are inline, or come from hosts that are not known, add `'strict-dynamic'` again with `getPageCspSettings().blocking().add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.STRICT_DYNAMIC)`, after any call of `strict()`, which clears it. The cost is that a script without the nonce in an Ajax or WebSocket update runs again, one in a model value that is not escaped included;
+- a `<script>` without the nonce in the markup of a component that is added or replaced by an update, in `<wicket:head>` too, in a `StringHeaderItem` or in the template of a `VelocityContributor`. It was already blocked when the page was loaded. Render it with a `JavaScriptHeaderItem`, or put a file of the package inside `<wicket:link>`;
+- an application that added a host, `https:` or `'self'` to `script-src`. Browsers ignored it because of `'strict-dynamic'`, and now any script of that host can run, or of that path when the source has one. With `https:`, any script that is loaded over HTTPS can. The browser does not report this. Remove it if it is not needed, `'self'` above all when the application serves files that users upload;
+- JavaScript of the application that updates a stateless page with a request of its own, with `fetch()` and `Wicket.Ajax.process()` for example. The server does not know the nonce of the document then, so the scripts of the update are blocked, as its styles already were. Send the request with `Wicket.Ajax.ajax()`, which passes the nonce on when Wicket's JavaScript is in a `script` element with the nonce, as a header item renders it. The updates of a stateless page have the same problem when the application loads Wicket's JavaScript with `import()`: load it with a header item.
+
+The browser reports a blocked script in its console. To see during a test what the new policy would block, add `'strict-dynamic'` as above and let the browser only report what the policy without it blocks, with `getPageCspSettings().reporting().strict().reportBack()`. Add the application's own sources to `reporting()` as well, or they are reported too.
+
 ## A page gets a new Content Security Policy nonce each time it is rendered
 
 A page instance kept its nonce for as long as it lived, so a reload of a stateful page sent the nonce of the previous response again. `ContentSecurityPolicySettings#getNonce(RequestCycle)` now returns a new nonce for every complete render of a page. An Ajax request gets the nonce of the document that sent it, also when the page is stateless, and a WebSocket message gets the nonce that the page had when the connection was opened.
@@ -392,7 +405,7 @@ Header items and automatically linked resources need no change. This affects:
 
 - a component that keeps the result of `getNonce` in a field, a model or an `AttributeModifier` with a fixed value. A nonce that is read before the render starts, in a constructor, in `onInitialize` or in `onClick`, may not be the one of the document, even on the first render, and the browser then blocks the script or style. Call `getNonce` while the component is rendered, in `onComponentTag` or `renderHead` for example;
 - an application that sets `ContentSecurityPolicySettings#NONCE_KEY` on a page itself. The value is removed before the page is rendered. Use `setNonceCreator` instead;
-- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. When its WebSocket connection was opened after the other tab was rendered, the updates of that connection have the nonce of the other tab. The browser then blocks the styles that the update adds, and its scripts as well when the policy has no `'strict-dynamic'`.
+- a page instance that is open in two tabs. An Ajax request from the tab that was rendered first renders the page again, as before. When its WebSocket connection was opened after the other tab was rendered, the updates of that connection have the nonce of the other tab. The browser then blocks the scripts and styles that the update adds. With `'strict-dynamic'` in the policy, it blocks only the styles.
 
 ## `WebApplication#getCspSettings()` is now `getPageCspSettings()`
 
