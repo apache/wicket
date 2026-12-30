@@ -18,6 +18,7 @@ package org.apache.wicket.markup.html.form.upload.resource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -25,10 +26,13 @@ import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.markup.html.form.upload.FileUpload;
 import org.apache.wicket.util.file.File;
 import org.junit.jupiter.api.Test;
@@ -77,6 +81,30 @@ class FolderUploadsFileManagerTest
 			Files.readString(manager.getFile("uploadField", first).toPath(), StandardCharsets.UTF_8));
 		assertEquals("second",
 			Files.readString(manager.getFile("uploadField", second).toPath(), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void storeLeavesNoPartialFileBehindWhenItFails() throws IOException
+	{
+		FolderUploadsFileManager manager = new FolderUploadsFileManager(new File(tempDir.toFile()));
+		IOException failure = new IOException("the disk is full");
+		InputStream failing = new InputStream()
+		{
+			@Override
+			public int read() throws IOException
+			{
+				throw failure;
+			}
+		};
+		FileUpload fileUpload = mock(FileUpload.class);
+		when(fileUpload.getInputStream()).thenReturn(new SequenceInputStream(
+			new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8)), failing));
+
+		WicketRuntimeException thrown = assertThrows(WicketRuntimeException.class,
+			() -> manager.store(fileUpload, "uploadField"));
+
+		assertSame(failure, thrown.getCause());
+		assertEquals(0, tempDir.resolve("uploadField").toFile().list().length);
 	}
 
 	@SuppressWarnings("removal")
