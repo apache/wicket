@@ -43,8 +43,10 @@ The default serializer enforces part of this. It writes only records, collection
 arrays, enums and values Jackson writes as a single value, such as strings, numbers and dates.
 Any other class is refused, because Jackson would write every getter it has: handing an entity
 to an island fails when the page renders, instead of publishing all its fields, or loading its
-lazy relations. An application that needs its own Jackson configuration starts from
-_JacksonIslandSerializer.defaultMapperBuilder()_ to keep these rules.
+lazy relations. The keys of a map have to be enums, values of the JDK such as strings, numbers
+and dates, or types with a _@JsonKey_, a _@JsonValue_ or a key serializer: Jackson would write any
+other key, such as an entity, with its _toString()_. An application that needs its own Jackson
+configuration starts from _JacksonIslandSerializer.defaultMapperBuilder()_ to keep these rules.
 
 The JSON is escaped for the `<script>` element it is written into: `<`, `>`, `&`, U+2028 and
 U+2029 become `\u` escapes, so the props cannot end the element or open a comment, whatever they

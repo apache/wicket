@@ -26,12 +26,16 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+
+import com.fasterxml.jackson.annotation.JsonKey;
+import com.fasterxml.jackson.annotation.JsonValue;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -69,6 +73,31 @@ class JacksonIslandSerializerTest
 	{
 	}
 
+	public record Discounts(Map<Customer, Integer> percentages)
+	{
+	}
+
+	public record Cell(int x, int y)
+	{
+		@JsonKey
+		public String key()
+		{
+			return x + "," + y;
+		}
+	}
+
+	public interface Identifier
+	{
+	}
+
+	public record CustomerId(@JsonValue long id) implements Identifier
+	{
+	}
+
+	public record Totals(Map<Identifier, Integer> totals)
+	{
+	}
+
 	public record Everything(List<Point> points, Map<String, Integer> counts, Color color,
 		LocalDate day, UUID id, Optional<String> none)
 	{
@@ -103,6 +132,51 @@ class JacksonIslandSerializerTest
 			() -> serializer.toJson(new Order(new Customer())));
 		assertThrows(IslandSerializationException.class,
 			() -> serializer.toJson(List.of(new Customer())));
+	}
+
+	@Test
+	void refusesClassesAsMapKeys()
+	{
+		IslandSerializationException e = assertThrows(IslandSerializationException.class,
+			() -> serializer.toJson(Map.of(new Customer(), 1)));
+		assertTrue(e.getCause().getMessage().contains("keys of a map, not a " +
+			Customer.class.getName()), e.getCause().getMessage());
+		assertThrows(IslandSerializationException.class,
+			() -> serializer.toJson(new Discounts(Map.of(new Customer(), 1))));
+	}
+
+	@Test
+	void refusesRecordsAndContainersAsMapKeys()
+	{
+		Customer customer = new Customer();
+		for (Object key : List.of(new Point(1, 2), List.of(customer), Map.of(customer, 1),
+			Optional.of(customer), Map.entry(customer, 1)))
+		{
+			assertThrows(IslandSerializationException.class,
+				() -> serializer.toJson(Map.of(key, 1)), key.getClass().getName());
+		}
+	}
+
+	@Test
+	void writesMapKeysThatAreValues()
+	{
+		Map<Object, Integer> counts = new LinkedHashMap<>();
+		counts.put(7, 1);
+		counts.put(Color.RED, 2);
+		counts.put(LocalDateTime.of(2026, 11, 10, 9, 0), 3);
+		counts.put(new UUID(1, 2), 4);
+		counts.put(new Cell(1, 2), 5);
+
+		assertEquals("{\"7\":1,\"RED\":2,\"2026-11-10T09:00\":3," +
+			"\"00000000-0000-0001-0000-000000000002\":4,\"1,2\":5}",
+			serializer.toJson(counts));
+	}
+
+	@Test
+	void writesMapKeysByTheirOwnClass()
+	{
+		assertEquals("{\"totals\":{\"5\":1}}",
+			serializer.toJson(new Totals(Map.of(new CustomerId(5), 1))));
 	}
 
 	@Test
