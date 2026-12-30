@@ -36,6 +36,8 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 {
 	private final HttpSession.Accessor sessionAccessor;
 
+	private final JavaxWebSocketConnection connection;
+
 	/**
 	 * Constructor.
 	 *
@@ -58,7 +60,8 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 
 		sessionAccessor = request.getSessionAccessor();
 
-		onConnect(new JavaxWebSocketConnection(session, this));
+		connection = new JavaxWebSocketConnection(session, this);
+		onConnect(connection);
 
 		session.addMessageHandler(new StringMessageHandler());
 		session.addMessageHandler(new BinaryMessageHandler());
@@ -67,6 +70,11 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	@Override
 	public void onOpen(Object containerConnection)
 	{
+	}
+
+	void connectionClosed()
+	{
+		connection.closed();
 	}
 
 	/**
