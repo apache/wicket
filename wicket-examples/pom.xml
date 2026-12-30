@@ -157,6 +157,10 @@
 			<artifactId>wicket-resumable-upload</artifactId>
 		</dependency>
 		<dependency>
+			<groupId>org.apache.wicket.experimental.wicket12</groupId>
+			<artifactId>wicket-state-pages</artifactId>
+		</dependency>
+		<dependency>
 			<groupId>org.codelibs</groupId>
 			<artifactId>jhighlight</artifactId>
 		</dependency>

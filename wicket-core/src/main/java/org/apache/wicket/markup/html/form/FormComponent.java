@@ -641,6 +641,20 @@ public abstract class FormComponent<T> extends LabeledWebMarkupContainer impleme
 	}
 
 	/**
+	 * Puts back raw input that was read with {@link #getRawInput()} from another instance of this
+	 * component, such as one of a page that is built again. The input is neither validated nor
+	 * converted, and is escaped by {@link #getValue()} as if the user had just sent it.
+	 *
+	 * @param rawInput
+	 *            the raw input, <code>null</code> if the component was submitted without a value
+	 * @since 12.0.0
+	 */
+	public final void restoreRawInput(String rawInput)
+	{
+		this.rawInput = rawInput;
+	}
+
+	/**
 	 * Clears the user input.
 	 */
 	public void clearInput()
