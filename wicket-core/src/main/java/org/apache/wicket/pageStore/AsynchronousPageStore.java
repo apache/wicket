@@ -43,7 +43,9 @@ import org.slf4j.LoggerFactory;
  * It starts only one instance of {@link PageAddingRunnable} because all we need is to make the page
  * storing asynchronous. We don't want to write concurrently in the wrapped {@link IPageStore},
  * though it may happen in the extreme case when the queue is full. These cases should be avoided.
- * 
+ * <p>
+ * {@link #destroy()} waits up to 10 seconds for the pages in the {@link #queue} to be saved.
+ *
  * @author Matej Knopp
  * @author manuelbarzi
  */
@@ -62,6 +64,16 @@ public class AsynchronousPageStore extends DelegatingPageStore
 	 * The time to wait for an entry to save with the wrapped {@link IPageStore} . In millis.
 	 */
 	private static final long POLL_WAIT = 1000L;
+
+	/**
+	 * The time to wait for the {@link #queue} to be saved when this store is destroyed. In millis.
+	 */
+	private static final long DESTROY_WAIT = 10000L;
+
+	/**
+	 * Tells the {@link PageAddingRunnable} to stop, all pages queued before it are saved first.
+	 */
+	private static final PendingAdd STOP = new PendingAdd();
 
 	/**
 	 * The page saving thread.
@@ -141,6 +153,13 @@ public class AsynchronousPageStore extends DelegatingPageStore
 		 * so these are available asynchronously later on.
 		 */
 		private final Map<MetaDataKey<?>, Serializable> dataCache = new HashMap<>();
+
+		private PendingAdd()
+		{
+			this.context = null;
+			this.page = null;
+			this.sessionId = null;
+		}
 
 		public PendingAdd(final IPageContext context, final IManageablePage page)
 		{
@@ -283,6 +302,11 @@ public class AsynchronousPageStore extends DelegatingPageStore
 					Thread.currentThread().interrupt();
 				}
 
+				if (add == STOP)
+				{
+					return;
+				}
+
 				if (add != null)
 				{
 					try
@@ -309,18 +333,45 @@ public class AsynchronousPageStore extends DelegatingPageStore
 	{
 		if (pageSavingThread.isAlive())
 		{
-			pageSavingThread.interrupt();
 			try
 			{
-				pageSavingThread.join();
+				if (!awaitSaved())
+				{
+					log.warn("Pages not saved within {} ms are lost: {}", DESTROY_WAIT,
+						queueMap.size());
+					queue.clear();
+					queue.offer(STOP);
+					pageSavingThread.interrupt();
+					pageSavingThread.join();
+				}
 			}
 			catch (InterruptedException e)
 			{
 				log.error(e.getMessage(), e);
+				pageSavingThread.interrupt();
 			}
 		}
 
 		super.destroy();
+	}
+
+	/**
+	 * Wait for the pages in the queue to be saved.
+	 *
+	 * @return whether all of them were saved in time
+	 */
+	private boolean awaitSaved() throws InterruptedException
+	{
+		long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DESTROY_WAIT);
+
+		if (!queue.offer(STOP, DESTROY_WAIT, TimeUnit.MILLISECONDS))
+		{
+			return false;
+		}
+
+		TimeUnit.NANOSECONDS.timedJoin(pageSavingThread, end - System.nanoTime());
+
+		return !pageSavingThread.isAlive();
 	}
 
 	@Override
@@ -406,7 +457,7 @@ public class AsynchronousPageStore extends DelegatingPageStore
 		}
 
 		queue.removeIf(add -> {
-			if (add.sessionId.equals(sessionId)) {
+			if (sessionId.equals(add.sessionId)) {
 				queueMap.remove(add.getKey());
 				return true;
 			}
