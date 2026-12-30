@@ -189,6 +189,7 @@
 		<apache-rat-plugin.version>0.18</apache-rat-plugin.version>
 		<bom-builder3.version>1.3.4</bom-builder3.version>
 		<build-helper-maven-plugin.version>3.9.0</build-helper-maven-plugin.version>
+		<cyclonedx-maven-plugin.version>2.9.3</cyclonedx-maven-plugin.version>
 		<japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
 		<maven-archetype-plugin.version>3.4.1</maven-archetype-plugin.version>
 		<maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
@@ -1223,6 +1224,27 @@
 					<version>${build-helper-maven-plugin.version}</version>
 				</plugin>
 				<plugin>
+					<groupId>org.cyclonedx</groupId>
+					<artifactId>cyclonedx-maven-plugin</artifactId>
+					<version>${cyclonedx-maven-plugin.version}</version>
+					<executions>
+						<execution>
+							<id>make-sbom</id>
+							<goals>
+								<goal>makeAggregateBom</goal>
+							</goals>
+						</execution>
+					</executions>
+					<configuration>
+						<!-- the aggregate SBOM describes the binary distribution, which leaves these out -->
+						<excludeArtifactId>
+							<artifactId>wicket-archetype-quickstart</artifactId>
+							<artifactId>wicket-examples</artifactId>
+						</excludeArtifactId>
+						<outputFormat>json</outputFormat>
+					</configuration>
+				</plugin>
+				<plugin>
 					<groupId>org.eclipse.jetty.ee10</groupId>
 					<artifactId>jetty-ee10-maven-plugin</artifactId>
 					<version>${jetty.version}</version>
@@ -1352,6 +1374,65 @@
 							<execution>
 								<id>source-release-assembly</id>
 								<phase>none</phase>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.cyclonedx</groupId>
+						<artifactId>cyclonedx-maven-plugin</artifactId>
+					</plugin>
+					<plugin>
+						<!-- comes after cyclonedx-maven-plugin, whose SBOM it completes -->
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-antrun-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>add-jquery-to-sbom</id>
+								<phase>package</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target>
+										<!-- cyclonedx-maven-plugin lists Maven dependencies only, not the jQuery scripts in the jar of wicket-core -->
+										<sort id="jquery">
+											<fileset dir="${maven.multiModuleProjectDirectory}/wicket-core/src/main/java/org/apache/wicket/resource/jquery" includes="*.js" excludes="*.min.js" />
+										</sort>
+										<pathconvert property="components" refid="jquery" pathsep="">
+											<chainedmapper>
+												<flattenmapper />
+												<regexpmapper from="^(jquery|jquery-migrate)-([0-9.]+)\.js$" to='{"type" : "library", "bom-ref" : "pkg:npm/\1@\2", "name" : "\1", "version" : "\2", "scope" : "required", "licenses" : [{"license" : {"id" : "MIT"}}], "purl" : "pkg:npm/\1@\2"},' />
+											</chainedmapper>
+										</pathconvert>
+										<pathconvert property="references" refid="jquery" pathsep="">
+											<chainedmapper>
+												<flattenmapper />
+												<regexpmapper from="^(jquery|jquery-migrate)-([0-9.]+)\.js$" to='"pkg:npm/\1@\2",' />
+											</chainedmapper>
+										</pathconvert>
+										<property name="wicket-core" value='"ref" : "pkg:maven/org.apache.wicket/wicket-core@${project.version}?type=jar"' />
+										<!-- only the SBOMs that contain wicket-core -->
+										<replaceregexp flags="m" match='^(  "components" : \[)$(?=[\s\S]*\Q${wicket-core}\E)' replace="\1${components}">
+											<fileset dir="${project.build.directory}" includes="bom.json" erroronmissingdir="false" />
+										</replaceregexp>
+										<replaceregexp match='(\Q${wicket-core}\E,\s*"dependsOn" : \[)' replace="\1${references}">
+											<fileset dir="${project.build.directory}" includes="bom.json" erroronmissingdir="false" />
+										</replaceregexp>
+										<fail message="Unable to add jQuery to the SBOM">
+											<condition>
+												<and>
+													<resourcecontains resource="${project.build.directory}/bom.json" substring="${wicket-core}" />
+													<not>
+														<and>
+															<resourcecontains resource="${project.build.directory}/bom.json" substring='"components" : [{"type" : "library", "bom-ref" : "pkg:npm/jquery@' />
+															<resourcecontains resource="${project.build.directory}/bom.json" substring='"dependsOn" : ["pkg:npm/jquery' />
+														</and>
+													</not>
+												</and>
+											</condition>
+										</fail>
+									</target>
+								</configuration>
 							</execution>
 						</executions>
 					</plugin>
