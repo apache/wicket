@@ -278,6 +278,110 @@ Wicket.Event.add(window, 'domready', function() {
 		assert.equal(baseUrlText, '/**/Wicket.Ajax.baseUrl=\"clock\";/**/', "Wicket.Ajax.baseUrl must be the third item's content");
 	});
 
+	test('Wicket.Head.Contributor.processScript - preserves HTML attributes such as crossorigin, referrerpolicy and data-*', assert => {
+		var xml = document.implementation.createDocument(null, 'head', null);
+		var scriptNode = xml.createElement('script');
+		var src = 'data/test.js?attrs=lowercase';
+		scriptNode.setAttribute('src', src);
+		scriptNode.setAttribute('crossorigin', 'anonymous');
+		scriptNode.setAttribute('integrity', 'sha384-testHash');
+		scriptNode.setAttribute('referrerpolicy', 'no-referrer');
+		scriptNode.setAttribute('defer', '');
+		scriptNode.setAttribute('nonce', 'test-nonce');
+		scriptNode.setAttribute('data-wicket-test', 'value');
+
+		var context = { steps: [] };
+		Wicket.Head.Contributor.processScript(context, scriptNode);
+		context.steps[0](function () {});
+
+		var added = document.head.querySelector('script[src="' + src + '"]');
+		assert.ok(added, 'The script element should be added to the head.');
+		try {
+			assert.equal(added.getAttribute('crossorigin'), 'anonymous', 'crossorigin attribute should be preserved.');
+			assert.equal(added.crossOrigin, 'anonymous', 'crossOrigin property should reflect crossorigin attribute.');
+			assert.equal(added.getAttribute('integrity'), 'sha384-testHash', 'integrity attribute should be preserved.');
+			assert.equal(added.getAttribute('referrerpolicy'), 'no-referrer', 'referrerpolicy attribute should be preserved.');
+			assert.equal(added.referrerPolicy, 'no-referrer', 'referrerPolicy property should reflect referrerpolicy attribute.');
+			assert.ok(added.hasAttribute('defer') && added.defer, 'empty-string defer attribute should remain true.');
+			assert.equal(added.getAttribute('nonce'), 'test-nonce', 'nonce attribute should be preserved.');
+			assert.equal(added.getAttribute('data-wicket-test'), 'value', 'data-* attribute should be preserved.');
+		} finally {
+			if (added && added.parentNode) {
+				added.parentNode.removeChild(added);
+			}
+		}
+	});
+
+	test('Wicket.Head.Contributor.processScript - preserves camelCase crossOrigin attribute', assert => {
+		var xml = document.implementation.createDocument(null, 'head', null);
+		var scriptNode = xml.createElement('script');
+		var src = 'data/test.js?attrs=camelCase';
+		scriptNode.setAttribute('src', src);
+		scriptNode.setAttribute('crossOrigin', 'use-credentials');
+		scriptNode.setAttribute('integrity', 'sha384-camelHash');
+
+		var context = { steps: [] };
+		Wicket.Head.Contributor.processScript(context, scriptNode);
+		context.steps[0](function () {});
+
+		var added = document.head.querySelector('script[src="' + src + '"]');
+		assert.ok(added, 'The script element should be added to the head.');
+		try {
+			assert.equal(added.getAttribute('crossorigin'), 'use-credentials', 'crossOrigin attribute should be preserved.');
+			assert.equal(added.crossOrigin, 'use-credentials', 'crossOrigin property should reflect the attribute.');
+			assert.equal(added.getAttribute('integrity'), 'sha384-camelHash', 'integrity attribute should be preserved.');
+		} finally {
+			if (added && added.parentNode) {
+				added.parentNode.removeChild(added);
+			}
+		}
+	});
+
+	test('Wicket.Head.Contributor.processScript - an external script with nomodule does not block the next step', assert => {
+		var FunctionsExecuter = Wicket.ChannelManager.FunctionsExecuter;
+		var xml = document.implementation.createDocument(null, 'head', null);
+		var scriptNode = xml.createElement('script');
+		var src = 'data/test.js?nomodule';
+		scriptNode.setAttribute('src', src);
+		scriptNode.setAttribute('nomodule', '');
+
+		var context = { steps: [] };
+		var finished = false;
+		Wicket.Head.Contributor.processScript(context, scriptNode);
+		context.steps.push(function () {
+			finished = true;
+			return FunctionsExecuter.DONE;
+		});
+		new FunctionsExecuter(context.steps).start();
+
+		var added = document.head.querySelector('script[src="' + src + '"]');
+		if (added) {
+			added.parentNode.removeChild(added);
+		}
+		assert.ok(finished, 'The next step should run.');
+	});
+
+	test('Wicket.Head.Contributor.processScript - a module script with nomodule is loaded', assert => {
+		assert.timeout(5000);
+		assert.expect(1);
+		const done = assert.async();
+		var xml = document.implementation.createDocument(null, 'head', null);
+		var scriptNode = xml.createElement('script');
+		var src = 'data/test.js?module';
+		scriptNode.setAttribute('src', src);
+		scriptNode.setAttribute('type', 'module');
+		scriptNode.setAttribute('nomodule', '');
+
+		var context = { steps: [] };
+		Wicket.Head.Contributor.processScript(context, scriptNode);
+		context.steps[0](function () {
+			var added = document.head.querySelector('script[src="' + src + '"]');
+			assert.ok(added, 'The script element should be added to the head.');
+			added.parentNode.removeChild(added);
+			done();
+		});
+	});
+
 	/**
 	 * Wicket.Head.Contributor.processXYZ method will be tested in ajax.js
 	 */
