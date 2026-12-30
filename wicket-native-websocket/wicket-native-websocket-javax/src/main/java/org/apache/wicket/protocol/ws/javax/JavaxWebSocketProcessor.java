@@ -33,6 +33,8 @@ import org.apache.wicket.protocol.ws.api.AbstractWebSocketProcessor;
  */
 public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 {
+	private final JavaxWebSocketConnection connection;
+
 	/**
 	 * Constructor.
 	 *
@@ -47,7 +49,8 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	{
 		super(new JavaxUpgradeHttpRequest(session, endpointConfig), application);
 
-		onConnect(new JavaxWebSocketConnection(session, this));
+		connection = new JavaxWebSocketConnection(session, this);
+		onConnect(connection);
 
 		session.addMessageHandler(new StringMessageHandler());
 		session.addMessageHandler(new BinaryMessageHandler());
@@ -56,6 +59,11 @@ public class JavaxWebSocketProcessor extends AbstractWebSocketProcessor
 	@Override
 	public void onOpen(Object containerConnection)
 	{
+	}
+
+	void connectionClosed()
+	{
+		connection.closed();
 	}
 
 	private class StringMessageHandler implements MessageHandler.Whole<String>

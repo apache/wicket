@@ -91,6 +91,12 @@ public class WicketEndpoint extends Endpoint
 		LOG.debug("Web Socket connection with id '{}' has been closed with code '{}' and reason: {}",
 				session.getId(), closeCode, reasonPhrase);
 
+		if (javaxWebSocketProcessor != null)
+		{
+			// first, because a thread that waits to send can hold the lock of the page
+			javaxWebSocketProcessor.connectionClosed();
+		}
+
 		if (javaxWebSocketProcessor != null && isApplicationAlive(applicationName))
 		{
 			javaxWebSocketProcessor.onClose(closeCode, reasonPhrase);
