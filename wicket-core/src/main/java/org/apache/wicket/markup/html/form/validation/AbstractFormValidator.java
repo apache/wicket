@@ -24,6 +24,7 @@ import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.FormComponent;
+import org.apache.wicket.markup.html.form.PasswordTextField;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
@@ -38,6 +39,8 @@ import org.apache.wicket.validation.ValidationError;
 public abstract class AbstractFormValidator extends Behavior implements IFormValidator
 {
 	private static final long serialVersionUID = 1L;
+
+	private static final String MASKED_INPUT = "********";
 
 	/**
 	 * Can be bound to {@link Form}s only.
@@ -133,7 +136,8 @@ public abstract class AbstractFormValidator extends Behavior implements IFormVal
 	/**
 	 * Gets the default variables for interpolation. These are for every component:
 	 * <ul>
-	 * <li>${input(n)}: the user's input</li>
+	 * <li>${input(n)}: the user's input, masked for a {@link PasswordTextField}, because the
+	 * variables can be serialized along with the page</li>
 	 * <li>${name(n)}: the name of the component</li>
 	 * <li>${label(n)}: the label of the component - either comes from FormComponent.labelModel or
 	 * resource key [form-id].[form-component-id] in that order</li>
@@ -166,7 +170,8 @@ public abstract class AbstractFormValidator extends Behavior implements IFormVal
 							formComponent.getParent(), formComponent.getId()));
 				}
 
-				args.put("input" + i, formComponent.getInput());
+				args.put("input" + i, formComponent instanceof PasswordTextField ? MASKED_INPUT
+					: formComponent.getInput());
 				args.put("name" + i, formComponent.getId());
 			}
 			return args;
