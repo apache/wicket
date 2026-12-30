@@ -33,7 +33,6 @@ import java.security.SecureRandom;
 import java.security.Security;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import org.apache.wicket.model.IModel;
@@ -130,7 +129,6 @@ public class CaptchaImageResource extends DynamicImageResource
 
 	private final IModel<String> challengeId;
 
-	private final List<String> fontNames = Arrays.asList("Helvetica", "Arial", "Courier");
 	private final int fontSize;
 	private final int fontStyle;
 
@@ -258,6 +256,24 @@ public class CaptchaImageResource extends DynamicImageResource
 		return data;
 	}
 
+	/**
+	 * Returns the names of the fonts to draw with. Each character is drawn with one of them, picked
+	 * at random.
+	 * <p>
+	 * The default is a list of logical fonts, which every Java runtime has. The first time an
+	 * application uses a font that Java does not find by its name, Java may read all font files of
+	 * the system, and every other image waits for that. Return names of other fonts only when they
+	 * are installed, or registered with
+	 * {@link java.awt.GraphicsEnvironment#registerFont(Font)}.
+	 *
+	 * @return the font names, at least one
+	 * @since 12.0.0
+	 */
+	protected List<String> getFontNames()
+	{
+		return List.of(Font.SANS_SERIF, Font.SERIF, Font.MONOSPACED);
+	}
+
 	private Font getFont(final String fontName)
 	{
 		return new Font(fontName, fontStyle, fontSize);
@@ -273,6 +289,7 @@ public class CaptchaImageResource extends DynamicImageResource
 		int width = margin * 2;
 		int height = margin * 2;
 		char[] chars = challengeId.getObject().toCharArray();
+		List<String> fontNames = getFontNames();
 		List<CharAttributes> charAttsList = new ArrayList<>();
 		TextLayout text;
 		AffineTransform textAt;

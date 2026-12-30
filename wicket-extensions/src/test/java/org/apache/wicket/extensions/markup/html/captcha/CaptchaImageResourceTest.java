@@ -19,9 +19,13 @@ package org.apache.wicket.extensions.markup.html.captcha;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.awt.Font;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +84,38 @@ public class CaptchaImageResourceTest
 		}
 
 		assertEquals(idsNumber, challengeIds.size());
+	}
+
+	/**
+	 * Looking up any other font can make Java read all font files of the system.
+	 */
+	@Test
+	public void defaultFontsAreLogicalFonts()
+	{
+		Set<String> logicalFonts = Set.of(Font.DIALOG, Font.DIALOG_INPUT, Font.SANS_SERIF,
+			Font.SERIF, Font.MONOSPACED);
+
+		List<String> fontNames = new CaptchaImageResource("wicket").getFontNames();
+
+		assertTrue(logicalFonts.containsAll(fontNames), "not only logical fonts: " + fontNames);
+	}
+
+	@Test
+	public void imageUsesFontNamesOfSubclass()
+	{
+		AtomicBoolean asked = new AtomicBoolean();
+		CaptchaImageResource image = new CaptchaImageResource("wicket")
+		{
+			@Override
+			protected List<String> getFontNames()
+			{
+				asked.set(true);
+				return List.of(Font.SERIF);
+			}
+		};
+
+		image.getImageData(null);
+
+		assertTrue(asked.get());
 	}
 }
