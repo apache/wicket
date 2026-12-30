@@ -47,3 +47,42 @@ public class MyComponent extends Component{
 }
 ----
 
+=== Scripts with values from Java
+
+A script often needs values that are only known on the server. Class _PackageJavaScriptTemplate_ loads a script from a file next to our component and replaces the variables in it. File _greeting.js.tmpl_ contains three of them:
+
+[source,javascript]
+----
+showGreeting('${markupId}', ${name}, ${options});
+----
+
+The variables come from a map:
+
+[source,java]
+----
+@Override
+public void renderHead(IHeaderResponse response) {
+    super.renderHead(response);
+
+    Map<String, Object> variables = Map.of(
+        "markupId", getMarkupId(),
+        "name", user.getName(),
+        "options", new JSONObject().put("animate", true));
+
+    response.render(OnDomReadyHeaderItem.forScript(
+        new PackageJavaScriptTemplate(getClass(), "greeting.js.tmpl").asString(variables)));
+}
+----
+
+Each value is escaped for the place it has in the script, so we must not escape it ourselves. Inside quotes, as with _markupId_, the value can't end the string. Outside of quotes a text gets quotes of its own, while numbers, booleans and the JSON classes _JSONObject_ and _JSONArray_ are written as they are in JavaScript. For a user called _O'Hara_ the result is:
+
+[source,javascript]
+----
+showGreeting('greeting1', "O\'Hara", {"animate":true});
+----
+
+A variable that can't be escaped safely, for example inside a regular expression, throws an _IllegalArgumentException_ that names the variable and the line. To write a piece of JavaScript as is, wrap it in a _JSONFunction_, and never put data from a user in it.
+
+To serve the script as a file of its own, use _JavaScriptTemplateResourceReference_, which takes the variables as a model.
+
+WARNING: _PackageTextTemplate_ and _TextTemplateResourceReference_ replace variables without escaping them. For a script, use the two classes above instead.

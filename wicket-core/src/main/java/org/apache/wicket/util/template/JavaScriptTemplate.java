@@ -30,7 +30,8 @@ import org.apache.wicket.util.string.Strings;
  * <p>
  * <b>The result is a &lt;script&gt; element that is meant to be written to the markup as is,
  * without escaping.</b> The values interpolated into the decorated template must be escaped for
- * JavaScript by the code that supplies them.
+ * JavaScript by the code that supplies them, unless it is a {@link PackageJavaScriptTemplate}, which
+ * escapes them itself.
  * </p>
  * <p>
  * Every {@code </} in the filled-in template is written as {@code <\/}, so that the content

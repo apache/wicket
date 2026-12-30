@@ -27,7 +27,6 @@ import org.apache.wicket.util.lang.Packages;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.ResourceStreamNotFoundException;
 import org.apache.wicket.core.util.resource.locator.ResourceStreamLocator;
-import org.apache.wicket.util.string.interpolator.MapVariableInterpolator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -278,7 +277,7 @@ public class PackageTextTemplate extends TextTemplate
 		if (variables != null)
 		{
 			load();
-			String result = new MapVariableInterpolator(buffer.toString(), variables).toString();
+			String result = interpolate(buffer.toString(), variables);
 			buffer.setLength(0);
 			buffer.append(result);
 		}

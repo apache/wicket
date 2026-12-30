@@ -503,6 +503,10 @@ Wicket does not automatically escape a value the application places into a
 JavaScript context — through `TextTemplate` variable substitution, for example —
 so the application has to encode it.
 
+From Wicket 12 on, `PackageJavaScriptTemplate` does this for a template that
+contains JavaScript. It escapes each variable for the place it has in the script,
+and refuses a variable where it can't. A `JSONFunction` is written as is.
+
 ### A CSV export contains values, not formulas
 
 `CSVDataExporter` writes the data of a table as CSV, quoted as RFC 4180 describes.

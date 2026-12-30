@@ -134,9 +134,35 @@ public class TextTemplateResourceReference extends ResourceReference implements 
 		final String contentType, final String encoding,
 		IModel<Map<String, Object>> variablesModel, Locale locale, String style, String variation)
 	{
-		super(scope, fileName, locale, style, variation);
+		this(scope, fileName, new PackageTextTemplate(scope, fileName, contentType, encoding),
+			variablesModel, locale, style, variation);
+	}
 
-		textTemplate = new PackageTextTemplate(scope, fileName, contentType, encoding);
+	/**
+	 * Construct.
+	 * 
+	 * @param scope
+	 *            the scope of the resource reference
+	 * @param name
+	 *            the name of the resource reference
+	 * @param textTemplate
+	 *            the template to serve
+	 * @param variablesModel
+	 *            the template variables as a model
+	 * @param locale
+	 *            Preferred locale for the resource
+	 * @param style
+	 *            Preferred style for the resource
+	 * @param variation
+	 *            Preferred variation for the resource
+	 */
+	TextTemplateResourceReference(final Class<?> scope, final String name,
+		final TextTemplate textTemplate, IModel<Map<String, Object>> variablesModel, Locale locale,
+		String style, String variation)
+	{
+		super(scope, name, locale, style, variation);
+
+		this.textTemplate = textTemplate;
 		this.variablesModel = variablesModel;
 
 		resource = new ResourceStreamResource(null)

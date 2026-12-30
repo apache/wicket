@@ -25,7 +25,8 @@ import org.apache.wicket.util.string.interpolator.MapVariableInterpolator;
 /**
  * Represents a text template that can do variable interpolation.
  * <p>
- * <b>Variables are interpolated as is, without escaping.</b> A template usually holds JavaScript
+ * <b>Variables are interpolated as is, without escaping</b>, except by a
+ * {@link PackageJavaScriptTemplate}, which escapes them. Any other template usually holds JavaScript
  * or CSS, so the code that supplies a value must escape it for the context it ends up in, for
  * example with {@link org.apache.wicket.core.util.string.JavaScriptUtils#escapeQuotes(CharSequence)
  * JavaScriptUtils#escapeQuotes(CharSequence)} for a JavaScript string literal.
@@ -65,8 +66,8 @@ public abstract class TextTemplate extends AbstractStringResourceStream
 	 * <code>String</code> without replacing the content. Variables are denoted in this string by
 	 * the syntax <code>${variableName}</code>. The contents will be altered by replacing each
 	 * variable of the form <code>${variableName}</code> with the value returned by
-	 * <code>variables.getValue("variableName")</code>. The values are inserted as is, without
-	 * escaping.
+	 * <code>variables.getValue("variableName")</code>. {@link #interpolate(String, Map)} decides how
+	 * the values are written.
 	 * 
 	 * @param variables
 	 *            the variables to interpolate
@@ -76,7 +77,7 @@ public abstract class TextTemplate extends AbstractStringResourceStream
 	{
 		if (variables != null)
 		{
-			return new MapVariableInterpolator(getString(), variables).toString();
+			return interpolate(getString(), variables);
 		}
 		return getString();
 	}
@@ -99,12 +100,28 @@ public abstract class TextTemplate extends AbstractStringResourceStream
 	public abstract String getString();
 
 	/**
-	 * Interpolates values into this <code>TextTemplate</code>. The values are inserted as is,
-	 * without escaping.
+	 * Interpolates values into this <code>TextTemplate</code>. {@link #interpolate(String, Map)}
+	 * decides how the values are written.
 	 * 
 	 * @param variables
 	 *            variables to interpolate into this <code>TextTemplate</code>
 	 * @return <code>this</code>, for chaining purposes
 	 */
 	public abstract TextTemplate interpolate(Map<String, ?> variables);
+
+	/**
+	 * Interpolates variables into the content of a template. The values are inserted as is, without
+	 * escaping. A subclass that knows the language of the content can override this to escape them.
+	 * 
+	 * @param content
+	 *            the content with the variables
+	 * @param variables
+	 *            the variables to interpolate
+	 * @return the result of the interpolation
+	 * @since 12.0.0
+	 */
+	protected String interpolate(String content, Map<String, ?> variables)
+	{
+		return new MapVariableInterpolator(content, variables).toString();
+	}
 }
