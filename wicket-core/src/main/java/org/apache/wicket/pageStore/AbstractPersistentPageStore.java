@@ -131,9 +131,20 @@ public abstract class AbstractPersistentPageStore implements IPageStore
 	@Override
 	public void addPage(IPageContext context, IManageablePage page)
 	{
-		String sessionIdentifier = getSessionIdentifier(context, true);
-		
-		addPersistedPage(sessionIdentifier, page);
+		SessionAttribute attribute = getSessionAttribute(context, true);
+
+		// the end of the session waits for this page, so that it removes this page as well
+		synchronized (attribute)
+		{
+			if (attribute.ended)
+			{
+				// nothing would ever remove the page
+				log.debug("Page with id '{}' is not stored, its session has ended", page.getPageId());
+				return;
+			}
+
+			addPersistedPage(attribute.sessionIdentifier, page);
+		}
 	}
 
 	/**
@@ -152,19 +163,20 @@ public abstract class AbstractPersistentPageStore implements IPageStore
 	 */
 	private String getSessionIdentifier(IPageContext context, boolean create)
 	{
+		SessionAttribute attribute = getSessionAttribute(context, create);
+
+		return attribute == null ? null : attribute.sessionIdentifier;
+	}
+
+	private SessionAttribute getSessionAttribute(IPageContext context, boolean create)
+	{
 		gettingSessionAttribute.set(Boolean.TRUE);
 		try {
 			String key = KEY_PREFIX + Classes.simpleName(getClass());
 			
-			SessionAttribute attribute = context.getSessionAttribute(key, create ? () -> {
+			return context.getSessionAttribute(key, create ? () -> {
 				return new SessionAttribute(storeKey, createSessionIdentifier(context));
 			} : null);
-			
-			if (attribute == null)
-			{
-				return null;
-			}
-			return attribute.sessionIdentifier;
 		} finally {
 			gettingSessionAttribute.set(Boolean.FALSE);
 		}
@@ -197,6 +209,12 @@ public abstract class AbstractPersistentPageStore implements IPageStore
 		 */
 		public final String sessionIdentifier;
 
+		/**
+		 * Has the session ended? A page can still be saved then, by a thread that got this attribute
+		 * while the session was alive. Guarded by this attribute.
+		 */
+		private transient boolean ended;
+
 		public SessionAttribute(String storeKey, String sessionIdentifier)
 		{
 			this.storeKey = Args.notNull(storeKey, "storeKey");
@@ -207,6 +225,14 @@ public abstract class AbstractPersistentPageStore implements IPageStore
 		@Override
 		public void valueBound(HttpSessionBindingEvent event)
 		{
+			// the attributes of a session that ended may be moved to a new one
+			if (Boolean.FALSE.equals(gettingSessionAttribute.get()))
+			{
+				synchronized (this)
+				{
+					ended = false;
+				}
+			}
 		}
 
 		@Override
@@ -222,6 +248,10 @@ public abstract class AbstractPersistentPageStore implements IPageStore
 			{
 				if (Boolean.FALSE.equals(gettingSessionAttribute.get()))
 				{
+					synchronized (this)
+					{
+						ended = true;
+					}
 					store.removeAllPersistedPages(sessionIdentifier);
 				}		
 			}
