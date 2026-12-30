@@ -318,6 +318,30 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void noneStringIsRejectedNextToAnotherValue()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> strict.add(CSPDirective.FRAME_ANCESTORS, "'none'"));
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
+    }
+
+    @Test
+    void wildcardIsAcceptedNextToOtherValues()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.WILDCARD)
+                .add(CSPDirective.IMG_SRC, "data:")
+                .add(CSPDirective.FONT_SRC, "data:", "*");
+
+        assertEquals("img-src * data:; font-src data: *",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
     void embeddingProtectionIsNotAddedTwice()
     {
         CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().strict()
