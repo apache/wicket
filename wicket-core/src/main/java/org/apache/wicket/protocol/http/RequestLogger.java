@@ -52,7 +52,7 @@ public class RequestLogger extends AbstractRequestLogger
 	{
 		if (LOG.isInfoEnabled())
 		{
-			LOG.info(createRequestData(rd, sd));
+			LOG.info(Strings.replaceControlCharacters(createRequestData(rd, sd), '?'));
 		}
 	}
 

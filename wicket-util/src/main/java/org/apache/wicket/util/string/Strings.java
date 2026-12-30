@@ -54,6 +54,9 @@ public final class Strings
 			'A', 'B', 'C', 'D', 'E', 'F' };
 
 	private static final Pattern HTML_NUMBER_REGEX = Pattern.compile("&#\\d+;");
+
+	private static final Pattern CONTROL_CHARACTERS = Pattern
+		.compile("[\\p{Cc}\\u2028\\u2029]");
 	
 	private static final String[] NO_STRINGS = new String[0];
 
@@ -785,6 +788,30 @@ public final class Strings
 		{
 			return s.toString().replace(searchString, replaceWith);
 		}
+	}
+
+	/**
+	 * Replaces the control characters and the Unicode line and paragraph separators of a string, so
+	 * that a value sent by a client stays within the log entry it is written to. Every other
+	 * character is kept: the result still has to be escaped when it is written into markup or
+	 * JavaScript.
+	 * 
+	 * @param s
+	 *            The string to process, may be {@code null}
+	 * @param replaceWith
+	 *            The character to put in the place of each replaced character
+	 * @return The string without control characters, or {@code null} if the string is {@code null}
+	 * @since 12.0.0
+	 */
+	public static String replaceControlCharacters(final String s, final char replaceWith)
+	{
+		if (s == null)
+		{
+			return null;
+		}
+
+		return CONTROL_CHARACTERS.matcher(s)
+			.replaceAll(Matcher.quoteReplacement(String.valueOf(replaceWith)));
 	}
 
 	/**
