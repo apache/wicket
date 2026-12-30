@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.http;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.wicket.core.request.handler.IPageClassRequestHandler;
 import org.apache.wicket.request.component.IRequestablePage;
 import org.apache.wicket.util.string.Strings;
 
@@ -98,15 +99,7 @@ public class FetchMetadataResourceIsolationPolicy implements IResourceIsolationP
 			return ResourceIsolationOutcome.UNKNOWN;
 		}
 
-		// Allow same-origin and browser-initiated requests. A browser cannot be made to report
-		// 'none' by another document, so it is not a forgeable value.
-		if (SAME_ORIGIN.equals(site) || NONE.equals(site))
-		{
-			return ResourceIsolationOutcome.ALLOWED;
-		}
-
-		// Allow requests from a sibling origin on the same site only when configured to do so
-		if (SAME_SITE.equals(site) && sameSiteAllowed)
+		if (isTrustedSite(site))
 		{
 			return ResourceIsolationOutcome.ALLOWED;
 		}
@@ -116,6 +109,30 @@ public class FetchMetadataResourceIsolationPolicy implements IResourceIsolationP
 		// elsewhere. Invoking a listener from another origin is not allowed.
 		return requestType == RequestType.RENDER && isAllowedTopLevelNavigation(request)
 			? ResourceIsolationOutcome.ALLOWED
+			: ResourceIsolationOutcome.DISALLOWED;
+	}
+
+	/**
+	 * Allows another origin to render a page through a navigation, in a tab or in a frame, and
+	 * refuses every other way to load one: as a script, an image or another subresource, through
+	 * {@code fetch}, or inside an {@code <object>} or {@code <embed>}.
+	 * <p>
+	 * Unlike {@link RequestType#RENDER}, this allows a navigation that posts, because that is how a
+	 * payment or identity provider sends the user back to a page.
+	 *
+	 * @since 12.0.0
+	 */
+	@Override
+	public ResourceIsolationOutcome isRenderAllowed(HttpServletRequest request,
+		IPageClassRequestHandler target)
+	{
+		String site = request.getHeader(SEC_FETCH_SITE_HEADER);
+		if (Strings.isEmpty(site))
+		{
+			return ResourceIsolationOutcome.UNKNOWN;
+		}
+
+		return isTrustedSite(site) || isNavigation(request) ? ResourceIsolationOutcome.ALLOWED
 			: ResourceIsolationOutcome.DISALLOWED;
 	}
 
@@ -130,8 +147,9 @@ public class FetchMetadataResourceIsolationPolicy implements IResourceIsolationP
 	 * user content, or an XSS elsewhere on the site - can then perform actions in the context of an
 	 * authenticated user, because the browser sends the session cookie on a same-site request.
 	 * <p>
-	 * This setting does not affect renders: a page can always be reached by a simple top-level
-	 * navigation, from a sibling origin or from another site entirely.
+	 * A page can always be reached by a navigation, from a sibling origin or from another site
+	 * entirely. With this setting a sibling origin can also load it in any other way, for instance
+	 * through {@code fetch}.
 	 *
 	 * @param sameSiteAllowed
 	 *            {@code true} to trust every origin on the same site
@@ -153,16 +171,25 @@ public class FetchMetadataResourceIsolationPolicy implements IResourceIsolationP
 		return sameSiteAllowed;
 	}
 
+	private boolean isTrustedSite(String site)
+	{
+		// A browser cannot be made to report 'none' by another document, so it is not a forgeable
+		// value.
+		return SAME_ORIGIN.equals(site) || NONE.equals(site)
+			|| SAME_SITE.equals(site) && sameSiteAllowed;
+	}
+
 	private boolean isAllowedTopLevelNavigation(HttpServletRequest request)
+	{
+		return "GET".equalsIgnoreCase(request.getMethod()) && isNavigation(request);
+	}
+
+	private boolean isNavigation(HttpServletRequest request)
 	{
 		String mode = request.getHeader(SEC_FETCH_MODE_HEADER);
 		String dest = request.getHeader(SEC_FETCH_DEST_HEADER);
 
-		boolean isSimpleTopLevelNavigation = MODE_NAVIGATE.equals(mode)
-			&& "GET".equalsIgnoreCase(request.getMethod());
-		boolean isNotObjectOrEmbedRequest = !DEST_EMBED.equals(dest) && !DEST_OBJECT.equals(dest);
-
-		return isSimpleTopLevelNavigation && isNotObjectOrEmbedRequest;
+		return MODE_NAVIGATE.equals(mode) && !DEST_EMBED.equals(dest) && !DEST_OBJECT.equals(dest);
 	}
 
 	/**
