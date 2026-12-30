@@ -16,17 +16,28 @@
  */
 package org.apache.wicket.protocol.ws.tester;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.protocol.ws.WebSocketSettings;
+import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
+import org.apache.wicket.protocol.ws.api.WebSocketConnectionOriginFilter;
+import org.apache.wicket.protocol.ws.api.WebSocketMessageBroadcastHandler;
+import org.apache.wicket.protocol.ws.api.registry.IKey;
+import org.apache.wicket.protocol.ws.api.registry.SimpleWebSocketConnectionRegistry;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.util.string.Strings;
 import org.apache.wicket.util.tester.WicketTester;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Collection;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -115,6 +126,77 @@ public class WebSocketTesterRequestCycleListenerTest
 		assertTrue(detachCalled.get());
 
 		webSocketTester.destroy();
+	}
+
+	/**
+	 * A listener that throws before the ConnectedMessage is delivered refuses the connection. The
+	 * connection that is registered under the same key stays registered and open, also when the
+	 * listener stops one of its messages.
+	 */
+	@Test
+	public void aListenerThatThrowsRefusesTheConnection()
+	{
+		tester.getApplication().getSharedResources().add(TestWebSocketResource.TEXT,
+			new TestWebSocketResource("some message"));
+		WebSocketTester accepted = new WebSocketTester(tester, TestWebSocketResource.TEXT);
+		TestWebSocketResource.resetCallbacks();
+		tester.getApplication().getRequestCycleListeners().add(new IRequestCycleListener()
+		{
+			@Override
+			public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
+			{
+				if (handler instanceof WebSocketMessageBroadcastHandler)
+				{
+					throw new AbortWithHttpErrorCodeException(403);
+				}
+			}
+		});
+
+		WebSocketTester refused = new WebSocketTester(tester, TestWebSocketResource.TEXT);
+		accepted.sendMessage("some message");
+
+		assertFalse(refused.isConnectionOpen());
+		assertEquals(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE,
+			refused.getCloseCode());
+		assertEquals("Connection refused", refused.getCloseReason());
+		assertFalse(TestWebSocketResource.ON_CONNECT_CALLED.get());
+
+		assertTrue(accepted.isConnectionOpen());
+		assertFalse(TestWebSocketResource.ON_MESSAGE_CALLED.get());
+		Collection<IWebSocketConnection> registered = WebSocketSettings.Holder
+			.get(tester.getApplication())
+			.getConnectionRegistry()
+			.getConnections(tester.getApplication());
+		assertEquals(1, registered.size());
+		assertTrue(registered.iterator().next().isOpen());
+	}
+
+	/**
+	 * A failure to register the connection is an internal error, not a refusal.
+	 */
+	@Test
+	public void aFailingRegistryClosesTheConnectionWithTheInternalErrorCode()
+	{
+		tester.setExposeExceptions(false);
+		tester.getApplication().getSharedResources().add(TestWebSocketResource.TEXT,
+			new TestWebSocketResource("some message"));
+		TestWebSocketResource.resetCallbacks();
+		WebSocketSettings.Holder.get(tester.getApplication())
+			.setConnectionRegistry(new SimpleWebSocketConnectionRegistry()
+			{
+				@Override
+				public void setConnection(Application application, String sessionId, IKey key,
+					IWebSocketConnection connection)
+				{
+					throw new IllegalStateException("Expected by the test");
+				}
+			});
+
+		WebSocketTester webSocketTester = new WebSocketTester(tester, TestWebSocketResource.TEXT);
+
+		assertFalse(TestWebSocketResource.ON_CONNECT_CALLED.get());
+		assertFalse(webSocketTester.isConnectionOpen());
+		assertEquals(1011, webSocketTester.getCloseCode());
 	}
 
 }
