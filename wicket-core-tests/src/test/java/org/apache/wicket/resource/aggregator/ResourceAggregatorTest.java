@@ -26,13 +26,23 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.apache.wicket.Application;
+import org.apache.wicket.markup.head.CssHeaderItem;
+import org.apache.wicket.markup.head.CssReferenceHeaderItem;
 import org.apache.wicket.markup.head.HeaderItem;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
+import org.apache.wicket.markup.head.JavaScriptReferenceHeaderItem;
+import org.apache.wicket.markup.head.JavaScriptReferenceType;
 import org.apache.wicket.markup.head.OnDomReadyHeaderItem;
 import org.apache.wicket.markup.head.OnLoadHeaderItem;
 import org.apache.wicket.markup.head.PriorityHeaderItem;
 import org.apache.wicket.markup.head.ResourceAggregator;
+import org.apache.wicket.markup.head.filter.FilteredHeaderItem;
+import org.apache.wicket.request.mapper.parameter.PageParameters;
+import org.apache.wicket.request.resource.CssResourceReference;
+import org.apache.wicket.request.resource.JavaScriptResourceReference;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.resource.CircularDependencyException;
+import org.apache.wicket.resource.bundles.ReplacementResourceBundleReference;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -308,4 +318,116 @@ class ResourceAggregatorTest extends WicketTestCase
         String onLoadItemScript = onLoadItem.getJavaScript().toString();
         assertTrue(onLoadItemScript.contains(onLoadScript));
     }
+
+	@Test
+	void testCssReplacementPreservesNonce()
+	{
+		CssResourceReference baseCss = new CssResourceReference(ResourceAggregatorTest.class,
+			"base.css");
+		CssResourceReference replacementCss = new CssResourceReference(
+			ResourceAggregatorTest.class, "replacement.css");
+		tester.getApplication().addResourceReplacement(baseCss, replacementCss);
+
+		aggregator.render(CssHeaderItem.forReference(baseCss).setNonce("css-nonce"));
+		aggregator.close();
+
+		assertEquals(1, responseStub.getItems().size());
+		CssReferenceHeaderItem rendered = (CssReferenceHeaderItem)responseStub.getItems().get(0);
+		assertEquals("css-nonce", rendered.getNonce());
+	}
+
+	@Test
+	void testCssReplacementPreservesRelIdAndNonce()
+	{
+		CssResourceReference baseCss = new CssResourceReference(ResourceAggregatorTest.class,
+			"base-details.css");
+		CssResourceReference replacementCss = new CssResourceReference(
+			ResourceAggregatorTest.class, "replacement-details.css");
+		PageParameters parameters = new PageParameters().add("v", "1");
+		CssReferenceHeaderItem baseItem = (CssReferenceHeaderItem)CssHeaderItem
+			.forReference(baseCss, parameters, "print", "alternate stylesheet")
+			.setId("css-id");
+
+		ReplacementResourceBundleReference bundle = new ReplacementResourceBundleReference(
+			replacementCss);
+		bundle.addProvidedResources(baseItem);
+		Application.get().getResourceBundles().addBundle(CssHeaderItem.forReference(bundle));
+
+		aggregator.render(baseItem.withNonce("css-nonce"));
+		aggregator.close();
+
+		assertEquals(1, responseStub.getItems().size());
+		CssReferenceHeaderItem rendered = (CssReferenceHeaderItem)responseStub.getItems().get(0);
+		assertEquals(parameters, rendered.getPageParameters());
+		assertEquals("print", rendered.getMedia());
+		assertEquals("alternate stylesheet", rendered.getRel());
+		assertEquals("css-id", rendered.getId());
+		assertEquals("css-nonce", rendered.getNonce());
+	}
+
+	@Test
+	void testJavaScriptReplacementPreservesTypeAndDetails()
+	{
+		JavaScriptResourceReference baseJs = new JavaScriptResourceReference(
+			ResourceAggregatorTest.class, "base-module.js");
+		JavaScriptResourceReference replacementJs = new JavaScriptResourceReference(
+			ResourceAggregatorTest.class, "replacement-module.js");
+		PageParameters parameters = new PageParameters().add("v", "2");
+		JavaScriptReferenceHeaderItem baseItem = (JavaScriptReferenceHeaderItem)JavaScriptHeaderItem
+			.forReference(baseJs, parameters, "js-id")
+			.setDefer(true)
+			.setAsync(true)
+			.setType(JavaScriptReferenceType.MODULE);
+
+		ReplacementResourceBundleReference bundle = new ReplacementResourceBundleReference(
+			replacementJs);
+		bundle.addProvidedResources(baseItem);
+		Application.get().getResourceBundles().addBundle(JavaScriptHeaderItem.forReference(bundle));
+
+		aggregator.render(baseItem.withNonce("js-nonce"));
+		aggregator.close();
+
+		assertEquals(1, responseStub.getItems().size());
+		JavaScriptReferenceHeaderItem rendered = (JavaScriptReferenceHeaderItem)responseStub
+			.getItems()
+			.get(0);
+		assertEquals(parameters, rendered.getPageParameters());
+		assertEquals("js-id", rendered.getId());
+		assertTrue(rendered.isDefer());
+		assertTrue(rendered.isAsync());
+		assertEquals(JavaScriptReferenceType.MODULE, rendered.getType());
+		assertEquals("js-nonce", rendered.getNonce());
+	}
+
+	@Test
+	void testWrappedResourceReplacementPreservesDetails()
+	{
+		JavaScriptResourceReference baseJs = new JavaScriptResourceReference(
+			ResourceAggregatorTest.class, "wrapped.js");
+		JavaScriptResourceReference replacementJs = new JavaScriptResourceReference(
+			ResourceAggregatorTest.class, "wrapped-replacement.js");
+		tester.getApplication().addResourceReplacement(baseJs, replacementJs);
+
+		CssResourceReference baseCss = new CssResourceReference(ResourceAggregatorTest.class,
+			"wrapped.css");
+		CssResourceReference replacementCss = new CssResourceReference(
+			ResourceAggregatorTest.class, "wrapped-replacement.css");
+		tester.getApplication().addResourceReplacement(baseCss, replacementCss);
+
+		aggregator.render(
+			new PriorityHeaderItem(JavaScriptHeaderItem.forReference(baseJs).setNonce("js-nonce")));
+		aggregator.render(new FilteredHeaderItem(
+			CssHeaderItem.forReference(baseCss).setNonce("css-nonce"), "footer"));
+		aggregator.close();
+
+		assertEquals(2, responseStub.getItems().size());
+		PriorityHeaderItem priorityItem = (PriorityHeaderItem)responseStub.getItems().get(0);
+		JavaScriptReferenceHeaderItem renderedJs = (JavaScriptReferenceHeaderItem)priorityItem
+			.getWrapped();
+		assertEquals("js-nonce", renderedJs.getNonce());
+
+		FilteredHeaderItem filteredItem = (FilteredHeaderItem)responseStub.getItems().get(1);
+		CssReferenceHeaderItem renderedCss = (CssReferenceHeaderItem)filteredItem.getWrapped();
+		assertEquals("css-nonce", renderedCss.getNonce());
+	}
 }

@@ -454,7 +454,7 @@ public class ResourceAggregator extends DecoratingHeaderResponse
 			return item;
 		}
 
-		bundle = preserveDetails(item, bundle);
+		bundle = preserveDetails(innerItem, bundle);
 
 		if (item instanceof IWrappedHeaderItem)
 		{
@@ -498,9 +498,10 @@ public class ResourceAggregator extends DecoratingHeaderResponse
 	/**
 	 * Preserves the resource reference details for JavaScript resource replacements.
 	 *
-	 * For example if CSS resource with media <em>screen</em> is replaced with
-	 * {@link org.apache.wicket.protocol.http.WebApplication#addResourceReplacement(org.apache.wicket.request.resource.JavaScriptResourceReference, org.apache.wicket.request.resource.ResourceReference)} then the replacement will
-	 * will inherit the media attribute
+	 * For example if a JavaScript resource with {@code defer} or a CSP {@code nonce} is replaced
+	 * with
+	 * {@link org.apache.wicket.protocol.http.WebApplication#addResourceReplacement(org.apache.wicket.request.resource.JavaScriptResourceReference, org.apache.wicket.request.resource.ResourceReference)}
+	 * then the replacement will inherit those attributes.
 	 *
 	 * @param item   The replaced header item
 	 * @param bundle The bundle that represents the replacement
@@ -515,7 +516,12 @@ public class ResourceAggregator extends DecoratingHeaderResponse
 			resultBundle = JavaScriptHeaderItem.forReference(bundleReference,
 					item.getPageParameters(),
 					item.getId()
-			).setCharset(item.getCharset()).setDefer(item.isDefer()).setAsync(item.isAsync()).setNonce(item.getNonce());
+			)
+				.setCharset(item.getCharset())
+				.setDefer(item.isDefer())
+				.setAsync(item.isAsync())
+				.setType(item.getType())
+				.setNonce(item.getNonce());
 		}
 		else
 		{
@@ -529,7 +535,7 @@ public class ResourceAggregator extends DecoratingHeaderResponse
 	 *
 	 * For example if CSS resource with media <em>screen</em> is replaced with
 	 * {@link org.apache.wicket.protocol.http.WebApplication#addResourceReplacement(org.apache.wicket.request.resource.CssResourceReference, org.apache.wicket.request.resource.ResourceReference)} then the replacement will
-	 * will inherit the media attribute
+	 * inherit the media, rel, id and nonce attributes.
 	 *
 	 * @param item   The replaced header item
 	 * @param bundle The bundle that represents the replacement
@@ -543,7 +549,10 @@ public class ResourceAggregator extends DecoratingHeaderResponse
 		{
 			resultBundle = CssHeaderItem.forReference(bundleReference,
 					item.getPageParameters(),
-					item.getMedia());
+					item.getMedia(),
+					item.getRel())
+				.setId(item.getId())
+				.setNonce(item.getNonce());
 		}
 		else
 		{
