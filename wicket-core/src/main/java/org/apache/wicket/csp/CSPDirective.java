@@ -242,7 +242,7 @@ public enum CSPDirective
 
 	/**
 	 * Check if {@code value} can be added to the list of other values. By default, it checks for
-	 * conflicts with wildcards and none, and it checks if values are valid uris.
+	 * conflicts with none, and it checks if values are valid uris.
 	 *
 	 * @param value
 	 *            The value to add.
@@ -256,19 +256,17 @@ public enum CSPDirective
 	{
 		if (!existingDirectiveValues.isEmpty())
 		{
-			if (CSPDirectiveSrcValue.WILDCARD.equals(value)
-				|| CSPDirectiveSrcValue.NONE.equals(value))
+			if (isNone(value))
 			{
 				throw new IllegalArgumentException(
-					"A -src directive can't contain an * or a 'none' if it already contains other "
-						+ "values: " + existingDirectiveValues);
+					"A -src directive can't contain a 'none' if it already contains other values: "
+						+ existingDirectiveValues);
 			}
-			if (existingDirectiveValues.contains(CSPDirectiveSrcValue.WILDCARD)
-				|| existingDirectiveValues.contains(CSPDirectiveSrcValue.NONE))
+			if (existingDirectiveValues.stream().anyMatch(CSPDirective::isNone))
 			{
 				throw new IllegalArgumentException(
-					"A -src directive can't contain other values if it already contains an * or "
-						+ "a 'none', can't add " + value);
+					"A -src directive can't contain other values if it already contains a 'none', "
+						+ "can't add " + value);
 			}
 		}
 
