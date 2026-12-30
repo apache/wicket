@@ -48,7 +48,15 @@ import org.apache.wicket.markup.html.link.Link;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
+import org.apache.wicket.request.IRequestHandler;
+import org.apache.wicket.request.Request;
+import org.apache.wicket.request.Url;
 import org.apache.wicket.request.component.IRequestablePage;
+import org.apache.wicket.request.http.WebRequest;
+import org.apache.wicket.request.mapper.AbstractMapper;
+import org.apache.wicket.request.mapper.parameter.PageParameters;
+import org.apache.wicket.request.resource.IResource;
+import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTester;
@@ -270,6 +278,75 @@ class ResourceIsolationRenderTest
 		assertEquals(1, created);
 	}
 
+	/** The status tells that the application failed, not that the request was refused. */
+	@Test
+	void theErrorPageOfAFailedResourceIsRendered()
+	{
+		start(config -> {
+		});
+		tester.setExposeExceptions(false);
+
+		request(CROSS_SITE, MODE_NO_CORS, DEST_IMAGE, "broken");
+
+		assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+			tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	void theErrorPageOfAUrlThatCannotBeMappedIsRendered()
+	{
+		start(config -> {
+		});
+		tester.setExposeExceptions(false);
+
+		request(CROSS_SITE, MODE_NO_CORS, DEST_IMAGE, "unmappable");
+
+		assertEquals(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+			tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	void anAcceptedOriginGetsThePageAfterAListener()
+	{
+		start(ResourceIsolationRenderTest::acceptPartner);
+		tester.startPage(TestPage.class);
+		tester.setFollowRedirects(false);
+
+		requestOf("https://partner.example",
+			tester.getLastRenderedPage().get("link")
+				.urlForListener(new PageParameters()).toString());
+		assertEquals(1, clicked);
+		assertEquals(HttpServletResponse.SC_FOUND, tester.getLastResponse().getStatus());
+
+		requestOf("https://partner.example", tester.getLastResponse().getRedirectLocation());
+		assertEquals(HttpServletResponse.SC_OK, tester.getLastResponse().getStatus());
+	}
+
+	@Test
+	void onlyAnAcceptedOriginCanLoadAPageInAnyWay()
+	{
+		start(ResourceIsolationRenderTest::acceptPartner);
+
+		requestOf("https://partner.example", "page");
+		assertEquals(HttpServletResponse.SC_OK, tester.getLastResponse().getStatus());
+
+		requestOf("https://other.example", "page");
+		assertEquals(HttpServletResponse.SC_FORBIDDEN, tester.getLastResponse().getStatus());
+	}
+
+	private static void acceptPartner(ResourceIsolationConfiguration config)
+	{
+		config.setPolicies(
+			new OriginResourceIsolationPolicy().addAcceptedOrigin("partner.example"),
+			new FetchMetadataResourceIsolationPolicy());
+	}
+
+	private void requestOf(String origin, String url)
+	{
+		tester.addRequestHeader(WebRequest.HEADER_ORIGIN, origin);
+		request(CROSS_SITE, CORS, EMPTY, url);
+	}
+
 	private void assertRefused(String site, String mode, String dest)
 	{
 		created = 0;
@@ -320,9 +397,47 @@ class ResourceIsolationRenderTest
 			{
 				super.init();
 				mountPage("/page", TestPage.class);
+				mountResource("/broken", new ResourceReference("broken")
+				{
+					private static final long serialVersionUID = 1L;
+
+					@Override
+					public IResource getResource()
+					{
+						return attributes -> {
+							throw new IllegalStateException("broken");
+						};
+					}
+				});
+				mount(new UnmappableMapper());
 				configuration.accept(getSecuritySettings().getResourceIsolationConfiguration());
 			}
 		});
+	}
+
+	private static class UnmappableMapper extends AbstractMapper
+	{
+		@Override
+		public IRequestHandler mapRequest(Request request)
+		{
+			if (urlStartsWith(request.getUrl(), "unmappable"))
+			{
+				throw new IllegalStateException("unmappable");
+			}
+			return null;
+		}
+
+		@Override
+		public int getCompatibilityScore(Request request)
+		{
+			return Integer.MAX_VALUE;
+		}
+
+		@Override
+		public Url mapHandler(IRequestHandler requestHandler)
+		{
+			return null;
+		}
 	}
 
 	/** Counts how often it is created, rendered and clicked. */

@@ -194,6 +194,12 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 		FetchMetadataResourceIsolationPolicy.SEC_FETCH_DEST_HEADER, WebRequest.HEADER_ORIGIN,
 		WebRequest.HEADER_REFERER);
 
+	/** Set once the cycle has a handler: only the first one is what the request asked for. */
+	private static final MetaDataKey<Boolean> HANDLER_RESOLVED = new MetaDataKey<>()
+	{
+		private static final long serialVersionUID = 1L;
+	};
+
 	/** What {@link #recordOrigin(HttpServletRequest)} recorded, carried with a destination. */
 	private static final MetaDataKey<Map<String, String>> ORIGIN = new MetaDataKey<>()
 	{
@@ -417,7 +423,9 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 	/**
 	 * Override to change which renders are checked. By default all are, except when the
 	 * configuration {@link ResourceIsolationConfiguration#setRenderChecked(boolean) turns the check
-	 * off} or the handler implements {@link IResourceIsolationExempt}.
+	 * off} or the handler implements {@link IResourceIsolationExempt}. This is only asked about the
+	 * page that the request asks for, not about one that follows in the same request, such as an
+	 * error page or the page that is shown after a listener was invoked.
 	 * <p>
 	 * The page has usually not been created yet, so {@link #isChecked(IRequestablePage)} is not
 	 * asked about it. To opt a page out here, look at
@@ -461,6 +469,9 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 			log.trace("CSRF listener is disabled, no checks performed");
 			return;
 		}
+
+		boolean requested = cycle.getMetaData(HANDLER_RESOLVED) == null;
+		cycle.setMetaData(HANDLER_RESOLVED, true);
 
 		handler = unwrap(handler);
 		if (isChecked(handler))
@@ -524,7 +535,7 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 				unknownOutcomeAction.apply(this, containerRequest, targetedPage);
 			}
 		}
-		else if (handler instanceof RenderPageRequestHandler renderHandler &&
+		else if (requested && handler instanceof RenderPageRequestHandler renderHandler &&
 			isRenderChecked(renderHandler))
 		{
 			if (cycle.getRequest()
@@ -539,6 +550,14 @@ public class ResourceIsolationRequestCycleListener implements IRequestCycleListe
 				log.trace("Resolved handler {} is not checked, no CSRF check performed",
 					handler.getClass().getName());
 		}
+	}
+
+	/** An error page is not what the request asked for, so its render is not checked. */
+	@Override
+	public void onExceptionRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler,
+		Exception exception)
+	{
+		cycle.setMetaData(HANDLER_RESOLVED, true);
 	}
 
 	private void checkRender(HttpServletRequest request, RenderPageRequestHandler handler)

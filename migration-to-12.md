@@ -241,6 +241,8 @@ getSecuritySettings().getResourceIsolationConfiguration()
 	.setPolicies(new PublicPagesPolicy(), new FetchMetadataResourceIsolationPolicy());
 ```
 
+`OriginResourceIsolationPolicy` does this for the origins added with `addAcceptedOrigin`. A policy of your own that lets another origin invoke listeners has to do it as well, because the page that is shown after a listener is usually loaded by a request of its own.
+
 `addExemptedPaths` lets these requests in as well, but it also lets any origin invoke the listeners of the pages at these paths.
 
 A subclass of the listener that overrides `isChecked(IRequestHandler)` to check renders as well, as the user guide of Wicket 11 describes, keeps working and is no longer needed. It creates the page before checking it, and by default it aborts every request for a page that carries no Fetch Metadata. A subclass that opts pages out with `isChecked(IRequestablePage)` has to opt them out of this check as well, with `isRenderChecked(RenderPageRequestHandler)`: the page has not been created yet when that is asked, but its class is known.
