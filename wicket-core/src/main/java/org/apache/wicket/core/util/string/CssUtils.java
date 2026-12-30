@@ -57,6 +57,11 @@ public final class CssUtils
 	/**
 	 * Write the simple text to the response object surrounded by a style tag.
 	 * In most cases the text simply an inline CSS.
+	 * <p>
+	 * Every {@code </} in the text is written as {@code <\/}, so that the text cannot close the
+	 * style element. {@code \/} is the CSS escape for {@code /}, so valid CSS renders the same.
+	 * The text is otherwise written as is: values placed into it must be escaped for CSS by the
+	 * code that supplies them.
 	 *
 	 * @param response
 	 * 		The HTTP: response
@@ -69,7 +74,7 @@ public final class CssUtils
 	public static void writeInlineStyle(final Response response, final CharSequence text, AttributeMap attributes)
 	{
 		writeOpenTag(response, attributes);
-		response.write(text);
+		response.write(Strings.replaceAll(text, "</", "<\\/"));
 		writeCloseTag(response);
 	}
 

@@ -43,6 +43,10 @@ import org.apache.wicket.util.lang.Args;
  * it possible to create resource bundles for 3rd party libraries. When a single resource from a
  * resource bundle is requested, the bundle is rendered instead. All other resources from the bundle
  * are marked as rendered. A specific resource can only be part of one bundle.
+ * <p>
+ * Authorization is applied to the generated bundle as a whole, not to each
+ * resource included in it. Make sure that every resource added to a bundle is
+ * suitable for all users who are allowed to access the bundle.
  * 
  * @author papegaaij
  */

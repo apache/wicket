@@ -69,6 +69,20 @@ from, and get started quickly:
     copy'n'paste the generated command line and Maven will do the job.
 
 
+Managing Wicket module versions
+-------------------------------
+
+Applications using multiple Wicket modules can import `org.apache.wicket:wicket-bom` in Maven's
+`<dependencyManagement>` section with `<type>pom</type>` and `<scope>import</scope>`, or use
+`implementation platform("org.apache.wicket:wicket-bom:<version>")` in Gradle. Wicket module
+dependencies can then omit their versions.
+
+The BOM manages only published Wicket modules, not third-party libraries. Prefer it over importing
+`wicket-parent`, whose dependency management covers the whole build. See the
+[Wicket user guide](wicket-user-guide/src/main/asciidoc/maven/maven_2.adoc#managing-wicket-module-versions-with-the-bom)
+for Maven and Gradle examples and the experimental-module group IDs.
+
+
 What does Wicket's download package contain?
 -----------------------
 
@@ -102,7 +116,10 @@ You will find the source code here:
 	    |-- wicket-eclipse-settings
 	    |-- wicket-examples
 	    |-- wicket-experimental
-	    |   `-- wicket-metrics
+	    |   |-- wicket-dbsc
+	    |   |-- wicket-metrics
+	    |   |-- wicket-resumable-upload
+	    |   `-- wicket-tus
 	    |-- wicket-extensions
 	    |-- wicket-extensions-tester
 	    |-- wicket-guice
@@ -157,6 +174,12 @@ Here is a list of projects in the distribution and what they do.
    Most notably the formatting rules;
  - wicket-user-guide: the user guide of wicket;
  - wicket-metrics: collects data of a running wicket application;
+ - wicket-dbsc: binds sessions to the device they were signed in on (Device Bound Session
+   Credentials, experimental);
+ - wicket-resumable-upload: uploads files to a resource in chunks, over the tus protocol, so that
+   each can be paused and resumed and goes on after a broken connection; experimental;
+ - wicket-tus: the server side of the tus protocol on the JDK alone, which
+   wicket-resumable-upload adapts to Wicket and a plain servlet can use too; experimental;
  - wicket-migration: OpenRewrite recipes that migrate an application to a newer
    Wicket version;
  - wicket-benchmarks: performance benchmarks, not published;
@@ -221,7 +244,7 @@ the source and JavaDoc jars to the Maven repository used by the Maven build
 tool as well. So there is actually no specific need to build Wicket yourself 
 from the distribution.
 
-When building using Maven 3, execute one of the following in the root folder:
+When building using Maven 3.9.0 or later, execute one of the following in the root folder:
 
  - mvn package
 
@@ -259,9 +282,9 @@ Migrating from 11.x
 -------------------
 
 The OpenRewrite recipe org.apache.wicket.MigrateToWicket12 in wicket-migration
-handles the mechanical part of the migration. The migration guide is published
-with the 12.0.0 release. To move from 10.x, follow migration-to-11.md in the root
-folder first.
+handles the mechanical part of the migration. migration-to-12.md in the root
+folder describes the rest, and grows until the 12.0.0 release. To move from
+10.x, follow the Wicket 11 guide below first.
 
 The migration guide of each release line is kept on that line's branch. To
 upgrade across several major versions, follow them one after another:

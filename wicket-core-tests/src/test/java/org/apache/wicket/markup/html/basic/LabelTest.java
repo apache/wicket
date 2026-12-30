@@ -16,7 +16,9 @@
  */
 package org.apache.wicket.markup.html.basic;
 
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,6 +34,7 @@ class LabelTest extends WicketTestCase
 	 * @throws Exception
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
     void labelWithEscapeMarkup() throws Exception
 	{
 		executeTest(LabelWithEscapeMarkupPage.class, "LabelWithEscapeMarkupPageExpectedResult.html");
@@ -43,6 +46,7 @@ class LabelTest extends WicketTestCase
 	 * @throws Exception
 	 */
 	@Test
+	@Tag(WicketTestTag.RAW_MARKUP_SINK)
     void labelWithoutEscapeMarkup() throws Exception
 	{
 		executeTest(LabelWithoutEscapeMarkupPage.class,

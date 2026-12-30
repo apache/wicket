@@ -19,20 +19,27 @@ package org.apache.wicket.markup.html.form.upload.resource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
+import org.apache.wicket.core.request.mapper.CryptoMapper;
+import org.apache.wicket.core.util.crypt.ApplicationKeyCryptFactory;
+import org.apache.wicket.core.util.crypt.ICrypt;
 import org.apache.wicket.markup.html.form.upload.resource.FileUploadToResourceField.UploadInfo;
 import org.apache.wicket.markup.html.WebPage;
+import org.apache.wicket.request.Url;
 import org.apache.wicket.request.mapper.parameter.PageParameters;
 import org.apache.wicket.util.lang.Bytes;
 import org.apache.wicket.util.file.File;
@@ -105,6 +112,41 @@ class FileUploadToResourceFieldSecurityTest extends WicketTestCase
 
 		assertFalse(Files.exists(tempDir.resolve(page.field.getMarkupId())));
 		assertTrue(tester.getLastResponseAsString().contains("uploadFailed"));
+	}
+
+	@Test
+	void rejectsUploadSettingsEncryptedForNoPurpose() throws Exception
+	{
+		RecordingCrypt crypt = recordingCrypt();
+		UploadPage page = new UploadPage(new TestFileUploadResourceReference(newFileManager()));
+		tester.startPage(page);
+		String url = page.field.buildUploadUrl();
+		String token = crypt.encryptUrlSafe(crypt.plainText);
+
+		submitUpload(url.substring(0, url.lastIndexOf('=') + 1) + token,
+			createUploadFile("allowed.txt", 256));
+
+		assertFalse(Files.exists(tempDir.resolve(page.field.getMarkupId())));
+		assertTrue(tester.getLastResponseAsString().contains("uploadFailed"));
+	}
+
+	@Test
+	void uploadTokenAndPageComponentInfoHaveDifferentPurposes()
+	{
+		RecordingCrypt crypt = recordingCrypt();
+		AbstractFileUploadResource.createUploadToken("upload", Bytes.kilobytes(1), null, 1);
+		String tokenPurpose = crypt.purpose;
+		new CryptoMapper(tester.getApplication().getRootRequestMapper(), () -> crypt)
+		{
+			void encrypt()
+			{
+				encryptRequestListenerParameter(Url.parse("page?1-1.-link"));
+			}
+		}.encrypt();
+
+		assertNotNull(tokenPurpose);
+		assertNotNull(crypt.purpose);
+		assertNotEquals(tokenPurpose, crypt.purpose);
 	}
 
 	@Test
@@ -218,6 +260,14 @@ class FileUploadToResourceFieldSecurityTest extends WicketTestCase
 		assertEquals(0L, info.getSize());
 	}
 
+	private RecordingCrypt recordingCrypt()
+	{
+		RecordingCrypt crypt = new RecordingCrypt(
+			new ApplicationKeyCryptFactory(new SecureRandom()).newCrypt());
+		tester.getApplication().getSecuritySettings().setCryptFactory(() -> crypt);
+		return crypt;
+	}
+
 	private String storedFileName()
 	{
 		return new JSONArray(tester.getLastResponseAsString()).getJSONObject(0)
@@ -270,6 +320,46 @@ class FileUploadToResourceFieldSecurityTest extends WicketTestCase
 		tester.getRequest().setMethod("POST");
 		tester.getRequest().addFile(AbstractFileUploadResource.PARAM_NAME, upload, "text/plain");
 		tester.executeUrl(url);
+	}
+
+	/** Keeps what was encrypted last, and for which purpose. */
+	private static class RecordingCrypt implements ICrypt
+	{
+		private final ICrypt crypt;
+		private String plainText;
+		private String purpose;
+
+		RecordingCrypt(ICrypt crypt)
+		{
+			this.crypt = crypt;
+		}
+
+		@Override
+		public byte[] encrypt(byte[] plainBytes, byte[] associatedData)
+		{
+			record(plainBytes, associatedData);
+			return crypt.encrypt(plainBytes, associatedData);
+		}
+
+		@Override
+		public byte[] encryptDeterministic(byte[] plainBytes, byte[] associatedData)
+		{
+			record(plainBytes, associatedData);
+			return crypt.encryptDeterministic(plainBytes, associatedData);
+		}
+
+		@Override
+		public byte[] decrypt(byte[] encryptedBytes, byte[] associatedData)
+		{
+			return crypt.decrypt(encryptedBytes, associatedData);
+		}
+
+		private void record(byte[] plainBytes, byte[] associatedData)
+		{
+			plainText = new String(plainBytes, StandardCharsets.UTF_8);
+			purpose = associatedData == null ? null
+				: new String(associatedData, StandardCharsets.UTF_8);
+		}
 	}
 
 	static class UploadPage extends WebPage

@@ -49,15 +49,20 @@ import org.apache.wicket.authorization.IAuthorizationStrategy;
 import org.apache.wicket.core.request.handler.IPageRequestHandler;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.IResourceIsolationPolicy.ResourceIsolationOutcome;
+import org.apache.wicket.protocol.http.FetchMetadataResourceIsolationPolicy;
 import org.apache.wicket.protocol.http.OriginResourceIsolationPolicy;
+import org.apache.wicket.protocol.http.ResourceIsolationConfiguration;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Request;
+import org.apache.wicket.request.RequestHandlerExecutor.ReplaceHandlerException;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.component.IRequestableComponent;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.tester.WicketTestCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +80,9 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 		Arrays.asList(SecureLinkPage.class, SecureFormPage.class, SecureRenderPage.class));
 
 	private ResourceIsolationRequestCycleListener listener;
+
+	/** Whether a signed in visitor has to accept the terms before reaching a protected page. */
+	private boolean requireTerms;
 
 	@Override
 	protected WebApplication newApplication()
@@ -98,10 +106,12 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 			{
 				super.init();
 
+				getSecuritySettings().getResourceIsolationConfiguration().setEnabled(false);
 				mountPage("secure", SecureLinkPage.class);
 				mountPage("secureform", SecureFormPage.class);
 				mountPage("secureRender", SecureRenderPage.class);
 				mountPage("login", LoginPage.class);
+				mountPage("terms", TermsPage.class);
 
 				// the pattern IAuthorizationStrategy documents, and the one both
 				// AuthenticatedWebApplication and SimplePageAuthorizationStrategy implement
@@ -112,10 +122,19 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 						public <T extends IRequestableComponent> boolean isInstantiationAuthorized(
 							Class<T> componentClass)
 						{
-							if (PROTECTED.contains(componentClass) &&
-								((InterceptedSession)Session.get()).isSignedIn() == false)
+							if (PROTECTED.contains(componentClass))
 							{
-								throw new RestartResponseAtInterceptPageException(LoginPage.class);
+								InterceptedSession session = (InterceptedSession)Session.get();
+								if (session.isSignedIn() == false)
+								{
+									throw new RestartResponseAtInterceptPageException(
+										LoginPage.class);
+								}
+								if (requireTerms && session.hasAcceptedTerms() == false)
+								{
+									throw new RestartResponseAtInterceptPageException(
+										TermsPage.class);
+								}
 							}
 							return true;
 						}
@@ -127,9 +146,11 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	@BeforeEach
 	void before()
 	{
+		tester.setFetchMetadataEnabled(false);
 		SecureLinkPage.invoked = false;
 		SecureFormPage.submitted = null;
-		withListener(new ResourceIsolationRequestCycleListener());
+		withListener(
+			new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()));
 	}
 
 	/**
@@ -218,7 +239,7 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 
 	/**
 	 * Nothing is known about where the interrupted request came from, so the resume is settled by
-	 * {@link ResourceIsolationRequestCycleListener#setUnknownOutcomeAction(CsrfAction)} - which is
+	 * {@link ResourceIsolationConfiguration#setUnknownOutcomeAction(CsrfAction)} - which is
 	 * how such a client is already treated when it invokes a listener directly.
 	 */
 	@Test
@@ -239,7 +260,8 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	@Test
 	void aResumeIsAllowedWhenAnUnknownOriginIsConfiguredToBeAllowed()
 	{
-		listener.setUnknownOutcomeAction(CsrfAction.ALLOW);
+		withListener(new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().setUnknownOutcomeAction(CsrfAction.ALLOW)));
 
 		navigate(null, "secure?-1.-link");
 		tester.assertRenderedPage(LoginPage.class);
@@ -277,12 +299,13 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	void theResumeIsJudgedOnWhatTheInterruptedRequestCarried()
 	{
 		List<String> asked = new ArrayList<>();
-		withListener(new ResourceIsolationRequestCycleListener((request, page) -> {
-			asked.add(request.getHeader(SEC_FETCH_SITE_HEADER) + " " +
-				request.getHeader(SEC_FETCH_MODE_HEADER) + " " +
-				request.getHeader(SEC_FETCH_DEST_HEADER) + " " + request.getMethod());
-			return ResourceIsolationOutcome.ALLOWED;
-		}));
+		withListener(new ResourceIsolationRequestCycleListener(
+			new ResourceIsolationConfiguration().setPolicies((request, page) -> {
+				asked.add(request.getHeader(SEC_FETCH_SITE_HEADER) + " " +
+					request.getHeader(SEC_FETCH_MODE_HEADER) + " " +
+					request.getHeader(SEC_FETCH_DEST_HEADER) + " " + request.getMethod());
+				return ResourceIsolationOutcome.ALLOWED;
+			})));
 
 		navigate(CROSS_SITE, MODE_NAVIGATE, DEST_EMBED, "POST", "secure?-1.-link");
 		tester.assertRenderedPage(LoginPage.class);
@@ -297,14 +320,17 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	}
 
 	/**
-	 * A client that sends no Fetch Metadata is judged by {@link OriginResourceIsolationPolicy}, so
-	 * the {@code Origin} of the request that chose the url has to be recorded too. Unknown origins
-	 * are allowed here, so that the recorded one is what decides.
+	 * A client that sends no Fetch Metadata can be judged by {@link OriginResourceIsolationPolicy},
+	 * so the {@code Origin} of the request that chose the url has to be recorded too. Unknown
+	 * origins are allowed here, so that the recorded one is what decides.
 	 */
 	@Test
 	void theOriginHeaderIsRecordedForAClientThatSendsNoFetchMetadata()
 	{
-		listener.setUnknownOutcomeAction(CsrfAction.ALLOW);
+		withListener(new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration()
+			.setPolicies(new FetchMetadataResourceIsolationPolicy(),
+				new OriginResourceIsolationPolicy())
+			.setUnknownOutcomeAction(CsrfAction.ALLOW)));
 
 		tester.addRequestHeader(WebRequest.HEADER_ORIGIN, "http://another.example.com");
 		navigate(null, "secure?-1.-link");
@@ -324,9 +350,10 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	void recordOriginDecidesWhatTheResumeIsJudgedOn()
 	{
 		withListener(new ResourceIsolationRequestCycleListener(
-			(request, page) -> "elsewhere".equals(request.getHeader("X-From"))
-				? ResourceIsolationOutcome.DISALLOWED
-				: ResourceIsolationOutcome.ALLOWED)
+			new ResourceIsolationConfiguration().setPolicies(
+				(request, page) -> "elsewhere".equals(request.getHeader("X-From"))
+					? ResourceIsolationOutcome.DISALLOWED
+					: ResourceIsolationOutcome.ALLOWED))
 		{
 			@Override
 			protected Map<String, String> recordOrigin(HttpServletRequest request)
@@ -348,10 +375,197 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 		assertFalse(SecureLinkPage.invoked);
 	}
 
+	/**
+	 * The resume can itself be interrupted before the listener judges it - here by a second step
+	 * after signing in, refused while the targeted page is instantiated - and the destination is
+	 * then remembered again by a request that came from this application. The origin that chose
+	 * the URL still decides when the destination is finally resumed.
+	 */
+	@Test
+	void aListenerChosenByAnotherOriginIsNotInvokedWhenItsResumeIsInterruptedAgain()
+	{
+		requireTerms = true;
+
+		navigate(CROSS_SITE, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+		tester.assertRenderedPage(TermsPage.class);
+
+		resume(acceptTerms());
+
+		assertRefused();
+		assertFalse(SecureLinkPage.invoked, "the listener another origin chose was invoked");
+	}
+
+	/**
+	 * The same, with the terms required by a listener at the very start of the request, before the
+	 * request is mapped and the remembered destination resumed.
+	 */
+	@Test
+	void aListenerChosenByAnotherOriginIsNotInvokedWhenItsResumeIsInterruptedBeforeItIsMapped()
+	{
+		tester.getApplication().getRequestCycleListeners().add(new IRequestCycleListener()
+		{
+			@Override
+			public void onBeginRequest(RequestCycle cycle)
+			{
+				InterceptedSession session = (InterceptedSession)Session.get();
+				if ("secure".equals(cycle.getRequest().getUrl().getPath()) &&
+					session.isSignedIn() && session.hasAcceptedTerms() == false)
+				{
+					throw new RestartResponseAtInterceptPageException(TermsPage.class);
+				}
+			}
+
+			@Override
+			public IRequestHandler onException(RequestCycle cycle, Exception ex)
+			{
+				return ex instanceof ReplaceHandlerException replace
+					? replace.getReplacementRequestHandler() : null;
+			}
+		});
+
+		navigate(CROSS_SITE, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+		tester.assertRenderedPage(TermsPage.class);
+
+		resume(acceptTerms());
+
+		assertRefused();
+		assertFalse(SecureLinkPage.invoked, "the listener another origin chose was invoked");
+	}
+
+	/**
+	 * The same flow, started by the visitor themselves, still reaches the listener.
+	 */
+	@Test
+	void aListenerTheVisitorChoseIsInvokedWhenItsResumeIsInterruptedAgain()
+	{
+		requireTerms = true;
+
+		navigate(SAME_ORIGIN, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+		tester.assertRenderedPage(TermsPage.class);
+
+		resume(acceptTerms());
+
+		tester.assertRenderedPage(SecureLinkPage.class);
+		assertTrue(SecureLinkPage.invoked);
+	}
+
+	/**
+	 * @see #aListenerTheVisitorChoseIsInvokedWhenItsResumeIsInterruptedAgain()
+	 */
+	@Test
+	void aListenerOnABrowserInitiatedUrlIsInvokedWhenItsResumeIsInterruptedAgain()
+	{
+		requireTerms = true;
+
+		navigate(NONE, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+		tester.assertRenderedPage(TermsPage.class);
+
+		resume(acceptTerms());
+
+		tester.assertRenderedPage(SecureLinkPage.class);
+		assertTrue(SecureLinkPage.invoked);
+	}
+
+	/**
+	 * Another origin chooses the URL, and the visitor then asks for the same URL themselves while
+	 * still signed out. That second request resumes the remembered destination and is interrupted
+	 * again, but it does not make the URL the visitor's own choice.
+	 */
+	@Test
+	void aDestinationAnotherOriginChoseStaysItsChoiceWhenTheVisitorAsksForItAgain()
+	{
+		navigate(CROSS_SITE, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		navigate(SAME_ORIGIN, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+
+		assertRefused();
+		assertFalse(SecureLinkPage.invoked, "the listener another origin chose was invoked");
+	}
+
+	/**
+	 * The other way around: the visitor chooses the URL, and another origin then navigates them to
+	 * the same URL while they are still signed out. What that origin chose is not made the
+	 * visitor's by their having chosen it earlier.
+	 */
+	@Test
+	void aDestinationTheVisitorChoseIsNotResumedWhenAnotherOriginAsksForItAgain()
+	{
+		navigate(SAME_ORIGIN, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		navigate(CROSS_SITE, "secure?-1.-link");
+		tester.assertRenderedPage(LoginPage.class);
+
+		resume(signIn());
+
+		assertRefused();
+		assertFalse(SecureLinkPage.invoked, "the listener another origin chose was invoked");
+	}
+
+	/**
+	 * A visitor who asks for the same URL many times before signing in is still returned to it:
+	 * requests that came from the same place are remembered once.
+	 */
+	@Test
+	void aDestinationAskedForRepeatedlyIsStillResumed()
+	{
+		for (int i = 0; i < 50; i++)
+		{
+			navigate(SAME_ORIGIN, "secure?-1.-link");
+			tester.assertRenderedPage(LoginPage.class);
+		}
+
+		resume(signIn());
+
+		tester.assertRenderedPage(SecureLinkPage.class);
+		assertTrue(SecureLinkPage.invoked);
+	}
+
+	/**
+	 * What is remembered about a destination is held in the session, so it does not grow without
+	 * limit. Rather than forget where some of the requests that led to it came from, a destination
+	 * reached through too many different ones is forgotten as a whole, and signing in leads to the
+	 * home page instead.
+	 */
+	@Test
+	void aDestinationReachedFromTooManyPlacesIsForgotten()
+	{
+		// one more than RestartResponseAtInterceptPageException remembers; a request after that
+		// would start remembering the destination afresh
+		for (int i = 0; i < 17; i++)
+		{
+			tester.addRequestHeader(WebRequest.HEADER_REFERER, "http://localhost/page" + i);
+			navigate(SAME_ORIGIN, "secure?-1.-link");
+			tester.assertRenderedPage(LoginPage.class);
+		}
+
+		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, SAME_ORIGIN);
+		tester.newFormTester("form").submit();
+
+		tester.assertRenderedPage(HomePage.class);
+		assertFalse(SecureLinkPage.invoked);
+	}
+
 	/** Extends the listener to police renders as well, which it does not do by default. */
 	private void withRendersChecked()
 	{
-		withListener(new ResourceIsolationRequestCycleListener()
+		withListener(new ResourceIsolationRequestCycleListener(new ResourceIsolationConfiguration())
 		{
 			@Override
 			protected boolean isChecked(IRequestHandler handler)
@@ -399,13 +613,26 @@ class ResumedDestinationIsolationTest extends WicketTestCase
 	 */
 	private String signIn()
 	{
+		tester.assertRenderedPage(LoginPage.class);
+		return submitAndContinue();
+	}
+
+	/** Accepts the terms and returns the destination that redirects to, like {@link #signIn()}. */
+	private String acceptTerms()
+	{
+		tester.assertRenderedPage(TermsPage.class);
+		return submitAndContinue();
+	}
+
+	private String submitAndContinue()
+	{
 		tester.addRequestHeader(SEC_FETCH_SITE_HEADER, SAME_ORIGIN);
 		tester.setFollowRedirects(false);
 		tester.newFormTester("form").submit();
 		tester.setFollowRedirects(true);
 
 		String destination = tester.getLastResponse().getRedirectLocation();
-		assertNotNull(destination, "signing in did not resume a destination");
+		assertNotNull(destination, "the form did not resume a destination");
 		return destination;
 	}
 

@@ -16,12 +16,16 @@
  */
 .borderedBlock {
  background: #DEDEDE;
- color: gray;
+ color: #595959;
  font-weight: bold;
  border: solid #E9601A;
  border-width: thin;
  padding: 2px 2px 2px 6px;
  margin: 2px;
+}
+
+.borderedBlock a {
+ color: #A33B00;
 }
 
 #header {

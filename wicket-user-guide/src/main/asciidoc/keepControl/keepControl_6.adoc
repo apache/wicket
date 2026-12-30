@@ -22,17 +22,12 @@ Considering the markup of a generic panel, we can use _<wicket:head>_ tag in thi
 [source,html]
 ----
 <wicket:head>
-	<script type="text/javascript">
-	   function myPanelFunction(){
-	   }
-	</script>
-	
-	<style>
-        .myPanelClass{
-	  	font-weight: bold;
-	  	color: red;
-	  }	 
-    </style>
+	<wicket:link>
+		<script src="MyPanel.js"></script>
+	</wicket:link>
+	<wicket:link>
+		<link rel="stylesheet" href="MyPanel.css"/>
+	</wicket:link>
 </wicket:head>
 <body>
 	<wicket:panel>
@@ -43,10 +38,16 @@ Considering the markup of a generic panel, we can use _<wicket:head>_ tag in thi
 
 Wicket will take care of placing the content of _<wicket:head>_ inside the _<head>_ tag of the final page.
 
+The two files are in the package of the panel. Tag _<wicket:link>_ turns their names into URLs and gives both tags the nonce that the <<security.adoc#_content_security_policy_csp,default Content Security Policy>> requires.
+
+In-line _<script>_ and _<style>_ blocks inside _<wicket:head>_ get no nonce. Under this policy the browser blocks them, both when the page is loaded and in an Ajax update.
+
 NOTE: The _<wicket:head>_ tag can also be used with children pages/panels which extend parent markup using tag _<wicket:extend>_.
 
-NOTE: The content of the _<wicket:head>_ tag is added to the header section once per component class. In other words, if we add multiple instances of the same panel to a page, the _<head>_ tag will be populated just once with the content of _<wicket:head>_.
+When rendering the page header, Wicket renders a component's `<wicket:head>` contribution once for each combination of generated header ID and scope. Multiple instances of the same panel using the same markup normally share both and therefore contribute that header block once.
 
-WARNING: The _<wicket:head>_ tag is ideal if we want to define small in-line blocks of CSS or JavaScript. However Wicket provides also a more sophisticated technique to let components contribute to header section with in-line blocks and resource files like CSS or JavaScript files. We will see this technique later in 
+Use the `wicket:scope` attribute on `<wicket:head>` to give a header contribution a named scope, for example `<wicket:head wicket:scope="preview">`. If two contributions share a generated header ID but have different scopes, Wicket can render both.
+
+WARNING: The _<wicket:head>_ tag is ideal if we want to include a few CSS or JavaScript files. However Wicket provides also a more sophisticated technique to let components contribute to header section with in-line blocks and resource files like CSS or JavaScript files. We will see this technique later in 
 <<_resource_management_with_wicket,chapter 16>>.
 

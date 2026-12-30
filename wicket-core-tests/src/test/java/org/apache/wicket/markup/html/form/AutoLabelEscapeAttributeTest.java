@@ -24,9 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.lang.Exceptions;
 import org.apache.wicket.util.string.StringValueConversionException;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -35,6 +37,7 @@ import org.junit.jupiter.api.Test;
  * 
  * @see AutoLabelEscapeMarkupTest for the escaping this attribute opts out of
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AutoLabelEscapeAttributeTest extends WicketTestCase
 {
 	/** Label of the component whose tag says escape="false". */
@@ -129,11 +132,8 @@ class AutoLabelEscapeAttributeTest extends WicketTestCase
 	}
 
 	/**
-	 * An empty value is not a request to stop escaping. This is where the attribute deliberately
-	 * differs from {@literal <wicket:message>}: that tag reads it with
-	 * {@link org.apache.wicket.util.value.IValueMap#getBoolean(String)}, which resolves an empty
-	 * value to false, and there false means the default. Here false is the opt-out, so an empty
-	 * value has to keep the escaping rather than silently drop it.
+	 * An empty value is not a request to stop escaping: it keeps the default, as it does on
+	 * {@literal <wicket:message>}.
 	 */
 	@Test
 	void blankEscapeAttributeStillEscapes()

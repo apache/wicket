@@ -113,7 +113,8 @@ public interface IAuthorizationStrategy
 	 * {@link org.apache.wicket.markup.html.link.ResourceLink}, an
 	 * {@link org.apache.wicket.markup.html.image.Image}, an
 	 * {@link org.apache.wicket.markup.html.form.ImageButton}, or the AjaxDownloadBehavior of
-	 * wicket-extensions.
+	 * wicket-extensions, and about the original image a ThumbnailImageResource of wicket-extensions
+	 * scales.
 	 * <p>
 	 * It is also asked about a shared WebSocketResource of wicket-native-websocket, once, when a
 	 * client opens a WebSocket connection naming it. That resource serves nothing over HTTP, so a
@@ -125,6 +126,12 @@ public interface IAuthorizationStrategy
 	 * is refused; the default one answers 403. A refused WebSocket connection is the exception: no
 	 * status code can reach a client over that transport, so the connection is closed instead and
 	 * the listener is not involved.
+	 * <p>
+	 * This check applies to the resource being requested. It is not called for
+	 * resources whose content is embedded in another resource, such as images
+	 * embedded as data URIs in a page or stylesheet, or resources concatenated
+	 * into a bundle. Such content is covered by the authorization of the
+	 * containing page or resource.
 	 *
 	 * @param resource
 	 *            The resource that should be processed

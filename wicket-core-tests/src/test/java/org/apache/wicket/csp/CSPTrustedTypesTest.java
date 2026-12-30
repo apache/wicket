@@ -23,15 +23,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.List;
+
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.ajax.AjaxRequestTarget;
+import org.apache.wicket.ajax.WicketAjaxJQueryResourceReference;
 import org.apache.wicket.ajax.WicketAjaxResourceReference;
 import org.apache.wicket.ajax.markup.html.AjaxLink;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
+import org.apache.wicket.markup.head.HeaderItem;
+import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.markup.html.form.SubmitLink;
 import org.apache.wicket.mock.MockApplication;
+import org.apache.wicket.request.Url;
+import org.apache.wicket.request.resource.JavaScriptResourceReference;
+import org.apache.wicket.request.resource.UrlResourceReference;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
@@ -49,13 +57,14 @@ class CSPTrustedTypesTest extends WicketTestCase
 		+ "trusted-types wicket";
 
 	private static final String STRICT = "default-src 'none'; "
-		+ "script-src 'strict-dynamic' 'nonce-NONCE'; "
+		+ "script-src 'nonce-NONCE'; "
 		+ "style-src 'nonce-NONCE'; img-src 'self'; connect-src 'self'; font-src 'self'; "
-		+ "manifest-src 'self'; child-src 'self'; base-uri 'self'; frame-src 'self'";
+		+ "object-src 'none'; manifest-src 'self'; child-src 'self'; frame-ancestors 'self'; "
+		+ "base-uri 'self'; frame-src 'self'; form-action 'self'";
 
-	private ContentSecurityPolicySettings settings()
+	private ContentSecurityPolicySettings<WebPage> settings()
 	{
-		return tester.getApplication().getCspSettings().setNonceCreator(() -> "NONCE");
+		return tester.getApplication().getPageCspSettings().setNonceCreator(() -> "NONCE");
 	}
 
 	@Test
@@ -97,6 +106,77 @@ class CSPTrustedTypesTest extends WicketTestCase
 	}
 
 	@Test
+	void flagIsRenderedForReplacedAjaxScript()
+	{
+		replace(WicketAjaxJQueryResourceReference.get());
+		settings().blocking().requireTrustedTypes();
+
+		tester.startPage(AjaxPage.class);
+
+		assertFlagBeforeAjaxScript("replacement.js");
+	}
+
+	@Test
+	void flagIsNotRenderedForReplacedAjaxScriptWithoutTrustedTypes()
+	{
+		replace(WicketAjaxJQueryResourceReference.get());
+		settings().blocking().add(IMG_SRC, SELF);
+
+		tester.startPage(AjaxPage.class);
+
+		assertThat(tester.getLastResponseAsString()).contains("replacement.js")
+			.doesNotContain("wicket-trusted-types");
+	}
+
+	@Test
+	void replacementOfAnotherScriptDoesNotNeedTheFlag()
+	{
+		JavaScriptResourceReference other = new JavaScriptResourceReference(
+			CSPTrustedTypesTest.class, "other.js");
+		replace(other);
+		settings().blocking().requireTrustedTypes();
+		tester.startPage(AjaxPage.class);
+
+		assertThat(tester.getApplication()
+			.getResourceBundles()
+			.findBundle(JavaScriptHeaderItem.forReference(other))
+			.getDependencies()).isEmpty();
+	}
+
+	@Test
+	void replacedAjaxScriptKeepsItsOwnDependencies()
+	{
+		HeaderItem own = JavaScriptHeaderItem.forUrl("https://cdn.example/jquery.js");
+		JavaScriptResourceReference base = WicketAjaxJQueryResourceReference.get();
+		tester.getApplication()
+			.addResourceReplacement(base,
+				new UrlResourceReference(Url.parse("https://cdn.example/replacement.js"))
+				{
+					private static final long serialVersionUID = 1L;
+
+					@Override
+					public List<HeaderItem> getDependencies()
+					{
+						return List.of(own);
+					}
+				});
+		settings().blocking().requireTrustedTypes();
+
+		tester.startPage(AjaxPage.class);
+
+		assertFlagBeforeAjaxScript("replacement.js");
+		assertThat(tester.getLastResponseAsString()).containsSubsequence("cdn.example/jquery.js",
+			"cdn.example/replacement.js");
+	}
+
+	private void replace(JavaScriptResourceReference base)
+	{
+		tester.getApplication()
+			.addResourceReplacement(base,
+				new UrlResourceReference(Url.parse("https://cdn.example/replacement.js")));
+	}
+
+	@Test
 	void flagIsNotRenderedWithoutTrustedTypes()
 	{
 		settings().blocking().add(IMG_SRC, SELF);
@@ -114,7 +194,7 @@ class CSPTrustedTypesTest extends WicketTestCase
 
 	private String renderWithoutCsp()
 	{
-		WicketTester withoutCsp = new WicketTester(new MockApplication());
+		WicketTester withoutCsp = newWicketTester(new MockApplication());
 		try
 		{
 			withoutCsp.startPage(AjaxPage.class);
@@ -225,15 +305,15 @@ class CSPTrustedTypesTest extends WicketTestCase
 		tester.startPage(AjaxPage.class);
 		AjaxPage page = (AjaxPage)tester.getLastRenderedPage();
 
-		assertEquals("var f = document.getElementById('form2');"
-			+ "var h = document.getElementById('form2_hf_0');"
+		assertEquals("var f = document.getElementById('form_2');"
+			+ "var h = document.getElementById('form_2_hf_0');"
 			+ "h.innerHTML = Wicket.TrustedTypes.html("
 			+ "h.innerHTML + '<input type=\"hidden\" name=\"send\" value=\"x\" />');"
 			+ "Wicket.Event.requestSubmit(f);",
 			page.form.getJsForSubmitter(page.submit, true).toString());
-		assertEquals("document.getElementById('form2_hf_0').innerHTML = Wicket.TrustedTypes.html("
+		assertEquals("document.getElementById('form_2_hf_0').innerHTML = Wicket.TrustedTypes.html("
 			+ "'<input type=\"hidden\" name=\"a\" value=\"b\" />');"
-			+ "var f = document.getElementById('form2');f.action='path';"
+			+ "var f = document.getElementById('form_2');f.action='path';"
 			+ "if (Wicket.Event.triggerSubmit(f)) { HTMLFormElement.prototype.submit.call(f); }",
 			page.form.getJsForListenerUrl("path?a=b").toString());
 	}
@@ -246,14 +326,14 @@ class CSPTrustedTypesTest extends WicketTestCase
 		tester.startPage(AjaxPage.class);
 		AjaxPage page = (AjaxPage)tester.getLastRenderedPage();
 
-		assertEquals("var f = document.getElementById('form2');"
-			+ "document.getElementById('form2_hf_0').innerHTML += "
+		assertEquals("var f = document.getElementById('form_2');"
+			+ "document.getElementById('form_2_hf_0').innerHTML += "
 			+ "'<input type=\"hidden\" name=\"send\" value=\"x\" />';"
 			+ "Wicket.Event.requestSubmit(f);",
 			page.form.getJsForSubmitter(page.submit, true).toString());
-		assertEquals("document.getElementById('form2_hf_0').innerHTML = "
+		assertEquals("document.getElementById('form_2_hf_0').innerHTML = "
 			+ "'<input type=\"hidden\" name=\"a\" value=\"b\" />';"
-			+ "var f = document.getElementById('form2');f.action='path';"
+			+ "var f = document.getElementById('form_2');f.action='path';"
 			+ "if (Wicket.Event.triggerSubmit(f)) { HTMLFormElement.prototype.submit.call(f); }",
 			page.form.getJsForListenerUrl("path?a=b").toString());
 	}

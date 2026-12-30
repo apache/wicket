@@ -150,32 +150,24 @@ public class SimpleWebSocketConnectionRegistry implements IWebSocketConnectionRe
 			}
 		}
 
-		ConcurrentMap<IKey, IWebSocketConnection> connectionsByPage = connectionsBySession.get(sessionId);
-		if (connectionsByPage == null && connection != null)
-		{
-			connectionsByPage = connectionsBySession.get(sessionId);
-			if (connectionsByPage == null)
-			{
-				connectionsByPage = Generics.newConcurrentHashMap();
-				ConcurrentMap<IKey, IWebSocketConnection> old = connectionsBySession.putIfAbsent(sessionId, connectionsByPage);
-				if (old != null)
-				{
-					connectionsByPage = old;
-				}
-			}
-		}
-
 		if (connection != null)
 		{
-			connectionsByPage.put(key, connection);
+			// one step, so that no other thread drops the map before the connection is in it
+			connectionsBySession.compute(sessionId, (id, connectionsByPage) -> {
+				if (connectionsByPage == null)
+				{
+					connectionsByPage = Generics.newConcurrentHashMap();
+				}
+				connectionsByPage.put(key, connection);
+				return connectionsByPage;
+			});
 		}
-		else if (connectionsByPage != null)
+		else
 		{
-			connectionsByPage.remove(key);
-			if (connectionsByPage.isEmpty())
-			{
-				connectionsBySession.remove(sessionId);
-			}
+			connectionsBySession.computeIfPresent(sessionId, (id, connectionsByPage) -> {
+				connectionsByPage.remove(key);
+				return connectionsByPage.isEmpty() ? null : connectionsByPage;
+			});
 		}
 	}
 
@@ -183,5 +175,29 @@ public class SimpleWebSocketConnectionRegistry implements IWebSocketConnectionRe
 	public void removeConnection(Application application, String sessionId, IKey key)
 	{
 		setConnection(application, sessionId, key, null);
+	}
+
+	@Override
+	public void removeConnection(Application application, String sessionId, IKey key, IWebSocketConnection connection)
+	{
+		Args.notNull(application, "application");
+		Args.notNull(sessionId, "sessionId");
+		Args.notNull(key, "key");
+
+		if (connection == null)
+		{
+			return;
+		}
+
+		ConcurrentMap<String, ConcurrentMap<IKey, IWebSocketConnection>> connectionsBySession = application.getMetaData(KEY);
+		if (connectionsBySession == null)
+		{
+			return;
+		}
+
+		connectionsBySession.computeIfPresent(sessionId, (id, connectionsByPage) -> {
+			connectionsByPage.remove(key, connection);
+			return connectionsByPage.isEmpty() ? null : connectionsByPage;
+		});
 	}
 }

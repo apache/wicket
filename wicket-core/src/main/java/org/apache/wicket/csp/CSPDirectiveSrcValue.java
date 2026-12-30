@@ -23,7 +23,18 @@ import org.apache.wicket.request.cycle.RequestCycle;
  */
 public enum CSPDirectiveSrcValue implements CSPRenderable
 {
+	/**
+	 * Matches nothing. It must be the only value of its directive.
+	 */
 	NONE("'none'"),
+	/**
+	 * Matches every HTTP(S) URL, and the URLs with the scheme of the page. Other schemes have to be
+	 * listed next to it, as in {@code default-src * data:}, and so do keywords such as
+	 * {@link #UNSAFE_INLINE}.
+	 *
+	 * @see <a href="https://www.w3.org/TR/CSP3/#match-url-to-source-expression">Does url match
+	 *      expression in origin with redirect count?</a>
+	 */
 	WILDCARD("*"),
 	SELF("'self'"),
 	UNSAFE_INLINE("'unsafe-inline'"),
@@ -34,7 +45,7 @@ public enum CSPDirectiveSrcValue implements CSPRenderable
 	NONCE("'nonce-%1$s'")
 	{
 		@Override
-		public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+		public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 		{
 			return String.format(getValue(), settings.getNonce(cycle));
 		}
@@ -48,7 +59,7 @@ public enum CSPDirectiveSrcValue implements CSPRenderable
 	}
 
 	@Override
-	public String render(ContentSecurityPolicySettings settings, RequestCycle cycle)
+	public String render(ContentSecurityPolicySettings<?> settings, RequestCycle cycle)
 	{
 		return value;
 	}

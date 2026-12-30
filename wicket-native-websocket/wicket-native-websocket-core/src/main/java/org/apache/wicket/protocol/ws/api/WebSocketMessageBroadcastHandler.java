@@ -20,6 +20,7 @@ import org.apache.wicket.Application;
 import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.event.Broadcast;
+import org.apache.wicket.protocol.http.IResourceIsolationExempt;
 import org.apache.wicket.protocol.ws.WebSocketSettings;
 import org.apache.wicket.protocol.ws.api.event.WebSocketPayload;
 import org.apache.wicket.request.IRequestCycle;
@@ -32,13 +33,15 @@ import org.apache.wicket.util.lang.Classes;
 
 /**
  * An {@link org.apache.wicket.request.IRequestHandler} that broadcasts the payload to the
- * page/resource
+ * page/resource. It is {@link IResourceIsolationExempt}: the payload is pushed by the server, not
+ * sent by a client.
  */
-public class WebSocketMessageBroadcastHandler implements IRequestHandler
+public class WebSocketMessageBroadcastHandler implements IRequestHandler, IResourceIsolationExempt
 {
 	private final int pageId;
 	private final String resourceName;
 	private final WebSocketPayload<?> payload;
+	private final Runnable beforeDelivery;
 
 	/**
 	 * Constructor.
@@ -50,17 +53,23 @@ public class WebSocketMessageBroadcastHandler implements IRequestHandler
 	 *          The name of the shared {@link org.apache.wicket.protocol.ws.api.WebSocketResource}
 	 * @param payload
 	 *          The payload to broadcast
+	 * @param beforeDelivery
+	 *          Runs just before the payload is broadcast, which does not happen if it throws
 	 */
-	WebSocketMessageBroadcastHandler(int pageId, String resourceName, WebSocketPayload<?> payload)
+	WebSocketMessageBroadcastHandler(int pageId, String resourceName, WebSocketPayload<?> payload,
+		Runnable beforeDelivery)
 	{
 		this.pageId = pageId;
 		this.resourceName = resourceName;
 		this.payload = Args.notNull(payload, "payload");
+		this.beforeDelivery = Args.notNull(beforeDelivery, "beforeDelivery");
 	}
 
 	@Override
 	public void respond(IRequestCycle requestCycle)
 	{
+		beforeDelivery.run();
+
 		final Application application = Application.get();
 
 		final Runnable action = new Runnable()

@@ -42,7 +42,24 @@ import org.apache.wicket.util.lang.Args;
  * stays for at least {@link #getMinimumSpinnerTime()}, so a response arriving just after it
  * appeared does not make it flicker. Both timings apply to the page veil and to local veils
  * alike, and can be changed per behavior with {@link #setSpinnerDelay(Duration)} and
- * {@link #setMinimumSpinnerTime(Duration)}. The veil does not intercept the keyboard.
+ * {@link #setMinimumSpinnerTime(Duration)}.
+ * <p>
+ * The veil swallows the keys that activate a button or a link as well: Enter and Space pressed on
+ * an element it covers are dropped, and so is their release. Where they type text they are left
+ * alone, that is Space in a text field or a {@code select}, both keys in a text area or in
+ * editable content, and any key during an IME composition. Other keys, Tab among them, pass, so
+ * the focus can still move under the veil. A key held down follows its first press: when that was
+ * dropped, its repeats and its release are dropped too, even once the veil is lowered; when it
+ * passed, its release passes, and only its repeats under the veil are dropped.
+ * <p>
+ * A click that starts before the veil appears and ends on it is not lost. That happens when
+ * pressing a button takes the focus from a field whose {@code change} event sends a request: the
+ * veil comes up before the mouse button does, and the browser clicks the page instead of the
+ * button. Once the veil is lowered, the element the click was meant for gets it, in place of the
+ * click the browser sent to the region holding the veil, unless it has been hidden or disabled
+ * meanwhile, or a new press has started outside the veil. If the response replaced the element,
+ * the one now carrying its markup id gets the click. A release with Ctrl, Meta, Shift or Alt held
+ * is not clicked, so that a Ctrl-click on a link does not open it in the current tab.
  * <p>
  * The look comes from {@code wicket-veil.css} and can be overridden with the classes
  * {@code wicket-veil}, {@code wicket-veil-busy}, {@code wicket-veil-host} and

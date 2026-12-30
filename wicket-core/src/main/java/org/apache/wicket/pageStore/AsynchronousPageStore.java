@@ -43,7 +43,13 @@ import org.slf4j.LoggerFactory;
  * It starts only one instance of {@link PageAddingRunnable} because all we need is to make the page
  * storing asynchronous. We don't want to write concurrently in the wrapped {@link IPageStore},
  * though it may happen in the extreme case when the queue is full. These cases should be avoided.
- * 
+ * <p>
+ * A page that is added again or removed while it waits in the {@link #queue} is not saved in its
+ * older version. A page that is removed while it is being saved is removed again by the worker
+ * thread.
+ * <p>
+ * {@link #destroy()} waits up to 10 seconds for the pages in the {@link #queue} to be saved.
+ *
  * @author Matej Knopp
  * @author manuelbarzi
  */
@@ -64,9 +70,21 @@ public class AsynchronousPageStore extends DelegatingPageStore
 	private static final long POLL_WAIT = 1000L;
 
 	/**
+	 * The time to wait for the {@link #queue} to be saved when this store is destroyed. In millis.
+	 */
+	private static final long DESTROY_WAIT = 10000L;
+
+	/**
+	 * Tells the {@link PageAddingRunnable} to stop, all pages queued before it are saved first.
+	 */
+	private static final PendingAdd STOP = new PendingAdd();
+
+	/**
 	 * The page saving thread.
 	 */
 	private final Thread pageSavingThread;
+
+	private final PageAddingRunnable savingRunnable;
 
 	/**
 	 * The queue where the entries which have to be saved are temporary stored
@@ -94,7 +112,7 @@ public class AsynchronousPageStore extends DelegatingPageStore
 		queue = new LinkedBlockingQueue<>(capacity);
 		queueMap = new ConcurrentHashMap<>();
 
-		PageAddingRunnable savingRunnable = new PageAddingRunnable(delegate, queue, queueMap);
+		savingRunnable = new PageAddingRunnable(delegate, queue, queueMap);
 		pageSavingThread = new Thread(savingRunnable, "Wicket-AsyncPageStore-PageSavingThread");
 		pageSavingThread.setDaemon(true);
 		pageSavingThread.start();
@@ -125,6 +143,8 @@ public class AsynchronousPageStore extends DelegatingPageStore
 
 		private final String sessionId;
 
+		private final String key;
+
 		/**
 		 * Is this context passed to an asynchronously called {@link IPageStore#addPage(IPageContext, IManageablePage)}.
 		 */
@@ -142,12 +162,21 @@ public class AsynchronousPageStore extends DelegatingPageStore
 		 */
 		private final Map<MetaDataKey<?>, Serializable> dataCache = new HashMap<>();
 
+		private PendingAdd()
+		{
+			this.context = null;
+			this.page = null;
+			this.sessionId = null;
+			this.key = null;
+		}
+
 		public PendingAdd(final IPageContext context, final IManageablePage page)
 		{
 			this.context = Args.notNull(context, "context");
 			this.page = Args.notNull(page, "page");
 			
 			this.sessionId = context.getSessionId(true);
+			this.key = AsynchronousPageStore.getKey(sessionId, page.getPageId());
 		}
 
 		/**
@@ -155,7 +184,7 @@ public class AsynchronousPageStore extends DelegatingPageStore
 		 */
 		private String getKey()
 		{
-			return AsynchronousPageStore.getKey(sessionId, page.getPageId());
+			return key;
 		}
 
 		@Override
@@ -193,7 +222,7 @@ public class AsynchronousPageStore extends DelegatingPageStore
 			if (asynchronous)
 			{
 				value = (T)attributeCache.get(key);
-				if (value == null && defaultValue.get() != null)
+				if (value == null && defaultValue != null && defaultValue.get() != null)
 				{
 						throw new WicketRuntimeException("session attribute can not be changed asynchronuously");
 				}
@@ -219,7 +248,7 @@ public class AsynchronousPageStore extends DelegatingPageStore
 			if (asynchronous)
 			{
 				value = (T)dataCache.get(key);
-				if (value == null && defaultValue.get() != null)
+				if (value == null && defaultValue != null && defaultValue.get() != null)
 				{
 					throw new WicketRuntimeException("session data can not be changed asynchronuously");
 				}
@@ -259,6 +288,12 @@ public class AsynchronousPageStore extends DelegatingPageStore
 
 		private final IPageStore delegate;
 
+		/**
+		 * The add that is saved right now, its monitor is held until that is done. Has to be set
+		 * before the {@link #map} is checked for a newer version, see {@link #awaitSaving(String)}.
+		 */
+		private volatile PendingAdd saving;
+
 		private PageAddingRunnable(IPageStore delegate, BlockingQueue<PendingAdd> queue,
 		                           ConcurrentMap<String, PendingAdd> map)
 		{
@@ -283,22 +318,65 @@ public class AsynchronousPageStore extends DelegatingPageStore
 					Thread.currentThread().interrupt();
 				}
 
+				if (add == STOP)
+				{
+					return;
+				}
+
 				if (add != null)
 				{
-					try
+					save(add);
+				}
+			}
+		}
+
+		private void save(PendingAdd add)
+		{
+			String key = add.getKey();
+			synchronized (add)
+			{
+				saving = add;
+				try
+				{
+					if (map.get(key) != add)
 					{
-						log.debug("Saving asynchronously: {}...", add);
-						add.asynchronous = true;
-						delegate.addPage(add, add.page);
+						log.debug("Skipping replaced or removed page '{}'", add.page.getPageId());
+						return;
 					}
-					catch (Exception x)
+
+					log.debug("Saving asynchronously: {}...", add);
+					add.asynchronous = true;
+					delegate.addPage(add, add.page);
+
+					boolean removedMeanwhile = !map.containsKey(key);
+					if (removedMeanwhile)
 					{
-						log.error("An error occurred while saving asynchronously '{}'", add, x);
+						delegate.removePage(add, add.page);
 					}
-					finally
-					{
-						map.remove(add.getKey());
-					}
+				}
+				catch (Exception x)
+				{
+					log.error("An error occurred while saving asynchronously '{}'", add, x);
+				}
+				finally
+				{
+					saving = null;
+					map.remove(key, add);
+				}
+			}
+		}
+
+		/**
+		 * Wait until no older version of the page with the given key is being saved.
+		 */
+		private void awaitSaving(String key)
+		{
+			PendingAdd current = saving;
+			if (current != null && current.getKey().equals(key))
+			{
+				synchronized (current)
+				{
+					// the monitor is free once the save is done
 				}
 			}
 		}
@@ -309,18 +387,45 @@ public class AsynchronousPageStore extends DelegatingPageStore
 	{
 		if (pageSavingThread.isAlive())
 		{
-			pageSavingThread.interrupt();
 			try
 			{
-				pageSavingThread.join();
+				if (!awaitSaved())
+				{
+					log.warn("Pages not saved within {} ms are lost: {}", DESTROY_WAIT,
+						queueMap.size());
+					queue.clear();
+					queue.offer(STOP);
+					pageSavingThread.interrupt();
+					pageSavingThread.join();
+				}
 			}
 			catch (InterruptedException e)
 			{
 				log.error(e.getMessage(), e);
+				pageSavingThread.interrupt();
 			}
 		}
 
 		super.destroy();
+	}
+
+	/**
+	 * Wait for the pages in the queue to be saved.
+	 *
+	 * @return whether all of them were saved in time
+	 */
+	private boolean awaitSaved() throws InterruptedException
+	{
+		long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(DESTROY_WAIT);
+
+		if (!queue.offer(STOP, DESTROY_WAIT, TimeUnit.MILLISECONDS))
+		{
+			return false;
+		}
+
+		TimeUnit.NANOSECONDS.timedJoin(pageSavingThread, end - System.nanoTime());
+
+		return !pageSavingThread.isAlive();
 	}
 
 	@Override
@@ -366,9 +471,9 @@ public class AsynchronousPageStore extends DelegatingPageStore
 	public void addPage(IPageContext context, IManageablePage page)
 	{
 		PendingAdd add = new PendingAdd(context, page);
+		String key = add.getKey();
 		if (getDelegate().canBeAsynchronous(add))
 		{
-			String key = add.getKey();
 			queueMap.put(key, add);
 			try
 			{
@@ -377,23 +482,22 @@ public class AsynchronousPageStore extends DelegatingPageStore
 					log.debug("Offered for storing asynchronously page with id '{}'", page.getPageId());
 					return;
 				}
-				else
-				{
-					log.debug("Storing synchronously page with id '{}'", page.getPageId());
-					queueMap.remove(key);
-				}
 			}
 			catch (InterruptedException e)
 			{
 				log.error(e.getMessage(), e);
-				queueMap.remove(key);
 			}
+
+			log.debug("Storing synchronously page with id '{}'", page.getPageId());
+			queueMap.remove(key, add);
 		}
 		else
 		{
 			log.warn("Delegated page store '{}' can not be asynchronous", getDelegate().getClass().getName());
+			queueMap.remove(key);
 		}
-		
+
+		savingRunnable.awaitSaving(key);
 		getDelegate().addPage(context, page);
 	}
 
@@ -405,15 +509,10 @@ public class AsynchronousPageStore extends DelegatingPageStore
 			return;
 		}
 
-		queue.removeIf(add -> {
-			if (add.sessionId.equals(sessionId)) {
-				queueMap.remove(add.getKey());
-				return true;
-			}
-			
-			return false;
-		});
-		
+		// the map last, an add that is only in the map would stay there forever
+		queue.removeIf(add -> sessionId.equals(add.sessionId));
+		queueMap.values().removeIf(add -> sessionId.equals(add.sessionId));
+
 		getDelegate().removeAllPages(context);
 	}
 }

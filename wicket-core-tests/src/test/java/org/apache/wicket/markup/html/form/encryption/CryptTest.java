@@ -38,5 +38,8 @@ class CryptTest extends WicketTestCase
 
 		assertEquals("test", crypt.encryptUrlSafe("test"));
 		assertEquals("test", crypt.decryptUrlSafe("test"));
+		assertEquals("test", crypt.encryptUrlSafe("test", "purpose"));
+		assertEquals("test", crypt.encryptUrlSafeDeterministic("test", "purpose"));
+		assertEquals("test", crypt.decryptUrlSafe("test", "purpose"));
 	}
 }

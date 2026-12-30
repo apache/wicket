@@ -35,6 +35,18 @@ import org.apache.wicket.util.string.Strings;
  * response. The template is loaded via Velocity's resource loading mechanism, as defined in your
  * velocity.properties. If you do not have a velocity.properties for your app, it will default to a
  * directory "templates" in the root of your app.
+ * <p>
+ * <b>The output of the template is written to the &lt;head&gt; as is, without escaping</b>, unless
+ * {@link #escapeHtml()} returns true. The values of the model are interpolated into the template
+ * verbatim, so a model value carrying markup reaches the page as markup. The template must be
+ * authored by the developer, for the reasons given on
+ * {@link org.apache.wicket.velocity.markup.html.VelocityPanel VelocityPanel}.
+ * </p>
+ * <p>
+ * A &lt;script&gt; or &lt;style&gt; element in the template gets no nonce, so the browser blocks
+ * it under the default Content Security Policy. Use a {@link VelocityJavaScriptContributor} for a
+ * template that is a script.
+ * </p>
  */
 public class VelocityContributor extends Behavior
 {
@@ -54,7 +66,9 @@ public class VelocityContributor extends Behavior
 	 * {@link org.apache.wicket.util.lang.Packages} for this.
 	 * 
 	 * @param templateName
+	 *            the name of the template, which must be authored by the developer
 	 * @param model
+	 *            the variables for the template; their values are interpolated without escaping
 	 */
 	public VelocityContributor(final String templateName, final IModel<? extends Map<String, Object>> model)
 	{

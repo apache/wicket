@@ -82,7 +82,9 @@ import org.slf4j.LoggerFactory;
  * regenerated while rendering matches the one the client requested, so Wicket's URL normalisation
  * does not redirect, and encrypted resource URLs stay stable across requests, so the browser can
  * cache them. The trade-off is that identical URLs are recognisable as such; see
- * {@link ICrypt#encryptDeterministic(byte[], byte[])}.
+ * {@link ICrypt#encryptDeterministic(byte[], byte[])}. The same holds for the
+ * {@link PageComponentInfo} parameter, which is encrypted with
+ * {@link ICrypt#encryptUrlSafeDeterministic(String, String)} for a purpose of its own.
  * </p>
  *
  * <p>
@@ -107,6 +109,8 @@ public class CryptoMapper implements IRequestMapperDelegate
 	private static final String ENCRYPTED_PAGE_COMPONENT_INFO_PARAMETER = "wicket-crypt";
 
 	private static final String ENCRYPTED_URL_MARKER_PREFIX = "crypt.";
+
+	private static final String PAGE_COMPONENT_INFO_PURPOSE = "wicket-page-component-info";
 
 	private final IRequestMapper wrappedMapper;
 	private final Supplier<ICrypt> cryptProvider;
@@ -325,7 +329,9 @@ public class CryptoMapper implements IRequestMapperDelegate
 	}
 
 	/**
-	 * Encrypts the {@link PageComponentInfo} query parameter in the URL, if any is found.
+	 * Encrypts the {@link PageComponentInfo} query parameter in the URL, if any is found. It is
+	 * encrypted for a purpose of its own, so only
+	 * {@link #decryptRequestListenerParameter(Request, Url)} decrypts it: override both or none.
 	 * 
 	 * @param url
 	 *		The URL to encrypt.
@@ -345,7 +351,7 @@ public class CryptoMapper implements IRequestMapperDelegate
 			{
 				it.remove();
 				String encryptedParameterValue = getCrypt()
-					.encryptUrlSafeDeterministic(qp.getName());
+					.encryptUrlSafeDeterministic(qp.getName(), PAGE_COMPONENT_INFO_PURPOSE);
 				Url.QueryParameter encryptedParameter
 					= new Url.QueryParameter(ENCRYPTED_PAGE_COMPONENT_INFO_PARAMETER, encryptedParameterValue);
 				encryptedUrl.getQueryParameters().add(0, encryptedParameter);
@@ -548,7 +554,9 @@ public class CryptoMapper implements IRequestMapperDelegate
 	}
 
 	/**
-	 * Decrypts a URL which may contain an encrypted {@link PageComponentInfo} query parameter.
+	 * Decrypts a URL which may contain an encrypted {@link PageComponentInfo} query parameter, as
+	 * {@link #encryptRequestListenerParameter(Url)} encrypts it. A parameter that was encrypted for
+	 * anything else is not used.
 	 * 
 	 * @param request
 	 *		The request that was made.
@@ -595,7 +603,8 @@ public class CryptoMapper implements IRequestMapperDelegate
 
 					try
 					{
-						decryptedValue = getCrypt().decryptUrlSafe(encryptedValue);
+						decryptedValue = getCrypt().decryptUrlSafe(encryptedValue,
+							PAGE_COMPONENT_INFO_PURPOSE);
 					}
 					catch (Exception e)
 					{

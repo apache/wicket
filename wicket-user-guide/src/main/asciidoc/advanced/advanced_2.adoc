@@ -86,13 +86,16 @@ public void onRequest() {
 
 When invoked via URL, the behavior expects to find a request parameter (choiceId) containing the id of the selected choice. This value is used to obtain the corresponding choice object that must be used to set the model of the component that the behavior is bound to (boundComponent). Method _convertChoiceIdToChoice_ is in charge of retrieving the choice object given its id and it has been copied from class _AbstractSingleSelectChoice_.
 
-Another interesting part of _OnChangeSingleChoiceBehavior_ is its method _onComponentTag_ where some JavaScript “magic” is used to move user's browser to the callback URL when event “change” occurs on bound component:
+Another interesting part of _OnChangeSingleChoiceBehavior_ is its method _renderHead_ where some JavaScript “magic” is used to move user's browser to the callback URL when event “change” occurs on bound component:
 
 [source,java]
 ----
 @Override
-public void onComponentTag(Component component, ComponentTag tag) {
-	super.onComponentTag(component, tag);
+public void renderHead(Component component, IHeaderResponse response) {
+	super.renderHead(component, response);
+
+	response.render(JavaScriptHeaderItem.forReference(
+		component.getApplication().getJavaScriptLibrarySettings().getJQueryReference()));
 
 	CharSequence callBackURL = getCallbackUrl();
 	String separatorChar = (callBackURL.toString().indexOf('?') > -1 ? "&" : "?");
@@ -106,11 +109,11 @@ public void onComponentTag(Component component, ComponentTag tag) {
 				 "window.location.href='" + callBackURL +  separatorChar +
 				 "choiceId=' + " + "component.val()";
 
-	tag.put("onchange", finalScript);
+	response.render(OnEventHeaderItem.forComponent(component, "change", finalScript));
 }
 ----
 
-The goal of _onComponentTag_ is to build an onchange handler that forces user's browser to move to the callback URL (modifying standard property window.location.href). Please note that we have appended the expected parameter (choiceId) to the URL retrieving its value with a JQuery selector suited for the current type of component (a drop-down menu or a radio group). Since we are using JQuery in our JavaScript code, the behavior comes also with method _renderHead_ that adds the bundled JQuery library to the current page.
+The goal of _renderHead_ is to register a handler for event “change” that forces user's browser to move to the callback URL (modifying standard property window.location.href). Please note that we have appended the expected parameter (choiceId) to the URL retrieving its value with a JQuery selector suited for the current type of component (a drop-down menu or a radio group). Since we are using JQuery in our JavaScript code, the method also adds the bundled JQuery library to the current page. _OnEventHeaderItem.forComponent_ finds the component by its markup id, so call _setOutputMarkupId(true)_ on it, for example in the _bind_ method of the behavior.
 
 Method _getCallbackUrl()_ is used to generate the callback URL for our custom behavior:
 

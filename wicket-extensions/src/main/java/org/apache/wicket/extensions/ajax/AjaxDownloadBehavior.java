@@ -16,10 +16,14 @@
  */
 package org.apache.wicket.extensions.ajax;
 
+import java.time.Duration;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import jakarta.servlet.http.Cookie;
 import org.apache.wicket.Component;
 import org.apache.wicket.IRequestListener;
+import org.apache.wicket.MetaDataKey;
+import org.apache.wicket.Session;
 import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
@@ -67,6 +71,14 @@ import com.github.openjson.JSONObject;
  * <p>To set the name of the downloaded resource make use of
  * {@link org.apache.wicket.request.resource.ResourceStreamResource#setFileName(String)} or
  * {@link org.apache.wicket.request.resource.AbstractResource.ResourceResponse#setFileName(String)}</p>
+ *
+ * <p>When Ajax debugging is enabled, as it is by default in development mode, the
+ * browser logs one warning if a download using {@link Location#IFrame},
+ * {@link Location#SameWindow}, or {@link Location#NewWindow} has reported no result
+ * after 30 seconds or when the {@link #setPollingTimeout(Duration) polling limit}
+ * expires, whichever comes first. If the download uses a {@link ResourceReference},
+ * check that its resource calls {@link #markCompleted(Attributes)} when responding.
+ * The warning itself does not stop polling.</p>
  *
  * @author svenmeier
  * @author Martin Grigorov
@@ -129,7 +141,22 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 
 	private Location location = Location.Blob;
 
+	private long pollingTimeoutMillis;
+
 	private CookieDefaults.SameSite sameSite = CookieDefaults.SameSite.Lax;
+
+	/**
+	 * The names this behavior handed out in the session for downloads of a
+	 * {@link ResourceReference}, so that {@link #markCompleted(Attributes)} sets its cookie only
+	 * under one of them.
+	 */
+	private static final MetaDataKey<LinkedHashSet<String>> INITIATED_NAMES = new InitiatedNamesKey();
+
+	/**
+	 * How many names {@link #INITIATED_NAMES} keeps per session, the least recently initiated
+	 * being dropped first.
+	 */
+	private static final int MAX_INITIATED_NAMES = 32;
 
 	/**
 	 * Download of a {@link IResource}.
@@ -248,7 +275,9 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 			{
 				parameters.mergeWith(resourceParameters);
 			}
-			parameters.set(RESOURCE_PARAMETER_NAME, getName());
+			String name = getName();
+			parameters.set(RESOURCE_PARAMETER_NAME, name);
+			rememberInitiated(getComponent().getSession(), name);
 
 			url = getComponent().getRequestCycle()
 				.urlFor(new ResourceReferenceRequestHandler(resourceReference, parameters));
@@ -264,6 +293,11 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 		settings.put("downloadUrl", url);
 		settings.put("sameSite", generateSameSiteAttribute());
 		settings.put("method", getLocation().name().toLowerCase(Locale.ROOT));
+
+		if (pollingTimeoutMillis > 0)
+		{
+			settings.put("pollingTimeoutMillis", pollingTimeoutMillis);
+		}
 
 		handler.appendJavaScript(String.format("Wicket.AjaxDownload.initiate(%s);", settings));
 
@@ -350,6 +384,32 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	}
 
 	/**
+	 * Sets the time limit for checking the result of a download using {@link Location#IFrame},
+	 * {@link Location#SameWindow}, or {@link Location#NewWindow}. By default checking has no
+	 * time limit. When the limit expires without a result, the browser stops checking and
+	 * leaves the iframe or window in place. No download callback is invoked on expiry.
+	 * <p>
+	 * The limit is converted to milliseconds. A positive duration shorter than one
+	 * millisecond is treated as one millisecond.
+	 *
+	 * @param timeout
+	 *            polling time limit, or {@link Duration#ZERO} to disable the limit
+	 * @return this behavior, for method chaining
+	 * @throws IllegalArgumentException
+	 *             if the timeout is null or negative
+	 * @throws ArithmeticException
+	 *             if the timeout cannot be represented in milliseconds as a long
+	 * @since 12.0.0
+	 */
+	public AjaxDownloadBehavior setPollingTimeout(Duration timeout)
+	{
+		Args.notNull(timeout, "timeout");
+		Args.isTrue(!timeout.isNegative(), "Polling timeout must not be negative");
+		pollingTimeoutMillis = timeout.isZero() ? 0 : Math.max(1L, timeout.toMillis());
+		return this;
+	}
+
+	/**
 	 * Identifying name of this behavior.
 	 */
 	private String getName()
@@ -411,23 +471,27 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	 * Mark a resource as complete.
 	 * <p>
 	 * Has to be called from {@link IResource#respond(Attributes)} when downloaded via
-	 * {@link #AjaxDownloadBehavior(IResource)}.
+	 * {@link #AjaxDownloadBehavior(ResourceReference)}.
+	 * <p>
+	 * The download is marked only when the request names a download this behavior initiated in
+	 * the current session; otherwise the response is left as it is.
 	 *
 	 * @param attributes
 	 *            resource attributes
 	 */
 	public static void markCompleted(IResource.Attributes attributes)
 	{
-		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toString();
-
-		((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, CookieDefaults.SameSite.Lax));
+		markCompleted(attributes, CookieDefaults.SameSite.Lax);
 	}
 
 	/**
 	 * Mark a resource as complete.
 	 * <p>
 	 * Has to be called from {@link IResource#respond(Attributes)} when downloaded via
-	 * {@link #AjaxDownloadBehavior(IResource)}.
+	 * {@link #AjaxDownloadBehavior(ResourceReference)}.
+	 * <p>
+	 * The download is marked only when the request names a download this behavior initiated in
+	 * the current session; otherwise the response is left as it is.
 	 *
 	 * @param attributes
 	 *            resource attributes
@@ -437,9 +501,58 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	 */
 	public static void markCompleted(IResource.Attributes attributes, CookieDefaults.SameSite sameSite)
 	{
-		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toString();
+		String cookieName = attributes.getParameters().get(RESOURCE_PARAMETER_NAME).toOptionalString();
 
-		((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, sameSite));
+		if (cookieName != null && isInitiated(cookieName))
+		{
+			((WebResponse)attributes.getResponse()).addCookie(cookie(cookieName, sameSite));
+		}
+	}
+
+	/**
+	 * Remembers a name handed out for a download in the session, so that
+	 * {@link #markCompleted(Attributes, CookieDefaults.SameSite)} accepts it.
+	 */
+	private static void rememberInitiated(Session session, String name)
+	{
+		if (session.isTemporary())
+		{
+			session.bind();
+		}
+
+		// the set is replaced rather than changed, so that a concurrent reader always sees a
+		// complete one and the session store notices the change
+		synchronized (session)
+		{
+			LinkedHashSet<String> names = new LinkedHashSet<>();
+			LinkedHashSet<String> previous = session.getMetaData(INITIATED_NAMES);
+			if (previous != null)
+			{
+				names.addAll(previous);
+			}
+			names.remove(name);
+			names.add(name);
+			while (names.size() > MAX_INITIATED_NAMES)
+			{
+				names.remove(names.iterator().next());
+			}
+			session.setMetaData(INITIATED_NAMES, names);
+		}
+	}
+
+	/**
+	 * @return whether the name was handed out for a download in the session of the current
+	 *         request
+	 */
+	private static boolean isInitiated(String name)
+	{
+		if (Session.exists() == false)
+		{
+			return false;
+		}
+
+		LinkedHashSet<String> names = Session.get().getMetaData(INITIATED_NAMES);
+		return names != null && names.contains(name);
 	}
 
 	private static Cookie cookie(String name, CookieDefaults.SameSite sameSite)
@@ -472,5 +585,13 @@ public class AjaxDownloadBehavior extends AbstractDefaultAjaxBehavior
 	{
 		Args.notNull(sameSite, "sameSite");
 		this.sameSite = sameSite;
+	}
+
+	/**
+	 * Key of {@link AjaxDownloadBehavior#INITIATED_NAMES}.
+	 */
+	private static class InitiatedNamesKey extends MetaDataKey<LinkedHashSet<String>>
+	{
+		private static final long serialVersionUID = 1L;
 	}
 }

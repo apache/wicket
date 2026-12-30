@@ -45,13 +45,16 @@ public class KeyInSessionCryptFactory extends AbstractCryptFactory
 		Session session = Session.get();
 		session.bind();
 
-		SecretKey key = session.getMetaData(KEY);
-		if (key == null)
+		synchronized (session)
 		{
-			key = generateKey(
-				Application.get().getSecuritySettings().getRandomSupplier().getRandom());
-			session.setMetaData(KEY, key);
+			SecretKey key = session.getMetaData(KEY);
+			if (key == null)
+			{
+				key = generateKey(
+					Application.get().getSecuritySettings().getRandomSupplier().getRandom());
+				session.setMetaData(KEY, key);
+			}
+			return key;
 		}
-		return key;
 	}
 }

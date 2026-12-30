@@ -84,10 +84,17 @@ Wicket.Event.add(window, 'domready', function() {
 	// Ajax tests are executed only when run with Web Server
 	if ( !QUnit.isLocal ) {
 
+		let logError;
+
 		module('Wicket.Ajax', {
 			beforeEach: function() {
 				// unsubscribe all global listeners
 				Wicket.Event.unsubscribe();
+				logError = Wicket.Log.error;
+			},
+			afterEach: function() {
+				Wicket.Log.error = logError;
+				delete Wicket.scriptAfterMissing;
 			}
 		});
 
@@ -130,6 +137,91 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert);
 		});
 
+		test('suspendCall() fails once the evaluation is over.', assert => {
+			Wicket.assert = assert;
+			const done = assert.async();
+			assert.expect(3);
+
+			const attrs = {
+				u: 'data/ajax/suspendOutsideEvaluation.xml',
+				sh: [
+					function () {
+						const logError = Wicket.Log.error;
+						const errors = [];
+						Wicket.Log.error = function (message) {
+							errors.push(message);
+						};
+						try {
+							assert.strictEqual(Wicket.Ajax.suspendCall(), undefined,
+								'No suspension outside an evaluation');
+						} finally {
+							Wicket.Log.error = logError;
+						}
+						assert.deepEqual(errors, ["Can't suspend: no Ajax call in process"],
+							'Suspending outside an evaluation is logged');
+						done();
+					}
+				]
+			};
+			execute(attrs, assert, done);
+		});
+
+		test('a script that throws does not stop the next script of its evaluation', assert => {
+			const done = assert.async();
+			const originalOnError = window.onerror;
+			let reportedError;
+			window.onerror = function (message, source, line, column, error) {
+				if (error && error.message === 'Wicket evaluation test') {
+					reportedError = error;
+					return true;
+				}
+				return originalOnError ? originalOnError.apply(this, arguments) : false;
+			};
+
+			execute({
+				u: 'data/ajax/failingEvaluation.xml',
+				sh: [function () {
+					assert.strictEqual(Wicket.evaluationMarker, true, 'The second script ran');
+					window.setTimeout(function () {
+						window.onerror = originalOnError;
+						delete Wicket.evaluationMarker;
+						assert.ok(reportedError, 'The error reached window.onerror');
+						done();
+					}, 10);
+				}]
+			}, assert, done);
+		});
+
+		test('processData publishes data entries in order, after evaluations.', assert => {
+			const done = assert.async();
+			assert.expect(5);
+
+			Wicket.dataTestEvaluated = false;
+			const received = [];
+
+			const attrs = {
+				u: 'data/ajax/dataResponse.xml'
+			};
+
+			const subscriber = function (jqEvent, callAttrs, name, value) {
+				assert.ok(Wicket.dataTestEvaluated, 'Data is published after the evaluations');
+				assert.equal(callAttrs.u, attrs.u, 'Data is published with the attributes of the call');
+				received.push([name, value]);
+			};
+			Wicket.Event.subscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
+
+			attrs.sh = [
+				function () {
+					Wicket.Event.unsubscribe(Wicket.Event.Topic.AJAX_CALL_DATA, subscriber);
+					assert.deepEqual(received, [['first', '{"value":"a]]>b"}'], ['second', 'two']],
+						'All data is published, in order, before the success handlers');
+					done();
+				}
+			];
+
+			execute(attrs, assert, done);
+		});
+
 		test('processComponent, normal case.', assert => {
 			const done = assert.async();
 			assert.expect(2);
@@ -149,6 +241,68 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 
+
+		test('processScript() a script that does not load stops neither its response nor the next call on the channel.', assert => {
+			assert.timeout(5000);
+			assert.expect(9);
+			const done = assert.async();
+			const reported = [];
+			let completed = 0;
+
+			Wicket.Log.error = function() {
+				reported.push(arguments[1]);
+				assert.notOk(Wicket.scriptAfterMissing, 'The next script waits');
+			};
+
+			const attributes = {
+				u: 'data/ajax/missingScript.xml',
+				c: 'componentToReplace',
+				ch: 'missingScript|s',
+				sh: [
+					function() {
+						assert.equal(document.getElementById('componentToReplace').textContent, 'new body', 'The component must be replaced');
+						assert.ok(Wicket.scriptAfterMissing, 'The next script is executed');
+						assert.notOk(document.querySelector('script[src="data/doesNotExist.js"]'), 'The element is removed');
+						// the next call has to do both again
+						document.getElementById('componentToReplace').textContent = 'old body';
+						delete Wicket.scriptAfterMissing;
+					}
+				],
+				coh: [
+					function() {
+						completed++;
+						if (completed === 2) {
+							assert.deepEqual(reported, ['data/doesNotExist.js', 'data/doesNotExist.js'], 'Both calls request the script');
+							done();
+						}
+					}
+				]
+			};
+			// the second call waits in the queue of the channel for the first one
+			execute(attributes, assert, done);
+			execute(attributes, assert, done);
+		});
+
+		test('a request names the nonce of the document.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			execute({
+				u: 'data/ajax/componentId.xml',
+				c: 'componentToReplace',
+				bsh: [
+					function(attributes, xhr, settings) {
+						assert.equal(settings.headers['Wicket-Ajax-Nonce'], 'documentNonce');
+					}
+				],
+				sh: [
+					function() {
+						assert.equal(document.getElementById('componentToReplace').textContent, 'new body');
+						done();
+					}
+				]
+			}, assert, done);
+		});
 
 		test('processComponent() but the old component doesn\'t exist.', assert => {
 			const done = assert.async();
@@ -276,6 +430,39 @@ Wicket.Event.add(window, 'domready', function() {
 			Wicket.Event.fire(window, "event2");
 		});
 
+
+		// a behavior on a page renders no component id
+		test('listen on the children of a page.', assert => {
+			assert.expect(1);
+
+			const fixture = document.getElementById('qunit-fixture');
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'delegated';
+			fixture.appendChild(button);
+
+			const attrs = {
+				u: 'data/ajax/nonWicketResponse.json',
+				e: 'click',
+				sel: '.delegated',
+				ih: [
+					function() {
+						assert.ok(true, 'a click on a child of the page starts the call');
+					}
+				],
+				pre: [
+					function() {
+						return false;
+					}
+				]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+
+			button.click();
+
+			Wicket.Event.remove(window, 'click');
+		});
 
 		test('throttle execution.', assert => {
 			const done = assert.async();
@@ -726,6 +913,187 @@ Wicket.Event.add(window, 'domready', function() {
 
 				Wicket.Event.unsubscribe();
 			});
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('dynamic parameters that are not functions are not sent.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			const attrs = {
+				u: 'data/ajax/nonExisting.json',
+				e: 'event1',
+				m: 'get',
+				dt: 'json', // datatype
+				wr: false, // not Wicket's <ajax-response>
+				dep: [
+					'return { "one": 1 };',
+					function() {return { "two": 2 }; }
+				]
+			};
+
+			Wicket.Event.subscribe('/ajax/call/beforeSend', function(jqEvent, attributes, jqXHR, settings) {
+				assert.equal(settings.url.indexOf('one=1'), -1, 'Parameter "one" is not sent');
+				assert.ok(settings.url.indexOf('two=2') > 0, 'Parameter "two" with value "2" is found');
+				done();
+
+				Wicket.Event.unsubscribe();
+			});
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('call listeners that are not functions are ignored.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			const logError = Wicket.Log.error;
+			const ignored = [];
+			Wicket.Log.error = function(message, listener) {
+				// a call of an earlier test may still fail here
+				if (message.indexOf('Ajax call listener') === 0) {
+					ignored.push(listener);
+				}
+			};
+			window.compiledListeners = [];
+
+			const attrs = {
+				u: 'data/ajax/emptyAjaxResponse.xml',
+				e: 'event1',
+				bh: ['window.compiledListeners.push("before");'],
+				bsh: ['window.compiledListeners.push("beforeSend");'],
+				ah: ['window.compiledListeners.push("after");'],
+				sh: ['window.compiledListeners.push("success");'],
+				coh: ['window.compiledListeners.push("complete");'],
+				dh: [
+					'window.compiledListeners.push("done");',
+					function() {
+						Wicket.Log.error = logError;
+
+						assert.deepEqual(window.compiledListeners, [], 'No string is executed');
+						assert.deepEqual(ignored, [].concat(attrs.bh, attrs.bsh, attrs.ah, attrs.sh, attrs.coh, attrs.dh[0]), 'Every string is reported');
+						delete window.compiledListeners;
+						done();
+					}
+				]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('empty call listeners and dynamic parameters are not reported.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			const logError = Wicket.Log.error;
+			const reported = [];
+			Wicket.Log.error = function(message, entry) {
+				// a call of an earlier test may still fail here
+				if (message.indexOf('is not a function') > 0) {
+					reported.push(entry);
+				}
+			};
+
+			// as in [condition ? listener : null] and [condition && listener]
+			const empty = [null, undefined, '', false];
+			const attrs = {
+				u: 'data/ajax/emptyAjaxResponse.xml',
+				e: 'event1',
+				dep: empty,
+				bh: empty,
+				bsh: empty,
+				ah: empty,
+				sh: empty.concat(function() {
+					assert.ok(true, 'The listener after them is called');
+				}),
+				coh: empty,
+				dh: empty.concat(function() {
+					Wicket.Log.error = logError;
+
+					assert.deepEqual(reported, [], 'No empty entry is reported');
+					done();
+				})
+			};
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('empty preconditions do not stop the call.', assert => {
+			const done = assert.async();
+			assert.expect(3);
+
+			const consoleError = console.error;
+			const reported = [];
+			console.error = function(message, precondition) {
+				if (String(message).indexOf('Ajax precondition') === 0) {
+					reported.push(precondition);
+				}
+			};
+
+			const attrs = {
+				u: 'data/ajax/emptyAjaxResponse.xml',
+				e: 'event1',
+				// as in [condition ? check : null] and [condition && check]
+				pre: [null, undefined, '', false, function() {
+					assert.ok(true, 'The precondition after them is checked');
+					return true;
+				}],
+				bsh: [function() {
+					assert.ok(true, 'beforeSend handler is called');
+				}],
+				dh: [function() {
+					console.error = consoleError;
+
+					assert.deepEqual(reported, [], 'No empty entry is reported');
+					done();
+				}]
+			};
+
+			Wicket.Ajax.ajax(attrs);
+			Wicket.Event.fire(window, "event1");
+			Wicket.Event.remove(window, "event1");
+		});
+
+		test('a precondition that is not a function stops the call.', assert => {
+			const done = assert.async();
+			assert.expect(1);
+
+			const logEnabled = Wicket.Log.enabled;
+			const consoleError = console.error;
+			const reported = [];
+			Wicket.Log.enabled = false; // as in production
+			console.error = function(message, precondition) {
+				if (String(message).indexOf('Ajax precondition') === 0) {
+					reported.push(precondition);
+				}
+			};
+
+			const attrs = {
+				u: 'data/ajax/nonExisting.json',
+				e: 'event1',
+				dt: 'json', // datatype
+				wr: false, // not Wicket's <ajax-response>
+				pre: ['return true;'],
+				bsh: [function() {
+					assert.ok(false, 'beforeSend handlers should not be called');
+				}],
+				dh: [function() {
+					Wicket.Log.enabled = logEnabled;
+					console.error = consoleError;
+
+					assert.deepEqual(reported, attrs.pre, 'The string is reported in the console');
+					done();
+				}]
+			};
 
 			Wicket.Ajax.ajax(attrs);
 			Wicket.Event.fire(window, "event1");
@@ -1472,6 +1840,62 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 		
+		test('redirect() refuses a javascript: URL.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			const urls = [
+				'javascript:window.redirectedToScript=1',
+				'JaVaScRiPt:window.redirectedToScript=1',
+				' \u0001javascript:window.redirectedToScript=1',
+				'java\tscr\nipt:window.redirectedToScript=1',
+				'javascript://host/%0awindow.redirectedToScript=1'
+			];
+			assert.expect(urls.length);
+
+			const next = function() {
+				if (urls.length === 0) {
+					done();
+					return;
+				}
+				const url = urls.shift();
+				delete window.redirectedToScript;
+				Wicket.Ajax.redirect(url);
+				// a browser runs a javascript: URL in a later task
+				setTimeout(function() {
+					assert.equal(window.redirectedToScript, undefined, 'No script is run for ' + JSON.stringify(url));
+					next();
+				}, 50);
+			};
+			next();
+		});
+
+		test('redirect() refuses a javascript: URL when an element hides a property of the document.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			assert.expect(2);
+			const img = document.createElement('img');
+			img.name = 'baseURI';
+			document.body.appendChild(img);
+			assert.equal(document.baseURI, img, 'The element hides document.baseURI');
+
+			delete window.redirectedToScript;
+			Wicket.Ajax.redirect('javascript:window.redirectedToScript=1');
+			setTimeout(function() {
+				img.remove();
+				assert.equal(window.redirectedToScript, undefined, 'No script is run');
+				done();
+			}, 50);
+		});
+
+		test('redirect() still follows other URLs.', assert => {
+			const originalHash = window.location.hash;
+
+			Wicket.Ajax.redirect('#javascript:redirected');
+
+			assert.equal(window.location.hash, '#javascript:redirected', 'A relative URL is followed');
+			window.location.hash = originalHash;
+		});
+
 		var metaByName = function(name) {
 			return document.querySelectorAll('head meta[name="' + name + '"]');
 		};

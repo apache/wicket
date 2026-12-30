@@ -38,6 +38,10 @@ public interface IResponseFilter
 	 * filter or returned to the real output itself.
 	 * 
 	 * A filter may alter the response buffer and return the response buffer itself.
+	 * <p>
+	 * <b>The returned buffer is sent as is, without escaping.</b> Anything a filter adds to it that
+	 * comes from user input or other dynamic content must be escaped by the filter.
+	 * </p>
 	 * 
 	 * @param responseBuffer
 	 *            The response buffer to be filtered

@@ -29,6 +29,32 @@ email.add(EmailAddressValidator.getInstance());
 
 Wicket comes with a set of built-in validators that should suit most of our needs. We will see them later in this chapter.
 
+=== Labeling form fields with wicket:for
+
+Use `wicket:for` on an HTML `<label>` to associate it with a Wicket form field.
+Set its value to the field's component ID. In this example, both the label and
+the input refer to the `name` field.
+
+[source,html]
+----
+<label wicket:for="name"><wicket:label>Name</wicket:label>:</label>
+<input wicket:id="name" type="text"/>
+----
+
+Wicket renders an HTML `for` attribute on the label that matches the input's
+HTML `id`. This lets users click the label to focus the input.
+
+The `<wicket:label>` tag displays the field's label text. For example, a label
+model set with `setLabel(Model.of("First Name"))` displays “First Name”. If the
+model provides no text, Wicket looks for a localized label using the field's
+component ID as the resource key. In this example, if neither source provides
+text, Wicket displays “Name” from the body of `<wicket:label>`.
+
+Use a colon-separated component path in `wicket:for` when the field is nested
+in another container. Use `..` to refer to a parent container. Wicket adds
+the CSS classes `required`, `error`, and `disabled` by default when the field
+is required, has failed validation, or is disabled, respectively.
+
 === Feedback messages and localization
 
 Wicket generates a feedback message for each field that doesn't satisfy one of its validation rules. For example the message generated when a required field is left empty is the following
@@ -97,7 +123,7 @@ _The value of '${label}' is not a valid email address._
 
 ==== UrlValidator
 
-Checks if input is a valid URL. We can specify in the constructor which protocols are allowed (http://, https://, and ftp://).
+Checks if input is a valid URL. We can specify in the constructor which protocols are allowed (http://, https://, and ftp://). Protocols are case-insensitive, so HTTP:// is accepted like http://.
 
 *Message:*
 
@@ -230,7 +256,7 @@ So far we have considered just the error messages generated during validation st
 
 Each of these methods corresponds to a level of severity for the message. The list above is sorted by increasing level of severity.
 
-In the example seen in the previous paragraph we have a form which uses success method to notify user when the inserted username is valid. Inside this form there are two FeedbackPanel components: one to display the error message produced by custom validator and the other one to display the success message. The code of the example page is the following:
+In the example seen in the previous paragraph we have a form which uses success method to notify user when the inserted username is valid. Inside this form there are two FeedbackPanel components: one to display the error message produced by custom validator and the other one to display the success message. The CSS classes _success_ and _error_ color the messages in a stylesheet of the page. The code of the example page is the following:
 
 *HTML:*
 
@@ -242,9 +268,9 @@ In the example seen in the previous paragraph we have a form which uses success 
 		<br/>
 		<input type="submit"/>
 	</form>
-	<div style="color:green" wicket:id="successMessage">
+	<div class="success" wicket:id="successMessage">
 	</div>
-	<div style="color:red" wicket:id="feedbackMessage">
+	<div class="error" wicket:id="feedbackMessage">
 	</div>
 </body>
 ----

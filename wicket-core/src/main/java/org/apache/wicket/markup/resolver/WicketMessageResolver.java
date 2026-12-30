@@ -81,6 +81,16 @@ import org.slf4j.LoggerFactory;
  * 
  * If variables are not found via child component, the search will continue with the parents
  * container model object and if still not found with the parent container itself.
+ * <p>
+ * The text of the properties file, and a value found in the model or on the parent container, are
+ * escaped with {@link Strings#escapeMarkup(CharSequence)}. The output of a child component is
+ * inserted as the component rendered it, because a component escapes its own output.
+ * <p>
+ * {@code escape="false"} on the tag writes the message to the markup as is, <b>without
+ * escaping</b>, so markup in the properties file is rendered as markup. <b>This includes a value
+ * found in the model or on the parent container</b>: use a child component for every value that is
+ * not fully trusted. Leaving the attribute out, or leaving it empty, keeps the escaping.
+ * </p>
  * 
  * It is possible to switch between logging a warning and throwing an exception if either the
  * property key/value or any of the variables can not be found.
@@ -111,7 +121,9 @@ public class WicketMessageResolver implements IComponentResolver
 	public static final String KEY_ATTRIBUTE = "key";
 
 	/**
-	 * The name of the attribute that defines whether the resource value should be HTML escaped
+	 * The name of the attribute that defines whether the resource value, and the values it takes
+	 * from the model or the parent container, should be HTML escaped. It defaults to {@code true}.
+	 * With {@code false} the message is written as markup.
 	 */
 	public static final String ESCAPE_ATTRIBUTE = "escape";
 
@@ -132,7 +144,9 @@ public class WicketMessageResolver implements IComponentResolver
 						"Wrong format of <wicket:message key='xxx'>: attribute 'key' is missing");
 				}
 
-				boolean escape = attributes.getBoolean(ESCAPE_ATTRIBUTE);
+				String escapeAttribute = attributes.getString(ESCAPE_ATTRIBUTE);
+				boolean escape = Strings.isEmpty(escapeAttribute) ||
+					Strings.isTrue(escapeAttribute);
 
 				final String id = wtag.getId();
 				MessageContainer label = new MessageContainer(id, messageKey, escape);
@@ -257,12 +271,17 @@ public class WicketMessageResolver implements IComponentResolver
 
 			final Map<String, Object> variablesReplaced = new HashMap<String, Object>();
 
+			final String template = escapeValue ? Strings.escapeMarkup(value).toString() : value;
+
 			// Replace all ${var} within the property value with real values
-			CharSequence text = new MapVariableInterpolator(value, childTags)
+			CharSequence text = new MapVariableInterpolator(template, childTags)
 			{
 				@Override
-				protected String getValue(final String variableName)
+				protected String getValue(final String templateName)
 				{
+					final String variableName = escapeValue
+						? Strings.unescapeMarkup(templateName).toString() : templateName;
+
 					// First check if a child tag with the same id exists.
 					String value = super.getValue(variableName);
 
@@ -270,14 +289,12 @@ public class WicketMessageResolver implements IComponentResolver
 					if (value != null)
 					{
 						variablesReplaced.put(variableName, null);
+						return value;
 					}
 
 					// If not, try to resolve the name with containers model data
-					if (value == null)
-					{
-						value = Strings.toString(PropertyResolver.getValue(variableName,
-							getParent().getDefaultModelObject()));
-					}
+					value = Strings.toString(PropertyResolver.getValue(variableName,
+						getParent().getDefaultModelObject()));
 
 					// If still not found, try the component itself
 					if (value == null)
@@ -305,14 +322,9 @@ public class WicketMessageResolver implements IComponentResolver
 						}
 					}
 
-					return value;
+					return escapeValue ? Strings.escapeMarkup(value).toString() : value;
 				}
 			}.toString();
-
-			if (escapeValue) 
-			{
-				text = Strings.escapeMarkup(text);
-			}
 
 			getResponse().write(text);
 

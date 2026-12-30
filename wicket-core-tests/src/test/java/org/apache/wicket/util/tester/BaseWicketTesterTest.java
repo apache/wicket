@@ -17,10 +17,17 @@
 package org.apache.wicket.util.tester;
 
 import org.apache.wicket.Component;
+import org.apache.wicket.ajax.AbstractDefaultAjaxBehavior;
+import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.mock.MockApplication;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BaseWicketTesterTest {
 
@@ -200,6 +207,75 @@ class BaseWicketTesterTest {
 		SoftAssertions.assertSoftly(sa -> {
 			sa.assertThat(components).isEmpty();
 		});
+	}
+
+	@Test
+	void executeBehavior_whenSingleMatchingBehavior_executesBehavior() {
+		// Arrange
+		var executed = new AtomicBoolean(false);
+		var cut = new DemoPanel("id");
+		cut.add(new AbstractDefaultAjaxBehavior() {
+			@Override
+			protected void respond(AjaxRequestTarget target) {
+				executed.set(true);
+			}
+		});
+		tester.startComponentInPage(cut);
+
+		// Act
+		tester.executeBehavior(cut, AbstractDefaultAjaxBehavior.class);
+
+		// Assert
+		assertThat(executed).isTrue();
+	}
+
+	@Test
+	void executeBehavior_whenNoMatchingBehavior_failsWithClearMessage() {
+		// Arrange
+		var cut = new DemoPanel("id");
+		tester.startComponentInPage(cut);
+
+		// Act & Assert
+		assertThatThrownBy(() -> tester.executeBehavior(cut, AbstractDefaultAjaxBehavior.class))
+				.isInstanceOf(AssertionError.class)
+				.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
+				.hasMessageContaining(cut.getPageRelativePath());
+	}
+
+	@Test
+	void executeBehavior_whenMultipleMatchingBehaviors_failsWithClearMessage() {
+		// Arrange
+		var cut = new DemoPanel("id");
+		cut.add(new AbstractDefaultAjaxBehavior() {
+			@Override
+			protected void respond(AjaxRequestTarget target) {
+			}
+		});
+		cut.add(new AbstractDefaultAjaxBehavior() {
+			@Override
+			protected void respond(AjaxRequestTarget target) {
+			}
+		});
+		tester.startComponentInPage(cut);
+
+		// Act & Assert
+		assertThatThrownBy(() -> tester.executeBehavior(cut, AbstractDefaultAjaxBehavior.class))
+				.isInstanceOf(AssertionError.class)
+				.hasMessageContaining("Multiple behaviors (2)")
+				.hasMessageContaining(AbstractDefaultAjaxBehavior.class.getName())
+				.hasMessageContaining(cut.getPageRelativePath());
+	}
+
+	@Test
+	void executeBehavior_whenNullArguments_throwsIllegalArgumentException() {
+		// Arrange
+		var cut = new DemoPanel("id");
+
+		// Act & Assert
+		assertThatThrownBy(() -> tester.executeBehavior(null, AbstractDefaultAjaxBehavior.class))
+				.isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> tester.executeBehavior(cut, null))
+				.isInstanceOf(IllegalArgumentException.class);
 	}
 
 }

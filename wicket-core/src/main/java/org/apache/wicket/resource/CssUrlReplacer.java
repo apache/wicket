@@ -28,6 +28,7 @@ import org.apache.wicket.request.Url;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.PackageResourceReference;
 import org.apache.wicket.util.image.ImageUtil;
+import org.apache.wicket.util.string.Strings;
 
 /**
  * This compressor is used to replace URLs within CSS files with URLs created from
@@ -78,6 +79,11 @@ public class CssUrlReplacer implements IScopeAwareTextResourceProcessor, ICssCom
 
 	/**
 	 * Replaces the URLs of CSS resources with Wicket representatives.
+	 * <p>
+	 * When the {@code embedBase64} query parameter is used, the image content is embedded
+	 * directly in the CSS as a data URI. The image resource is not requested separately,
+	 * so its resource authorization is not checked. Access to the image is governed by
+	 * access to the containing CSS resource.
 	 */
 	@Override
 	public String process(String input, Class<?> scope, String name)
@@ -118,6 +124,8 @@ public class CssUrlReplacer implements IScopeAwareTextResourceProcessor, ICssCom
 				// relativize against the url for the containing CSS file
 				Url cssUrlCopy = new Url(cssUrl);
 				cssUrlCopy.resolveRelative(imageCandidateUrl);
+				String fragment = cssUrlCopy.getFragment();
+				cssUrlCopy.setFragment(null);
 
 				// if the image should be processed as URL or base64 embedded
 				if (cssUrlCopy.getQueryString() != null
@@ -141,6 +149,10 @@ public class CssUrlReplacer implements IScopeAwareTextResourceProcessor, ICssCom
 					PackageResourceReference imageReference = new PackageResourceReference(scope,
 						cssUrlCopy.toString());
 					processedUrl = cycle.urlFor(imageReference, null);
+					if (Strings.isEmpty(fragment) == false)
+					{
+						processedUrl = processedUrl + "#" + fragment;
+					}
 				}
 
 			}

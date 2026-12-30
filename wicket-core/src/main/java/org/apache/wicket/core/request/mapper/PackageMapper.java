@@ -69,6 +69,12 @@ public class PackageMapper extends AbstractBookmarkableMapper
 	private final PackageName packageName;
 
 	/**
+	 * whether pages in subpackages of {@link #packageName} are included when encoding and decoding
+	 * URLs
+	 */
+	private boolean includeSubpackages = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param packageName
@@ -94,12 +100,45 @@ public class PackageMapper extends AbstractBookmarkableMapper
 		this.packageName = packageName;
 	}
 
+	/**
+	 * Returns whether pages in subpackages of the mounted package are included when encoding and
+	 * decoding URLs.
+	 *
+	 * @return {@code true} if subpackages are included, {@code false} otherwise (default)
+	 * @since 10.13.0
+	 */
+	public boolean isIncludeSubpackages()
+	{
+		return includeSubpackages;
+	}
+
+	/**
+	 * Sets whether pages in subpackages of the mounted package are included when encoding and
+	 * decoding URLs.
+	 * <p>
+	 * When set to {@code true}, every non-abstract page class anywhere below the mounted package
+	 * becomes reachable through this mount, and the mapper also generates URLs for those pages, ahead
+	 * of mappers that were mounted before it. When {@code false} (the default), only pages directly
+	 * in the mounted package are matched.
+	 *
+	 * @param includeSubpackages
+	 *            {@code true} to include subpackages, {@code false} to match only pages directly in
+	 *            the mounted package
+	 * @return {@code this} for chaining
+	 * @since 10.13.0
+	 */
+	public PackageMapper setIncludeSubpackages(boolean includeSubpackages)
+	{
+		this.includeSubpackages = includeSubpackages;
+		return this;
+	}
+
 	@Override
 	protected Url buildUrl(UrlInfo info)
 	{
 		Class<? extends IRequestablePage> pageClass = info.getPageClass();
-		PackageName pageClassPackageName = PackageName.forClass(pageClass);
-		if (pageClassPackageName.equals(packageName))
+		String packageRelativeClassName = getPackageRelativeClassName(pageClass);
+		if (packageRelativeClassName != null && checkPageClass(pageClass))
 		{
 			Url url = new Url();
 			for (String s : mountSegments)
@@ -107,15 +146,7 @@ public class PackageMapper extends AbstractBookmarkableMapper
 				url.getSegments().add(s);
 			}
 
-			String fullyQualifiedClassName = pageClass.getName();
-			String packageRelativeClassName = fullyQualifiedClassName;
-			int packageNameLength = packageName.getName().length();
-			if (packageNameLength > 0)
-			{
-				packageRelativeClassName = fullyQualifiedClassName.substring(packageNameLength + 1);
-			}
-			packageRelativeClassName = transformForUrl(packageRelativeClassName);
-			url.getSegments().add(packageRelativeClassName);
+			url.getSegments().add(transformForUrl(packageRelativeClassName));
 			encodePageComponentInfo(url, info.getPageComponentInfo());
 
 			PageParameters copy = newPageParameters();
@@ -163,11 +194,17 @@ public class PackageMapper extends AbstractBookmarkableMapper
 			}
 
 			className = transformFromUrl(className);
+			if (isInExcludedSubpackage(className))
+			{
+				return null;
+			}
 			String fullyQualifiedClassName = packageName.getName() + '.' + className;
 			Class<? extends IRequestablePage> pageClass = getPageClass(fullyQualifiedClassName);
 
-			if (pageClass != null && Modifier.isAbstract(pageClass.getModifiers()) == false &&
-				IRequestablePage.class.isAssignableFrom(pageClass))
+			if (pageClass != null &&
+				Modifier.isAbstract(pageClass.getModifiers()) == false &&
+				IRequestablePage.class.isAssignableFrom(pageClass) &&
+				checkPageClass(pageClass))
 			{
 				// extract the PageParameters from URL if there are any
 				Url urlWithoutPageSegment = new Url(url);
@@ -245,6 +282,45 @@ public class PackageMapper extends AbstractBookmarkableMapper
 			return false;
 		}
 		PackageName pageClassPackageName = PackageName.forClass(pageClass);
-		return packageName.equals(pageClassPackageName);
+		if (packageName.equals(pageClassPackageName))
+		{
+			return true;
+		}
+		if (!includeSubpackages)
+		{
+			return false;
+		}
+		String basePackage = packageName.getName();
+		return basePackage.isEmpty() ||
+			pageClassPackageName.getName().startsWith(basePackage + '.');
+	}
+
+	/**
+	 * @return the name of the class relative to the mounted package, or {@code null} if the class
+	 *         is not in a package this mapper covers
+	 */
+	private String getPackageRelativeClassName(Class<?> pageClass)
+	{
+		String className = pageClass.getName();
+		String basePackage = packageName.getName();
+		String packageRelativeClassName;
+		if (basePackage.isEmpty())
+		{
+			packageRelativeClassName = className;
+		}
+		else if (className.startsWith(basePackage + '.'))
+		{
+			packageRelativeClassName = className.substring(basePackage.length() + 1);
+		}
+		else
+		{
+			return null;
+		}
+		return isInExcludedSubpackage(packageRelativeClassName) ? null : packageRelativeClassName;
+	}
+
+	private boolean isInExcludedSubpackage(String packageRelativeClassName)
+	{
+		return !includeSubpackages && packageRelativeClassName.indexOf('.') >= 0;
 	}
 }

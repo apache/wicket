@@ -26,15 +26,17 @@ To generate its children, ListView calls its abstract method populateItem(ListIt
 ----
 ...
 	<body>
-		<div id="bd" style="display: table;">
-			<div wicket:id="persons" style="display: table-row;">
-				<div style="display: table-cell;"><b>Full name: </b></div>
-				<div wicket:id="fullName" style="display: table-cell;"></div>
+		<div id="bd" class="table">
+			<div wicket:id="persons" class="row">
+				<div class="cell"><b>Full name: </b></div>
+				<div wicket:id="fullName" class="cell"></div>
 			</div>
 		</div>
 	</body>
 ...
 ----
+
+The CSS classes _table_, _row_ and _cell_ set the _display_ property to _table_, _table-row_ and _table-cell_ in a stylesheet of the page.
 
 *Java Code (Page Constructor):*
 [source,java]
@@ -57,6 +59,26 @@ public HomePage(final PageParameters parameters) {
 image::./img/simple-listview-screenshot.png[]
 
 In this example we have displayed the full name of two Person's instances. The most interesting part of the code is the implementation of method populateItem where parameter item is the current child component created by ListView and its model contains the corresponding element of the list. Please note that inside populateItem we must add nested components to the _item_ object and not directly to the _ListView_.
+
+=== Repeating multiple table rows with wicket:container
+
+Use `<wicket:container>` to bind a single `ListView` to a group of rows. A `<tbody>` can contain `<tr>` elements directly, so the template uses a Wicket tag to group the rows without introducing an HTML wrapper such as `<span>`.
+
+[source,html]
+----
+<table wicket:id="results">
+    <tbody>
+        <wicket:container wicket:id="entries">
+            <tr><td>Summary</td></tr>
+            <tr><td>Details</td></tr>
+        </wicket:container>
+    </tbody>
+</table>
+----
+
+Bind the `ListView` with ID `entries` inside a `WebMarkupContainer` with ID `results`. Wicket renders the two rows for each list item. With the default deployment configuration, Wicket strips the `<wicket:container>` tags and leaves the rows directly inside `<tbody>`.
+
+Ajax needs a rendered HTML element to replace, so a stripped `<wicket:container>` cannot serve as the replacement target. Wicket does not support adding a `ListView` directly to the Ajax request target. To refresh the rows with Ajax, call `setOutputMarkupId(true)` on the `results` component and add it to the `AjaxRequestTarget` to replace the whole table.
 
 === ListView and Form
 

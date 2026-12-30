@@ -34,6 +34,5 @@ class CdiShutdownCleaner implements IApplicationListener
 	public void onBeforeDestroyed(Application application)
 	{
 		NonContextual.of(application).preDestroy(application);
-		NonContextual.undeploy();
 	}
 }

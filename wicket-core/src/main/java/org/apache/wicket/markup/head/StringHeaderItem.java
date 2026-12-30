@@ -24,6 +24,12 @@ import org.apache.wicket.util.lang.Args;
 
 /**
  * Free form {@code HeaderItem}. No checks are performed on what is added to the header.
+ * <p>
+ * <b>The string is written to the &lt;head&gt; as is, without escaping.</b> Any part of it that
+ * comes from user input or other dynamic content must be escaped by the caller, for example with
+ * {@link org.apache.wicket.util.string.Strings#escapeMarkup(CharSequence)
+ * Strings#escapeMarkup(CharSequence)}.
+ * </p>
  * 
  * @author papegaaij
  */
@@ -33,7 +39,7 @@ public class StringHeaderItem extends HeaderItem
 	 * Creates a {@link StringHeaderItem} for the snippet.
 	 * 
 	 * @param string
-	 *            string to be rendered to head
+	 *            string to be rendered to head as is, without escaping
 	 * 
 	 * @return A newly created {@link StringHeaderItem}.
 	 */
@@ -48,6 +54,7 @@ public class StringHeaderItem extends HeaderItem
 	 * Construct.
 	 * 
 	 * @param string
+	 *            string to be rendered to head as is, without escaping
 	 */
 	public StringHeaderItem(CharSequence string)
 	{

@@ -16,12 +16,14 @@
  */
 package org.apache.wicket.examples.websocket.charts;
 
+import org.apache.wicket.markup.head.CssHeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.panel.Panel;
+import org.apache.wicket.request.resource.CssResourceReference;
 
 /**
- * A panel that initializes a Google Line chart and uses WebSocketBehavior to register an asynchronous
+ * A panel that shows a line chart and uses WebSocketBehavior to register an asynchronous
  * task that will push some data through the web socket connection.
  */
 public class WebSocketChart extends Panel
@@ -35,6 +37,8 @@ public class WebSocketChart extends Panel
 	public void renderHead(IHeaderResponse response)
 	{
 		super.renderHead(response);
+		response.render(CssHeaderItem
+			.forReference(new CssResourceReference(WebSocketChart.class, "charts.css")));
 		response.render(JavaScriptHeaderItem.forReference(new ChartsResourceReference()));
 	}
 

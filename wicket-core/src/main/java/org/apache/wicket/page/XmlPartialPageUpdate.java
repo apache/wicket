@@ -57,7 +57,7 @@ public class XmlPartialPageUpdate extends PartialPageUpdate
 	protected void writeComponent(Response response, String markupId, CharSequence contents)
 	{
 		response.write("<component id=\"");
-		response.write(markupId);
+		response.write(Strings.escapeMarkup(markupId));
 		response.write("\" ><![CDATA[");
 		response.write(encode(contents));
 		response.write("]]></component>");
@@ -85,6 +85,16 @@ public class XmlPartialPageUpdate extends PartialPageUpdate
 	protected void writeEvaluation(Response response, CharSequence contents)
 	{
 		writeHeaderContribution(response, "evaluate", contents);
+	}
+
+	@Override
+	protected void writeData(Response response, String name, CharSequence value)
+	{
+		response.write("<data name=\"");
+		response.write(Strings.escapeMarkup(name));
+		response.write("\"><![CDATA[");
+		response.write(encode(value));
+		response.write("]]></data>");
 	}
 
 	private void writeHeaderContribution(Response response, String elementName, CharSequence contents)

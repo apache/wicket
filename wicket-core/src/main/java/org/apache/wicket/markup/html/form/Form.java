@@ -16,9 +16,11 @@
  */
 package org.apache.wicket.markup.html.form;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +39,7 @@ import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.behavior.Behavior;
 import org.apache.wicket.core.util.string.CssUtils;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.event.IEvent;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupStream;
@@ -558,7 +561,7 @@ public class Form<T> extends WebMarkupContainer
 			buffer.append(String.format(
 				trustedTypes ? "document.getElementById('%s').innerHTML = Wicket.TrustedTypes.html('"
 					: "document.getElementById('%s').innerHTML = '",
-				root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)));
+				JavaScriptUtils.escapeQuotes(root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX))));
 
 			// parameter must be sent as hidden field, as it would be ignored in the action URL
 			int i = action.indexOf('?');
@@ -571,7 +574,8 @@ public class Form<T> extends WebMarkupContainer
 
 			buffer.append(trustedTypes ? "');" : "';");
 		}
-		buffer.append(String.format("var f = document.getElementById('%s');", root.getMarkupId()));
+		buffer.append(String.format("var f = document.getElementById('%s');",
+			JavaScriptUtils.escapeQuotes(root.getMarkupId())));
 		buffer.append(String.format("f.action='%s';", action));
 		buffer.append(
 			"if (Wicket.Event.triggerSubmit(f)) { HTMLFormElement.prototype.submit.call(f); }");
@@ -581,7 +585,7 @@ public class Form<T> extends WebMarkupContainer
 	private boolean isTrustedTypesEnabled()
 	{
 		return getApplication() instanceof WebApplication application
-			&& application.getCspSettings().isTrustedTypesEnabled();
+			&& application.getPageCspSettings().isTrustedTypesEnabled();
 	}
 
 	/**
@@ -608,14 +612,15 @@ public class Form<T> extends WebMarkupContainer
 		String param = submitter.getInputName() + "=x";
 
 		AppendingStringBuffer buffer = new AppendingStringBuffer();
-		buffer.append(String.format("var f = document.getElementById('%s');", root.getMarkupId()));
+		buffer.append(String.format("var f = document.getElementById('%s');",
+			JavaScriptUtils.escapeQuotes(root.getMarkupId())));
 		boolean trustedTypes = isTrustedTypesEnabled();
 		buffer.append(String.format(
 			trustedTypes
 				? "var h = document.getElementById('%s');"
 					+ "h.innerHTML = Wicket.TrustedTypes.html(h.innerHTML + '"
 				: "document.getElementById('%s').innerHTML += '",
-			root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)));
+			JavaScriptUtils.escapeQuotes(root.getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX))));
 		writeParamsAsHiddenFields(new String[] {param}, buffer);
 		buffer.append(trustedTypes ? "');" : "';");
 
@@ -780,6 +785,8 @@ public class Form<T> extends WebMarkupContainer
 	@Override
 	public final void onRequest()
 	{
+		// the submitter is looked up among configured components, as onConfigure() may replace it
+		configureForSubmit();
 		onFormSubmitted(findSubmitter());
 	}
 
@@ -833,6 +840,8 @@ public class Form<T> extends WebMarkupContainer
 				}
 			}
 		}
+
+		configureForSubmit();
 
 		checkSubmittingComponent(submitter);
 
@@ -893,8 +902,89 @@ public class Form<T> extends WebMarkupContainer
 	}
 
 	/**
+	 * Configures the components a submission of this form reads, if the page has never been
+	 * rendered.
+	 * <p>
+	 * These are the form components, nested forms and other {@link IFormModelUpdateListener}s of
+	 * this form, and every {@link IFormSubmittingComponent} on the page that submits it. Each is
+	 * configured along with its parents, from the page down, up to the first component that is not
+	 * visible. {@link org.apache.wicket.core.request.handler.ListenerRequestHandler} resets the
+	 * page once the listener has run, so that the render configures it again.
+	 */
+	private void configureForSubmit()
+	{
+		final Page page = getPage();
+		if (page.getRenderCount() != 0)
+		{
+			return;
+		}
+
+		final boolean frozen = page.setFreezePageId(true);
+		try
+		{
+			configureHierarchy(this);
+
+			visitChildren(new IVisitor<Component, Void>()
+			{
+				@Override
+				public void component(final Component component, final IVisit<Void> visit)
+				{
+					if (component instanceof FormComponent || component instanceof Form ||
+						component instanceof IFormModelUpdateListener)
+					{
+						configureHierarchy(component);
+					}
+				}
+			});
+
+			// submitting components may sit outside the form and refer to it
+			page.visitChildren(IFormSubmittingComponent.class, new IVisitor<Component, Void>()
+			{
+				@Override
+				public void component(final Component component, final IVisit<Void> visit)
+				{
+					final Form<?> form = ((IFormSubmittingComponent)component).getForm();
+					if ((form != null) && (form.getRootForm() == Form.this))
+					{
+						configureHierarchy(component);
+					}
+				}
+			});
+		}
+		finally
+		{
+			page.setFreezePageId(frozen);
+		}
+	}
+
+	/**
+	 * Configures a component and its parents from the page down, up to the first one that is not
+	 * visible.
+	 *
+	 * @param component
+	 *            the component to configure
+	 */
+	private static void configureHierarchy(final Component component)
+	{
+		final Deque<Component> hierarchy = new ArrayDeque<>();
+		for (Component current = component; current != null; current = current.getParent())
+		{
+			hierarchy.addFirst(current);
+		}
+
+		for (Component current : hierarchy)
+		{
+			current.configure();
+			if (!current.determineVisibility())
+			{
+				break;
+			}
+		}
+	}
+
+	/**
 	 * Checks that a component which submitted this form may be invoked at all, that is, that it is
-	 * visible and enabled in its hierarchy.
+	 * part of the page, and visible and enabled in its hierarchy.
 	 * <p>
 	 * This is the only place where the {@link Component#RENDER} and {@link Component#ENABLE}
 	 * decisions of the {@link org.apache.wicket.authorization.IAuthorizationStrategy} are enforced
@@ -912,7 +1002,8 @@ public class Form<T> extends WebMarkupContainer
 	 * @param submitter
 	 *            the submitter to check, may be {@code null}
 	 * @throws WicketRuntimeException
-	 *             if the submitter is a component that is not visible or not enabled in hierarchy
+	 *             if the submitter is a component that is not part of the page, or not visible or
+	 *             not enabled in hierarchy
 	 */
 	private void checkSubmittingComponent(IFormSubmitter submitter)
 	{
@@ -920,6 +1011,18 @@ public class Form<T> extends WebMarkupContainer
 		{
 			IFormSubmittingComponent submittingComponent = (IFormSubmittingComponent)submitter;
 			Component component = (Component)submitter;
+
+			Component root = component;
+			while (root.getParent() != null)
+			{
+				root = root.getParent();
+			}
+			if (root != getPage())
+			{
+				throw new WicketRuntimeException("Submit Button " +
+					submittingComponent.getInputName() + " (path=" +
+					component.getPageRelativePath() + ") is not part of the page");
+			}
 
 			if (!component.isVisibleInHierarchy())
 			{
@@ -1871,7 +1974,7 @@ public class Form<T> extends WebMarkupContainer
 	public final void writeHiddenFields()
 	{
 		getResponse().write(String.format("<div id=\"%s\" hidden=\"\" class=\"%s\">",
-			getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX),
+			Strings.escapeMarkup(getHiddenFieldsId(HIDDEN_FIELDS_PARAMS_IDX)),
 			Strings.escapeMarkup(getString(HIDDEN_FIELDS_CSS_CLASS_KEY))));
 		// if the parameters are not in the action attribute, they have to be written as hidden fields
 		if (encodeUrlInHiddenFields())
@@ -1908,9 +2011,18 @@ public class Form<T> extends WebMarkupContainer
 	}
 
 	/**
+	 * Writes the given query parameters to the buffer as hidden &lt;input&gt; elements. The default
+	 * implementation decodes each name and value and escapes it with
+	 * {@link Strings#escapeMarkup(CharSequence)}.
+	 * <p>
+	 * <b>What an override appends to the buffer ends up in the markup as is, without
+	 * escaping.</b>
+	 * </p>
 	 *
 	 * @param params
+	 *            the URL encoded parameters, each of the form {@code name=value}
 	 * @param buffer
+	 *            the buffer to append the markup to
 	 */
 	protected void writeParamsAsHiddenFields(String[] params, AppendingStringBuffer buffer)
 	{

@@ -26,6 +26,11 @@ import org.apache.wicket.util.lang.Args;
  * <p>
  * The implementation may not support calling both {@link #write(byte[])} and
  * {@link #write(CharSequence)} on the same {@link Response} instance.
+ * <p>
+ * <b>A response writes what it is given as is, without escaping.</b> Code that writes markup
+ * through it must escape any part that comes from user input or other dynamic content itself, for
+ * example with {@link org.apache.wicket.util.string.Strings#escapeMarkup(CharSequence)
+ * Strings#escapeMarkup(CharSequence)}.
  * 
  * @author Matej Knopp
  * @author igor.vaynberg
@@ -33,9 +38,10 @@ import org.apache.wicket.util.lang.Args;
 public abstract class Response
 {
 	/**
-	 * Writes the {@link CharSequence} to output.
+	 * Writes the {@link CharSequence} to output, as is, without escaping.
 	 * 
 	 * @param sequence
+	 *            the text to write
 	 * @throws IllegalStateException
 	 *             if {@link #write(byte[])} has already been called on this instance
 	 */

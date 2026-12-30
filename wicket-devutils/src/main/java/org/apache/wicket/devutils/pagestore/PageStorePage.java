@@ -18,6 +18,7 @@ package org.apache.wicket.devutils.pagestore;
 
 import org.apache.wicket.Session;
 import org.apache.wicket.devutils.DevUtilsPage;
+import org.apache.wicket.devutils.GoBackLink;
 import org.apache.wicket.devutils.inspector.InspectorPage;
 import org.apache.wicket.devutils.pagestore.browser.PersistedPanel;
 import org.apache.wicket.markup.html.image.Image;
@@ -44,6 +45,7 @@ public class PageStorePage extends DevUtilsPage
 		super(parameters);
 
 		add(new Image("bug", new PackageResourceReference(InspectorPage.class, "bug.png")));
+		add(new GoBackLink("goBack"));
 
 		add(new PersistedPanel("persisted", PageStorePage::getPersistentPageStore));
 	}

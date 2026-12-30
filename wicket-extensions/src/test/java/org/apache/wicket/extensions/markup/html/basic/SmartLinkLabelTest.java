@@ -20,12 +20,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.wicket.Component;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * Tests for {@link SmartLinkLabel} and {@link SmartLinkMultiLineLabel} as rendered components.
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 public class SmartLinkLabelTest extends WicketTestCase
 {
 	private static final String OTHER_URL = "sftp://ftp.test.com/pub";

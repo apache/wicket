@@ -81,6 +81,8 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 */
 	public static final String NO_FILE_SELECTED = "wicket.no.files.selected";
 
+	private static final String UPLOAD_TOKEN_PURPOSE = "wicket-upload-token";
+
 	private final IUploadsFileManager fileManager;
 
 	public AbstractFileUploadResource(IUploadsFileManager fileManager)
@@ -93,7 +95,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	{
 		String plainText = serializeUploadSettings(uploadId, maxSize, fileMaxSize, fileCountMax);
 		return Application.get().getSecuritySettings().getCryptFactory().newCrypt()
-			.encryptUrlSafe(plainText);
+			.encryptUrlSafe(plainText, UPLOAD_TOKEN_PURPOSE);
 	}
 
 	/**
@@ -185,7 +187,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 		// it instead and compare the settings it carries; the authentication tag is what makes it
 		// unforgeable, and decryption fails on anything that was tampered with.
 		String decryptedToken = Application.get().getSecuritySettings().getCryptFactory().newCrypt()
-			.decryptUrlSafe(actualToken);
+			.decryptUrlSafe(actualToken, UPLOAD_TOKEN_PURPOSE);
 		if (decryptedToken == null)
 		{
 			return false;
@@ -246,7 +248,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * @param webRequest
 	 *            ServletWebRequest
 	 * @param fileItems
-	 *            List<FileUpload>
+	 *            the uploaded files
 	 * @param fileNames
 	 *            the names the files were stored under, in the order of {@code fileItems}
 	 */
@@ -271,7 +273,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * Delegates to FileManager to store the uploaded files
 	 *
 	 * @param fileItems
-	 *            List<FileUpload>
+	 *            the uploaded files
 	 * @param uploadId
 	 *            the unique ID of the upload field
 	 * @return the names the files were stored under, in the order of {@code fileItems}
@@ -352,7 +354,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 	 * @param webRequest
 	 *            ServletWebRequest
 	 * @param files
-	 *            List<FileUpload>
+	 *            the uploaded files
 	 * @param fileNames
 	 *            the names the files were stored under, in the order of {@code files}; the browser
 	 *            sends them back for {@link FileUploadToResourceField} to find the files

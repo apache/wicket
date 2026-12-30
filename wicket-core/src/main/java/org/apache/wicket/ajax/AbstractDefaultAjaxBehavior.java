@@ -18,6 +18,7 @@ package org.apache.wicket.ajax;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.apache.wicket.Component;
 import org.apache.wicket.Page;
 import org.apache.wicket.WicketRuntimeException;
@@ -30,6 +31,8 @@ import org.apache.wicket.ajax.attributes.ThrottlingSettings;
 import org.apache.wicket.ajax.json.JSONFunction;
 import org.apache.wicket.ajax.json.JsonUtils;
 import org.apache.wicket.behavior.AbstractAjaxBehavior;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.html.IComponentAwareHeaderContributor;
@@ -37,6 +40,7 @@ import org.apache.wicket.markup.html.form.Form;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.Url;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.resource.PackageResourceReference;
 import org.apache.wicket.request.resource.ResourceReference;
 import org.apache.wicket.resource.CoreLibrariesContributor;
@@ -77,6 +81,13 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 	private static final String BEFORE_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
 	private static final String INIT_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
 	private static final String DONE_HANDLER_FUNCTION_SIGNATURE = "function(attrs)";
+	private static final String QUEUED_HANDLER_FUNCTION_SIGNATURE = "function(attrs, channel)";
+	private static final String DROPPED_HANDLER_FUNCTION_SIGNATURE = "function(attrs, reason)";
+
+	private static final String NONCE_HEADER = "Wicket-Ajax-Nonce";
+
+	/** the characters that a Content Security Policy allows in a nonce */
+	private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9+/_-]+={0,2}");
 
 	/**
 	 * Subclasses should call super.onBind()
@@ -104,7 +115,7 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 
 		RequestCycle requestCycle = component.getRequestCycle();
 		Url baseUrl = requestCycle.getUrlRenderer().getBaseUrl();
-		CharSequence ajaxBaseUrl = Strings.escapeMarkup(baseUrl.toString());
+		CharSequence ajaxBaseUrl = JavaScriptUtils.escapeQuotes(baseUrl.toString());
 		response.render(JavaScriptHeaderItem.forScript("Wicket.Ajax.baseUrl=\"" + ajaxBaseUrl
 			+ "\";", "wicket-ajax-base-url"));
 
@@ -312,6 +323,16 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 					appendListenerHandler(doneHandler, attributesJson,
 						AjaxAttributeName.DONE_HANDLER.jsonName(),
 						DONE_HANDLER_FUNCTION_SIGNATURE);
+
+					CharSequence queuedHandler = ajaxCallListener.getQueuedHandler(component);
+					appendListenerHandler(queuedHandler, attributesJson,
+						AjaxAttributeName.QUEUED_HANDLER.jsonName(),
+						QUEUED_HANDLER_FUNCTION_SIGNATURE);
+
+					CharSequence droppedHandler = ajaxCallListener.getDroppedHandler(component);
+					appendListenerHandler(droppedHandler, attributesJson,
+						AjaxAttributeName.DROPPED_HANDLER.jsonName(),
+						DROPPED_HANDLER_FUNCTION_SIGNATURE);
 
 				}
 			}
@@ -620,8 +641,22 @@ public abstract class AbstractDefaultAjaxBehavior extends AbstractAjaxBehavior
 
 		RequestCycle requestCycle = RequestCycle.get();
 		requestCycle.scheduleRequestHandlerAfterCurrent(target);
+		setDocumentNonce(requestCycle);
 
 		respond(target);
+	}
+
+	/**
+	 * The page may have another nonce than the document that is updated: a stateless page is created
+	 * again for each request, and a stateful page can be rendered in another tab.
+	 */
+	private static void setDocumentNonce(RequestCycle requestCycle)
+	{
+		String nonce = ((WebRequest)requestCycle.getRequest()).getHeader(NONCE_HEADER);
+		if (nonce != null && NONCE.matcher(nonce).matches())
+		{
+			requestCycle.setMetaData(ContentSecurityPolicySettings.DOCUMENT_NONCE_KEY, nonce);
+		}
 	}
 
 	/**
