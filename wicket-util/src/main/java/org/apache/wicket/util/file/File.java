@@ -217,7 +217,10 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public Object readObject() throws IOException, ClassNotFoundException
 	{
-		return new ObjectInputStream(inputStream()).readObject();
+		try (InputStream in = inputStream(); ObjectInputStream objectIn = new ObjectInputStream(in))
+		{
+			return objectIn.readObject();
+		}
 	}
 
 	/**
@@ -227,7 +230,11 @@ public class File extends java.io.File implements IModifiable
 	 */
 	public void writeObject(final Serializable object) throws IOException
 	{
-		new ObjectOutputStream(outputStream()).writeObject(object);
+		try (OutputStream out = outputStream();
+			ObjectOutputStream objectOut = new ObjectOutputStream(out))
+		{
+			objectOut.writeObject(object);
+		}
 	}
 
 	/**
