@@ -43,8 +43,9 @@ whether you are requesting a CVE.
 
 We ask reporters to keep the issue confidential until a fixed release is
 published and the PMC has announced it. In return, we will keep you informed of
-our assessment and of the release timeline, and credit you in the announcement
-unless you ask us not to.
+our assessment and of the release timeline. If you are the
+[first to report the issue](#only-the-first-reporter-is-credited), we also credit
+you in the announcement, unless you ask us not to.
 
 Note that reports are assessed against the scope, the two conditions in
 [Reports We Do Not Assess](#reports-we-do-not-assess), and the security model
@@ -60,6 +61,14 @@ example the package resource guard, or an authorization strategy — is a
 vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
+
+### Only the first reporter is credited
+
+We credit the first person who reports a vulnerability to us, in the announcement
+and in the CVE record. If we already know about it, from an earlier report or
+because we found it ourselves, we will tell you so, but we will not add your name.
+This also applies when the issue is not public yet and you could not have known
+about it.
 
 ## Supported Versions
 
