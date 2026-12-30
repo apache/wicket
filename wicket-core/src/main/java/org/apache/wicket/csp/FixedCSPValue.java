@@ -19,6 +19,7 @@ package org.apache.wicket.csp;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.string.Strings;
@@ -59,6 +60,11 @@ public class FixedCSPValue implements CSPRenderable
 			throw new IllegalArgumentException("CSP directive cannot have empty or null values");
 		}
 		this.value = value;
+	}
+
+	static FixedCSPValue[] of(String... values)
+	{
+		return Stream.of(values).map(FixedCSPValue::new).toArray(FixedCSPValue[]::new);
 	}
 
 	@Override

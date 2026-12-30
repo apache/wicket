@@ -16,6 +16,7 @@
  */
 package org.apache.wicket.csp;
 
+import static java.util.function.Predicate.not;
 import static org.apache.wicket.csp.CSPDirective.BASE_URI;
 import static org.apache.wicket.csp.CSPDirective.CHILD_SRC;
 import static org.apache.wicket.csp.CSPDirective.CONNECT_SRC;
@@ -23,6 +24,7 @@ import static org.apache.wicket.csp.CSPDirective.DEFAULT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FONT_SRC;
 import static org.apache.wicket.csp.CSPDirective.FORM_ACTION;
 import static org.apache.wicket.csp.CSPDirective.FRAME_ANCESTORS;
+import static org.apache.wicket.csp.CSPDirective.FRAME_SRC;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
 import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
@@ -39,7 +41,6 @@ import static org.apache.wicket.csp.CSPDirectiveSrcValue.STRICT_DYNAMIC;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.UNSAFE_EVAL;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.UNSAFE_INLINE;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
@@ -140,13 +141,19 @@ public class CSPHeaderConfiguration
 	 * <p>
 	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
 	 * host. An application that is embedded by another host on purpose adds that host to
-	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive. A directive that holds
-	 * {@code 'none'} accepts no other value, so {@link CSPDirective#OBJECT_SRC} has to be removed
-	 * before a value is added to it.
+	 * {@link CSPDirective#FRAME_ANCESTORS}, or removes the directive.
 	 * <p>
 	 * With {@code form-action 'self'} a form is only submitted to the current host. An application
 	 * whose forms are submitted to another host, or redirect to one after a submit that is not an
 	 * Ajax request, adds that host to {@link CSPDirective#FORM_ACTION}, or removes the directive.
+	 * <p>
+	 * {@link CSPDirectiveSrcValue#NONE} can't be combined with other values. After this preset is
+	 * applied, {@code add} throws an {@link IllegalArgumentException} for:
+	 * <ul>
+	 * <li>any other value, on a directive that holds {@code 'none'}</li>
+	 * <li>{@code NONE}, on a directive that holds other values</li>
+	 * </ul>
+	 * Use {@link #set(CSPDirective, CSPRenderable...)} to replace the values in these cases.
 	 * <p>
 	 * A {@code report-uri} that is already configured is kept.
 	 *
@@ -201,7 +208,7 @@ public class CSPHeaderConfiguration
 	/**
 	 * Configures the CSP to report violations at the specified relative URI inside the application,
 	 * replacing any {@code report-uri} that is already configured. Use
-	 * {@link #add(CSPDirective, String...)} with {@link CSPDirective#REPORT_URI} to report to an
+	 * {@link #set(CSPDirective, String...)} with {@link CSPDirective#REPORT_URI} to report to an
 	 * external collector.
 	 *
 	 * WARNING: CSP reporting can generate a lot of traffic. A single page load can trigger multiple
@@ -221,7 +228,7 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration reportBackAt(String mountPath)
 	{
-		return add(REPORT_URI, new RelativeURICSPValue(mountPath));
+		return set(REPORT_URI, new RelativeURICSPValue(mountPath));
 	}
 
 	/**
@@ -254,18 +261,15 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Adds the {@code sandbox} directive with the given values, which the browser treats like the
+	 * Sets the {@code sandbox} directive to the given values, which the browser treats like the
 	 * {@code sandbox} attribute of an {@code iframe}: without values, a document served with this
 	 * policy gets an opaque origin, runs no script, submits no form, opens no popup and does not
 	 * navigate the top-level page. Each value lifts one restriction again, for example
 	 * {@link CSPDirectiveSandboxValue#ALLOW_SCRIPTS}, which needs a {@code script-src} that allows
 	 * the scripts as well.
 	 * <p>
-	 * Values the directive already holds are not added again, and a {@code sandbox} without values
-	 * that is already configured takes the values given here. Called without values, the method
-	 * leaves a directive that holds values as it is. Use {@link #remove(CSPDirective)} with
-	 * {@link CSPDirective#SANDBOX} first to drop values. Browsers ignore this directive in a
-	 * {@code Content-Security-Policy-Report-Only} header.
+	 * The values replace those the directive already holds, so pass all of them in one call.
+	 * Browsers ignore this directive in a {@code Content-Security-Policy-Report-Only} header.
 	 *
 	 * @param values
 	 *            The values to allow in the sandbox, none for a sandbox that allows nothing.
@@ -274,16 +278,9 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration sandbox(CSPDirectiveSandboxValue... values)
 	{
-		List<CSPRenderable> existing = directives.get(SANDBOX);
-		if (values.length == 0)
-		{
-			return existing == null ? add(SANDBOX, CSPDirectiveSandboxValue.EMPTY) : this;
-		}
-		if (existing != null)
-		{
-			existing.remove(CSPDirectiveSandboxValue.EMPTY);
-		}
-		return add(SANDBOX, values);
+		return values.length == 0
+			? set(SANDBOX, CSPDirectiveSandboxValue.EMPTY)
+			: set(SANDBOX, values);
 	}
 
 	/**
@@ -356,10 +353,12 @@ public class CSPHeaderConfiguration
 	 */
 	public CSPHeaderConfiguration remove(CSPDirective directive)
 	{
+		Predicate<CSPRenderable> isClone = value ->
+			value instanceof ClonedCSPValue clone && clone.isCloneOf(this, directive);
+
 		directives.remove(directive);
-		directives.values()
-			.removeIf(values -> values.removeIf(value -> value instanceof ClonedCSPValue clone
-				&& clone.isCloneOf(this, directive)) && values.isEmpty());
+		directives.replaceAll((other, values) -> values.stream().filter(not(isClone)).toList());
+		directives.keySet().removeIf(other -> directives.get(other).isEmpty());
 		return recalculateState();
 	}
 
@@ -373,15 +372,21 @@ public class CSPHeaderConfiguration
 	 * @param values
 	 *            The values to add.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when a value is not valid for the directive. The configuration stays as it was
+	 *             then.
 	 */
 	public CSPHeaderConfiguration add(CSPDirective directive, CSPRenderable... values)
 	{
-		removeExistingReportUri(directive);
-		for (CSPRenderable value : values)
+		if (values.length == 0)
 		{
-			doAddDirective(directive, value);
+			return this;
 		}
-		return recalculateState();
+		if (directive == REPORT_URI)
+		{
+			return set(directive, values);
+		}
+		return set(directive, join(directives.get(directive), values));
 	}
 
 	/**
@@ -395,20 +400,81 @@ public class CSPHeaderConfiguration
 	 * @param values
 	 *            The values to add.
 	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when a value is not valid for the directive. The configuration stays as it was
+	 *             then.
 	 */
 	public CSPHeaderConfiguration add(CSPDirective directive, String... values)
 	{
-		removeExistingReportUri(directive);
-		for (String value : values)
+		return add(directive, FixedCSPValue.of(values));
+	}
+
+	/**
+	 * Replaces the values of the CSP directive on this configuration with the given values. A value
+	 * that is given more than once is set once. A {@link ClonedCSPValue} in another directive keeps
+	 * reading this one.
+	 * <p>
+	 * Some values can't be combined with those of the {@link #strict()} preset, and
+	 * {@link #add(CSPDirective, CSPRenderable...)} throws an exception for them. Use this method to
+	 * replace the values of the preset, instead of a {@link #remove(CSPDirective)} followed by an
+	 * {@code add}.
+	 *
+	 * @param directive
+	 *            The directive to set the values of.
+	 * @param values
+	 *            The new values, at least one. Use {@link #remove(CSPDirective)} to drop the
+	 *            directive.
+	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when no value is given, or when the values are not valid for the directive. The
+	 *             directive keeps its values then.
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration set(CSPDirective directive, CSPRenderable... values)
+	{
+		if (values.length == 0)
 		{
-			doAddDirective(directive, new FixedCSPValue(value));
+			throw new IllegalArgumentException("Setting " + directive.getValue()
+				+ " needs a value, use remove to drop the directive");
 		}
+		directives.put(directive, directive.distinctCheckedValues(values));
+		addFrameSrcForChildSrc(directive);
 		return recalculateState();
 	}
 
 	/**
-	 * Returns an unmodifiable map of the directives set for this header.
-	 * 
+	 * Replaces the values of the CSP directive on this configuration with the given free-form
+	 * values, see {@link #set(CSPDirective, CSPRenderable...)}.
+	 *
+	 * @param directive
+	 *            The directive to set the values of.
+	 * @param values
+	 *            The new values, at least one.
+	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when no value is given, or when the values are not valid for the directive. The
+	 *             directive keeps its values then.
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration set(CSPDirective directive, String... values)
+	{
+		return set(directive, FixedCSPValue.of(values));
+	}
+
+	private void addFrameSrcForChildSrc(CSPDirective directive)
+	{
+		// Add backwards compatible frame-src
+		// see http://caniuse.com/#feat=contentsecuritypolicy2
+		if (directive == CHILD_SRC && !directives.containsKey(FRAME_SRC))
+		{
+			set(FRAME_SRC, new ClonedCSPValue(this, CHILD_SRC));
+		}
+	}
+
+	/**
+	 * Returns an unmodifiable map of the directives set for this header, with unmodifiable lists of
+	 * their values. A list may not reflect later changes to this configuration.
+	 *
 	 * @return The directives set for this header.
 	 */
 	public Map<CSPDirective, List<CSPRenderable>> getDirectives()
@@ -441,14 +507,6 @@ public class CSPHeaderConfiguration
 		return recalculateState();
 	}
 
-	private void removeExistingReportUri(CSPDirective directive)
-	{
-		if (directive == REPORT_URI)
-		{
-			directives.remove(REPORT_URI);
-		}
-	}
-
 	private CSPHeaderConfiguration recalculateState()
 	{
 		nonceEnabled = directives.values()
@@ -461,7 +519,7 @@ public class CSPHeaderConfiguration
 
 		reportUriMountPath = null;
 		List<CSPRenderable> reportValues = directives.get(CSPDirective.REPORT_URI);
-		if (reportValues != null && !reportValues.isEmpty())
+		if (reportValues != null)
 		{
 			CSPRenderable reportUri = reportValues.get(0);
 			if (reportUri instanceof RelativeURICSPValue)
@@ -478,25 +536,6 @@ public class CSPHeaderConfiguration
 			.stream()
 			.anyMatch(existing -> existing instanceof FixedCSPValue
 				&& value.equals(existing.toString()));
-	}
-
-	private void doAddDirective(CSPDirective directive, CSPRenderable value)
-	{
-		// Add backwards compatible frame-src
-		// see http://caniuse.com/#feat=contentsecuritypolicy2
-		if (CSPDirective.CHILD_SRC.equals(directive)
-			&& !directives.containsKey(CSPDirective.FRAME_SRC))
-		{
-			doAddDirective(CSPDirective.FRAME_SRC,
-				new ClonedCSPValue(this, CSPDirective.CHILD_SRC));
-		}
-		List<CSPRenderable> values = directives.computeIfAbsent(directive, x -> new ArrayList<>());
-		if (values.contains(value))
-		{
-			return;
-		}
-		directive.checkValueForDirective(value, values);
-		values.add(value);
 	}
 
 	/**
@@ -521,5 +560,14 @@ public class CSPHeaderConfiguration
 				.filter(Predicate.not(String::isEmpty))
 				.collect(Collectors.joining(" ")))
 			.collect(Collectors.joining("; "));
+	}
+
+	private static CSPRenderable[] join(List<CSPRenderable> values, CSPRenderable... newValues)
+	{
+		if (values == null)
+		{
+			return newValues;
+		}
+		return Stream.concat(values.stream(), Stream.of(newValues)).toArray(CSPRenderable[]::new);
 	}
 }

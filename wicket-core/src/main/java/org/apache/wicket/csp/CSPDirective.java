@@ -18,8 +18,11 @@ package org.apache.wicket.csp;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.apache.wicket.util.string.Strings;
 
@@ -278,6 +281,17 @@ public enum CSPDirective
 		}
 
 		value.checkValidityForSrc();
+	}
+
+	List<CSPRenderable> distinctCheckedValues(CSPRenderable... values)
+	{
+		List<CSPRenderable> checkedValues = new ArrayList<>();
+		for (CSPRenderable value : Stream.of(values).distinct().toList())
+		{
+			checkValueForDirective(value, checkedValues);
+			checkedValues.add(value);
+		}
+		return Collections.unmodifiableList(checkedValues);
 	}
 
 	/**

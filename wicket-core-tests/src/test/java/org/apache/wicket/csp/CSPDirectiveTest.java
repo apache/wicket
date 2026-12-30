@@ -367,26 +367,25 @@ class CSPDirectiveTest {
     }
 
     @Test
-    void sandboxAddsTheValuesItIsGiven()
+    void sandboxReplacesTheValues()
     {
         CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
                 .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
                 .sandbox(CSPDirectiveSandboxValue.ALLOW_POPUPS,
-                        CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
-                .sandbox();
+                        CSPDirectiveSandboxValue.ALLOW_FORMS);
 
-        assertEquals("sandbox allow-scripts allow-popups",
+        assertEquals("sandbox allow-popups allow-forms",
                 configuration.renderHeaderValue(null, null));
     }
 
     @Test
-    void aValueOpensASandboxThatAllowedNothing()
+    void sandboxWithoutValuesAllowsNothingAgain()
     {
-        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().sandbox()
-                .sandbox()
-                .sandbox(CSPDirectiveSandboxValue.ALLOW_DOWNLOADS);
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox();
 
-        assertEquals("sandbox allow-downloads", configuration.renderHeaderValue(null, null));
+        assertEquals("sandbox", configuration.renderHeaderValue(null, null));
     }
 
     @Test
