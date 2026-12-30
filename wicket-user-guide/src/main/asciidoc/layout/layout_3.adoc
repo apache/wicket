@@ -34,7 +34,7 @@ we can build a panel called _HeaderPanel_ with a related markup file called Head
 </head>
 <body>
    <wicket:panel>
-      <table width="100%" style="border: 0px none;">
+      <table width="100%">
           <tbody>
             <tr>
               <td>
@@ -157,7 +157,7 @@ As final example we will build the login page for our site. We will call it _Sim
 </head>
 <body>
    <wicket:panel>
-    <div style="margin: auto; width: 40%;">
+    <div class="login">
        <form  id="loginForm" method="get">
          <fieldset id="login" class="center">
             <legend >Login</legend>
@@ -174,7 +174,7 @@ As final example we will build the login page for our site. We will call it _Sim
 </html>
 ----
 
-The class for this panel just extends _Panel_ class so we won't see the relative code. The form of this panel is for illustrative purpose only. We will see how to work with Wicket forms in chapters
+The CSS class _login_ centers the form in a stylesheet of the page. The class for this panel just extends _Panel_ class so we won't see the relative code. The form of this panel is for illustrative purpose only. We will see how to work with Wicket forms in chapters
 <<_wicket_models_and_forms,11>> and
 <<_wicket_forms_in_detail,12>>. Since this is a login page we don't want it to display the left menu area. That's not a big deal as _Component_ class exposes a method called _setVisible_ which sets whether the component and its children should be displayed.
 

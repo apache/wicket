@@ -59,14 +59,39 @@ public class AbstractUpgradeFilter extends WicketFilter
 		throws IOException, ServletException
 	{
 		ThreadContext.setRequestCycle(requestCycle);
-		if (acceptWebSocket(httpServletRequest, httpServletResponse) || httpServletResponse.isCommitted())
+		boolean handshake = acceptWebSocket(httpServletRequest, httpServletResponse);
+		if (httpServletResponse.isCommitted() ||
+			httpServletResponse.getStatus() == HttpServletResponse.SC_SWITCHING_PROTOCOLS)
 		{
 			return true;
 		}
-		
+
+		if (handshake)
+		{
+			// whoever answers the handshake selects the sub-protocol
+			httpServletResponse.setHeader("Sec-WebSocket-Protocol", null);
+		}
+
 		return super.processRequestCycle(requestCycle, webResponse, httpServletRequest, httpServletResponse, chain);
 	}
 
+	/**
+	 * Checks whether the request is a WebSocket handshake and answers an invalid one with an
+	 * HTTP error.
+	 * <p>
+	 * A valid handshake is then processed like any other request, so the request cycle listeners
+	 * run, and it is passed on down the filter chain, to the endpoint it is meant for, when Wicket
+	 * does not handle its URL. That does not happen when this method upgrades the connection
+	 * itself: commits the response or sets its status to 101 Switching Protocols.
+	 *
+	 * @param req
+	 *            the request
+	 * @param resp
+	 *            the response, which gets the error of an invalid handshake
+	 * @return {@code true} if the request is a valid WebSocket handshake
+	 * @throws ServletException
+	 * @throws IOException
+	 */
 	protected boolean acceptWebSocket(HttpServletRequest req, HttpServletResponse resp)
 			throws ServletException, IOException
 	{
@@ -87,8 +112,8 @@ public class AbstractUpgradeFilter extends WicketFilter
 
 		if (!headerContainsToken(req, "Sec-websocket-version", "13"))
 		{
-			resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // http://tools.ietf.org/html/rfc6455#section-4.4
 			resp.setHeader("Sec-WebSocket-Version", "13");
+			resp.sendError(HttpServletResponse.SC_BAD_REQUEST); // http://tools.ietf.org/html/rfc6455#section-4.4
 			return false;
 		}
 
@@ -106,7 +131,7 @@ public class AbstractUpgradeFilter extends WicketFilter
 			return false;
 		}
 
-		List<String> subProtocols = getTokensFromHeader(req, "Sec-WebSocket-Protocol-Client");
+		List<String> subProtocols = getTokensFromHeader(req, "Sec-WebSocket-Protocol");
 		if (!subProtocols.isEmpty())
 		{
 			subProtocol = selectSubProtocol(subProtocols);
@@ -176,7 +201,9 @@ public class AbstractUpgradeFilter extends WicketFilter
 
 	/**
 	 * Intended to be overridden by sub-classes that wish to select a
-	 * sub-protocol if the client provides a list of supported protocols.
+	 * sub-protocol if the client provides a list of supported protocols. The selected one is only
+	 * sent to the client when {@link #acceptWebSocket(HttpServletRequest, HttpServletResponse)}
+	 * upgrades the connection itself.
 	 *
 	 * @param subProtocols  The list of sub-protocols supported by the client
 	 *                      in client preference order. The server is under no

@@ -18,9 +18,12 @@ package org.apache.wicket.pageStore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.Serializable;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import org.apache.wicket.MetaDataKey;
@@ -29,6 +32,7 @@ import org.apache.wicket.mock.MockPageContext;
 import org.apache.wicket.mock.MockPageStore;
 import org.apache.wicket.page.IManageablePage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Test for {@link GroupingPageStore}.
@@ -105,6 +109,63 @@ public class GroupingPageStoreTest
 		groupingStore.addPage(context, new MockPage(2)); // group 0 
 		groupingStore.addPage(context, new MockPage(21)); // group 2, expels oldest group 1
 		
+	}
+
+	/**
+	 * Another request of the same session may add a page to a new group while a page is looked up.
+	 */
+	@Test
+	@Timeout(value = 30, unit = TimeUnit.SECONDS)
+	void getPageWhileAnotherRequestAddsAGroup() throws Exception
+	{
+		MockPageContext context = new MockPageContext("foo");
+		AtomicReference<Thread> otherRequest = new AtomicReference<>();
+
+		IPageStore store = new MockPageStore()
+		{
+			@Override
+			public IManageablePage getPage(IPageContext context, int id)
+			{
+				Thread thread = otherRequest.getAndSet(null);
+				if (thread == null)
+				{
+					return super.getPage(context, id);
+				}
+
+				thread.start();
+				awaitTerminatedOrBlocked(thread);
+				return null;
+			}
+		};
+
+		IPageStore groupingStore = new GroupingPageStore(store, 10)
+		{
+			@Override
+			protected String getGroup(IManageablePage page)
+			{
+				return group(page);
+			}
+		};
+
+		IManageablePage page = new MockPage(10);
+		groupingStore.addPage(context, new MockPage(0));
+		groupingStore.addPage(context, page);
+
+		Thread thread = new Thread(() -> groupingStore.addPage(context, new MockPage(20)));
+		otherRequest.set(thread);
+
+		assertSame(page, groupingStore.getPage(context, 10));
+
+		thread.join();
+		assertEquals(20, groupingStore.getPage(context, 20).getPageId());
+	}
+
+	private static void awaitTerminatedOrBlocked(Thread thread)
+	{
+		while (thread.isAlive() && thread.getState() != Thread.State.BLOCKED)
+		{
+			Thread.onSpinWait();
+		}
 	}
 
 	protected String group(IManageablePage page)

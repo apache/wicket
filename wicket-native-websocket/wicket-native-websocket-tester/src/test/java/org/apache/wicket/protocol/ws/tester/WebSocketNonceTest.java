@@ -17,6 +17,7 @@
 package org.apache.wicket.protocol.ws.tester;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import java.util.ArrayList;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.wicket.MarkupContainer;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
@@ -34,12 +37,15 @@ import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.BufferedWebResponse;
 import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.ws.api.WebSocketBehavior;
 import org.apache.wicket.protocol.ws.api.WebSocketRequestHandler;
+import org.apache.wicket.protocol.ws.api.WebSocketResource;
 import org.apache.wicket.protocol.ws.api.message.IWebSocketPushMessage;
 import org.apache.wicket.protocol.ws.api.message.TextMessage;
 import org.apache.wicket.protocol.ws.api.registry.PageIdKey;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
@@ -66,6 +72,8 @@ class WebSocketNonceTest extends WicketTestCase
 			{
 				super.init();
 				getPageCspSettings().blocking().strict();
+				getWicketFilter().setFilterPath("");
+				getSharedResources().add("scripts", new ScriptResource());
 			}
 
 			@Override
@@ -165,6 +173,55 @@ class WebSocketNonceTest extends WicketTestCase
 		secondConnection.destroy();
 	}
 
+	/** The first tab opens its connection again after the second one rendered the page. */
+	@Test
+	void aConnectionThatIsOpenedAgainHasTheNonceOfItsDocument()
+	{
+		UpdatedPage page = tester.startPage(UpdatedPage.class);
+		String first = documentNonce();
+		renderAgain(page, first);
+
+		Processor connection = connect("pageId", page.getId(), first);
+		connection.onMessage("update");
+		assertUpdateHasNonce(first);
+		connection.onClose(1000, "");
+	}
+
+	@Test
+	void theScriptOfAResourceHasTheNonceOfTheDocument()
+	{
+		tester.startPage(UpdatedPage.class);
+		String nonce = documentNonce();
+
+		Processor connection = connect("resourceName", "scripts", nonce);
+		connection.onMessage("script");
+		assertUpdateHasNonce(nonce);
+		connection.onClose(1000, "");
+	}
+
+	@Test
+	void aNonceWithOtherCharactersIsIgnored()
+	{
+		Processor connection = connect("resourceName", "scripts", "a\"><script>");
+		connection.onMessage("script");
+		assertEquals(1, updates.size());
+		assertFalse(updates.get(0).contains("a\">"), updates.get(0));
+		connection.onClose(1000, "");
+	}
+
+	private Processor connect(String parameter, String value, String nonce)
+	{
+		MockHttpServletRequest request = new MockHttpServletRequest(tester.getApplication(),
+			tester.getHttpSession(), null);
+		request.addParameter(parameter, value);
+		request.addParameter("wicket-nonce", nonce);
+		request.addParameter(WebRequest.PARAM_AJAX_BASE_URL, ".");
+		request.setHeader("Sec-Fetch-Site", "same-origin");
+		Processor processor = new Processor(request, tester.getApplication());
+		processor.onOpen(null);
+		return processor;
+	}
+
 	/** The page is rendered into a buffer while the message is processed. */
 	@Test
 	void pageRenderedByAMessageHasItsOwnNonce()
@@ -180,6 +237,36 @@ class WebSocketNonceTest extends WicketTestCase
 		assertEquals(1, nonces.size());
 		assertNotEquals(Set.of(nonce), nonces);
 		connection.destroy();
+	}
+
+	private class Processor extends TestWebSocketProcessor
+	{
+		private Processor(HttpServletRequest request, WebApplication application)
+		{
+			super(request, application);
+		}
+
+		@Override
+		protected void onOutMessage(String message)
+		{
+			updates.add(message);
+		}
+
+		@Override
+		protected void onOutMessage(byte[] message, int offset, int length)
+		{
+		}
+	}
+
+	private static class ScriptResource extends WebSocketResource
+	{
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		protected void onMessage(WebSocketRequestHandler handler, TextMessage message)
+		{
+			handler.appendJavaScript("window.ran = true;");
+		}
 	}
 
 	private static class PushMessage implements IWebSocketPushMessage

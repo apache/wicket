@@ -44,7 +44,8 @@ whether you are requesting a CVE.
 We ask reporters to keep the issue confidential until a fixed release is
 published and the PMC has announced it. In return, we will keep you informed of
 our assessment and of the release timeline, and credit you in the announcement
-unless you ask us not to.
+unless you ask us not to or have
+[disclosed the issue publicly](#no-credit-after-public-disclosure).
 
 Note that reports are assessed against the scope, the two conditions in
 [Reports We Do Not Assess](#reports-we-do-not-assess), and the security model
@@ -60,6 +61,18 @@ example the package resource guard, or an authorization strategy — is a
 vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
+
+### No credit after public disclosure
+
+We do not credit a reporter who discloses a vulnerability publicly before the PMC
+has announced it, neither in the announcement nor in the CVE record. A GitHub
+issue, a discussion, a pull request that fixes the problem, a message to a public
+mailing list and a blog post are all public disclosure. Deleting it, or reporting
+the issue to security@apache.org afterwards, does not change this: once public,
+the details cannot be made private again.
+
+We still assess the issue and fix it where it is a vulnerability. If you are not
+sure whether what you found is one, report it privately first.
 
 ### Patches supplied with a report are not used
 
@@ -466,21 +479,13 @@ an upload progress bar — does not get to choose the context. So the code that
 writes a bundle value escapes it for the context it writes it into,
 `Strings#escapeMarkup` for markup and `JavaScriptUtils#escapeQuotes` for a
 JavaScript literal, and a framework component that writes one as it stands is a
-bug in the framework. The one place Wicket itself renders a bundle value as markup
-is `<wicket:message key="…"/>`, and there it is the markup author's choice: the tag
-renders its property value as markup by default, and `escape="true"` opts in to
-escaping. Markup in a bundle is therefore a supported way to format a message
-there, and only there.
+bug in the framework.
 
-The value a bundle string interpolates is a different matter. `${name}` in a
-message resolves first to a child component with `wicket:id="name"`, whose
-rendered markup carries that component's own escaping. Only when there is no
-such child does Wicket fall back to reading `name` from the surrounding
-component's model, and that value is written as it came — so a static bundle can
-still place model data in the markup unescaped. Prefer the child component.
-Where the fallback is unavoidable and the data is not trusted, the message needs
-`escape="true"`, which escapes the whole message and therefore any markup the
-bundle itself contains.
+In Wicket 10 and 11 `<wicket:message key="…"/>` is the exception. It renders its
+property value as markup by default, and with it every `${name}` that has no child
+component with `wicket:id="name"` and is read from the surrounding component's
+model. So a static bundle can place model data in the markup unescaped there. Use a
+child component, or set `escape="true"`, which escapes the whole message.
 
 Finally, `Strings#escapeMarkup` escapes `<`, `>`, `&`, `"` and `'`. That is
 enough for element text and for a quoted attribute value, and it is not enough

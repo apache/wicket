@@ -432,6 +432,8 @@ public class ServletWebRequest extends WebRequest
 	 *            upload identifier for {@link UploadInfo}
 	 * @return multipart request
 	 * @throws FileUploadException
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if this request has no multipart content
 	 */
 	public MultipartServletWebRequest newMultipartWebRequest(Bytes maxSize, String upload)
 		throws FileUploadException
@@ -449,6 +451,8 @@ public class ServletWebRequest extends WebRequest
 	 * @param factory
 	 * @return multipart request
 	 * @throws FileUploadException
+	 * @throws AbortWithHttpErrorCodeException
+	 *             with status 400 if this request has no multipart content
 	 */
 	public MultipartServletWebRequest newMultipartWebRequest(Bytes maxSize, String upload,
 		FileItemFactory factory) throws FileUploadException

@@ -98,8 +98,9 @@ public interface IAjaxRegionMarkupIdProvider extends IClusterable
 	/**
 	 * Returns the id of the markup region that will be updated via ajax.
 	 * <p>
-	 * <b>The return value is written to the markup and the ajax response as is, without escaping.</b>
-	 * Like any other markup id it may only contain letters, digits, {@code '_'}, {@code '-'} and
+	 * The framework escapes the return value when it writes it to the markup placeholder and the
+	 * XML ajax response, but behaviors may write the id directly to the response themselves. Like
+	 * any other markup id it may only contain letters, digits, {@code '_'}, {@code '-'} and
 	 * {@code '.'}, so it must not be built from user input or other dynamic content.
 	 * </p>
 	 * 

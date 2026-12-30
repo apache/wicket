@@ -39,7 +39,7 @@ class WebSocketDemoPagesTest extends WicketTestCase
 		tester.startPage(WebSocketBehaviorDemoPage.class);
 
 		String policy = tester.getLastResponse().getHeader("Content-Security-Policy");
-		assertTrue(policy != null && policy.contains("script-src 'strict-dynamic' 'nonce-"), policy);
+		assertTrue(policy != null && policy.matches(".*script-src 'nonce-[^' ]+';.*"), policy);
 	}
 
 	@Test

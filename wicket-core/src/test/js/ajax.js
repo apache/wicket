@@ -84,10 +84,17 @@ Wicket.Event.add(window, 'domready', function() {
 	// Ajax tests are executed only when run with Web Server
 	if ( !QUnit.isLocal ) {
 
+		let logError;
+
 		module('Wicket.Ajax', {
 			beforeEach: function() {
 				// unsubscribe all global listeners
 				Wicket.Event.unsubscribe();
+				logError = Wicket.Log.error;
+			},
+			afterEach: function() {
+				Wicket.Log.error = logError;
+				delete Wicket.scriptAfterMissing;
 			}
 		});
 
@@ -159,6 +166,32 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 
+		test('a script that throws does not stop the next script of its evaluation', assert => {
+			const done = assert.async();
+			const originalOnError = window.onerror;
+			let reportedError;
+			window.onerror = function (message, source, line, column, error) {
+				if (error && error.message === 'Wicket evaluation test') {
+					reportedError = error;
+					return true;
+				}
+				return originalOnError ? originalOnError.apply(this, arguments) : false;
+			};
+
+			execute({
+				u: 'data/ajax/failingEvaluation.xml',
+				sh: [function () {
+					assert.strictEqual(Wicket.evaluationMarker, true, 'The second script ran');
+					window.setTimeout(function () {
+						window.onerror = originalOnError;
+						delete Wicket.evaluationMarker;
+						assert.ok(reportedError, 'The error reached window.onerror');
+						done();
+					}, 10);
+				}]
+			}, assert, done);
+		});
+
 		test('processData publishes data entries in order, after evaluations.', assert => {
 			const done = assert.async();
 			assert.expect(5);
@@ -208,6 +241,68 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 
+
+		test('processScript() a script that does not load stops neither its response nor the next call on the channel.', assert => {
+			assert.timeout(5000);
+			assert.expect(9);
+			const done = assert.async();
+			const reported = [];
+			let completed = 0;
+
+			Wicket.Log.error = function() {
+				reported.push(arguments[1]);
+				assert.notOk(Wicket.scriptAfterMissing, 'The next script waits');
+			};
+
+			const attributes = {
+				u: 'data/ajax/missingScript.xml',
+				c: 'componentToReplace',
+				ch: 'missingScript|s',
+				sh: [
+					function() {
+						assert.equal(document.getElementById('componentToReplace').textContent, 'new body', 'The component must be replaced');
+						assert.ok(Wicket.scriptAfterMissing, 'The next script is executed');
+						assert.notOk(document.querySelector('script[src="data/doesNotExist.js"]'), 'The element is removed');
+						// the next call has to do both again
+						document.getElementById('componentToReplace').textContent = 'old body';
+						delete Wicket.scriptAfterMissing;
+					}
+				],
+				coh: [
+					function() {
+						completed++;
+						if (completed === 2) {
+							assert.deepEqual(reported, ['data/doesNotExist.js', 'data/doesNotExist.js'], 'Both calls request the script');
+							done();
+						}
+					}
+				]
+			};
+			// the second call waits in the queue of the channel for the first one
+			execute(attributes, assert, done);
+			execute(attributes, assert, done);
+		});
+
+		test('a request names the nonce of the document.', assert => {
+			const done = assert.async();
+			assert.expect(2);
+
+			execute({
+				u: 'data/ajax/componentId.xml',
+				c: 'componentToReplace',
+				bsh: [
+					function(attributes, xhr, settings) {
+						assert.equal(settings.headers['Wicket-Ajax-Nonce'], 'documentNonce');
+					}
+				],
+				sh: [
+					function() {
+						assert.equal(document.getElementById('componentToReplace').textContent, 'new body');
+						done();
+					}
+				]
+			}, assert, done);
+		});
 
 		test('processComponent() but the old component doesn\'t exist.', assert => {
 			const done = assert.async();
@@ -1745,6 +1840,62 @@ Wicket.Event.add(window, 'domready', function() {
 			execute(attrs, assert, done);
 		});
 		
+		test('redirect() refuses a javascript: URL.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			const urls = [
+				'javascript:window.redirectedToScript=1',
+				'JaVaScRiPt:window.redirectedToScript=1',
+				' \u0001javascript:window.redirectedToScript=1',
+				'java\tscr\nipt:window.redirectedToScript=1',
+				'javascript://host/%0awindow.redirectedToScript=1'
+			];
+			assert.expect(urls.length);
+
+			const next = function() {
+				if (urls.length === 0) {
+					done();
+					return;
+				}
+				const url = urls.shift();
+				delete window.redirectedToScript;
+				Wicket.Ajax.redirect(url);
+				// a browser runs a javascript: URL in a later task
+				setTimeout(function() {
+					assert.equal(window.redirectedToScript, undefined, 'No script is run for ' + JSON.stringify(url));
+					next();
+				}, 50);
+			};
+			next();
+		});
+
+		test('redirect() refuses a javascript: URL when an element hides a property of the document.', assert => {
+			/* jshint scripturl: true */
+			const done = assert.async();
+			assert.expect(2);
+			const img = document.createElement('img');
+			img.name = 'baseURI';
+			document.body.appendChild(img);
+			assert.equal(document.baseURI, img, 'The element hides document.baseURI');
+
+			delete window.redirectedToScript;
+			Wicket.Ajax.redirect('javascript:window.redirectedToScript=1');
+			setTimeout(function() {
+				img.remove();
+				assert.equal(window.redirectedToScript, undefined, 'No script is run');
+				done();
+			}, 50);
+		});
+
+		test('redirect() still follows other URLs.', assert => {
+			const originalHash = window.location.hash;
+
+			Wicket.Ajax.redirect('#javascript:redirected');
+
+			assert.equal(window.location.hash, '#javascript:redirected', 'A relative URL is followed');
+			window.location.hash = originalHash;
+		});
+
 		var metaByName = function(name) {
 			return document.querySelectorAll('head meta[name="' + name + '"]');
 		};

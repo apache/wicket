@@ -261,7 +261,7 @@ class DiskPageStoreIndexTest
 	}
 
 	@Test
-	void overflowingTotalSizeIsIgnored() throws IOException
+	void totalSizeOverTwoGigabytesBeyondDataFileIsIgnored() throws IOException
 	{
 		createDataFile("other", 100);
 		writeIndex(out -> {
@@ -269,7 +269,7 @@ class DiskPageStoreIndexTest
 			writeEntry(out, "other", 1, new int[] { 1, 2 }, new int[] { Integer.MAX_VALUE, 1 });
 		}, true);
 
-		assertLoaded();
+		assertLoaded("valid");
 	}
 
 	@Test

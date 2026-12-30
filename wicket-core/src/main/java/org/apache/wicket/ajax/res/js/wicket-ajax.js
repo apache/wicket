@@ -334,6 +334,9 @@
 		}
 	};
 
+	// only known while this script runs, empty when the page has no nonces
+	const documentNonce = document.currentScript ? document.currentScript.nonce : '';
+
 	/**
 	 * Tells whether the server rendered <meta name="wicket-trusted-types">, which it does when
 	 * the application allows the Trusted Types policy 'wicket' in its Content-Security-Policy
@@ -545,6 +548,23 @@
 	Wicket.Ajax.Call = Wicket.Class.create();
 
 	Wicket.Ajax._currentSuspension = undefined;
+
+	/**
+	 * Runs a script of an Ajax response. An exception it throws is thrown again
+	 * outside of the response processing, so the browser still reports it and
+	 * the scripts after it still run.
+	 *
+	 * @param {Function} script - the script to run
+	 */
+	Wicket.Ajax.run = function (script) {
+		try {
+			script();
+		} catch (e) {
+			window.setTimeout(function () {
+				throw e;
+			});
+		}
+	};
 
 	/**
 	 * Suspend the currently evaluated Ajax call, fails if no Ajax call is currently
@@ -934,6 +954,9 @@
 				'Wicket-Ajax': 'true',
 				'Wicket-Ajax-BaseURL': getAjaxBaseUrl()
 			};
+			if (documentNonce) {
+				headers['Wicket-Ajax-Nonce'] = documentNonce;
+			}
 
 			let url = attrs.u;
 
@@ -2111,11 +2134,30 @@
 		},
 
 		/**
-		 * An abstraction over native window.location.replace() to be able to suppress it for unit tests
+		 * Whether the browser reads the url as a javascript: URL. The browser's own parser decides,
+		 * because it ignores the case of the scheme, leading whitespace, and tabs and line breaks.
+		 */
+		_isScriptUrl: function(url) {
+			try {
+				return new URL(url).protocol === "javascript:"; // jshint ignore:line
+			} catch (ignore) { // a relative or invalid url, so not a script
+				return false;
+			}
+		},
+
+		/**
+		 * An abstraction over native window.location.replace() to be able to suppress it for unit tests.
+		 * Refuses a javascript: URL: assigning it to window.location would run the script in this page,
+		 * while a browser never runs one that arrives in the Location header of a normal redirect.
 		 *
 		 * @param url The url to redirect to
 		 */
 		redirect: function(url) {
+			if (Wicket.Ajax._isScriptUrl(url)) {
+				// Wicket.Log only prints when the Ajax debug mode is enabled
+				console.error("Refused to redirect to a javascript: URL:", url);
+				return;
+			}
 			window.location = url;
 		}
 	});
@@ -2236,6 +2278,12 @@
 						css.setAttribute(attributes[a].name, attributes[a].value);
 					}
 
+					// browsers may report neither load nor error for other kinds of links
+					if (!/(^|\s)stylesheet(\s|$)/i.test(css.getAttribute("rel"))) {
+						Wicket.Head.addElement(css);
+						return FunctionsExecuter.DONE;
+					}
+
 					let notifyCalled = false;
 					function doNotify() {
 						if (!notifyCalled) {
@@ -2317,6 +2365,12 @@
 						// first check for feature support
 						if (typeof(scriptDomNode.onload) !== 'undefined') {
 							scriptDomNode.onload = onScriptReady;
+							scriptDomNode.onerror = function () {
+								Wicket.Log.error("Wicket.Head.Contributor.processScript: Could not load the script '%s'", src);
+								// a script that is found in the document is not requested again
+								scriptDomNode.remove();
+								onScriptReady();
+							};
 						} else if (typeof(scriptDomNode.onreadystatechange) !== 'undefined') {
 							scriptDomNode.onreadystatechange = function () {
 								if (scriptDomNode.readyState === 'loaded' || scriptDomNode.readyState === 'complete') {
