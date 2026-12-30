@@ -467,6 +467,22 @@ This affects:
 - an application that extends `WicketServerApplicationConfig`. Implement `ServerApplicationConfig` instead, and leave Wicket's endpoint out of what it returns, because `WicketEndpointInitializer` deploys it;
 - an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, so the application does not start. Remove the call. This includes an embedded Tomcat with a web application added by `Tomcat#addWebapp`, which scans its class path, and a Spring Boot application deployed as a WAR. The embedded container of Spring Boot and an embedded Jetty without annotation scanning do not scan Wicket's jars, so there the application still adds the endpoint itself, as before.
 
+## Upload tokens and encrypted page component parameters are bound to their purpose
+
+`CryptoMapper` now encrypts the page component parameter of a URL, `wicket-crypt`, for a purpose of its own, and so do `FileUploadToResourceField` for its upload token and `CryptFactoryGrantSigner` for the grants of resumable uploads. They call the new methods `encryptUrlSafe(String, String)`, `encryptUrlSafeDeterministic(String, String)` and `decryptUrlSafe(String, String)` of `ICrypt`. A text encrypted for one purpose does not decrypt for another.
+
+URLs that `CryptoMapper` encrypts as a whole are not changed, and those encrypted by Wicket 11 still work as long as the key is the same. What Wicket 11 encrypted for the other uses no longer decrypts. With the default `KeyInSessionCryptFactory` it already ends with the session, so this matters to an application with a fixed key, or if sessions are kept across the upgrade:
+
+- a URL of a mounted page or of the home page with a `wicket-crypt` parameter still opens its page, but the value is not used: the page is rendered anew, and the page instance, link or form the URL was for is not reached;
+- an upload from a page that was rendered before the upgrade is refused, and works again once the page is reloaded.
+
+Check an `ICrypt` of your own if it
+
+- overrides `encryptUrlSafe(String)`, `encryptUrlSafeDeterministic(String)`, `decryptUrlSafe(String)`, `encrypt(byte[])`, `encryptDeterministic(byte[])` or `decrypt(byte[])`. It still compiles, but the uses above no longer call these methods. Override the methods with a purpose, or the `byte[]` methods with associated data, as well. If the `byte[]` methods with associated data return their input, for example because only the `String` methods encrypt, the uses above do not work until you do: the methods with a purpose throw an `IllegalStateException` instead of sending plain text, and give `null` instead of accepting it. An `ICrypt` that is not meant to encrypt should extend `NoCrypt`. Subclasses of `NoCrypt` keep encrypting, because its methods with a purpose call those without, but do not keep the purposes apart;
+- does not accept associated data. The uses above passed `null` before and now pass the purpose, so encrypting may throw an exception and decrypting may give `null`, depending on the implementation. If it ignores associated data it keeps working, but does not keep the purposes apart.
+
+A subclass of `CryptoMapper` that overrides only one of `encryptRequestListenerParameter` and `decryptRequestListenerParameter`, and encrypts or decrypts there itself, has to override both.
+
 ## `wicket-velocity` enables `SecureUberspector` by default
 
 The default `velocity.properties` shipped in `wicket-velocity` now configures `introspector.uberspect.class = org.apache.velocity.util.introspection.SecureUberspector`, blocking reflective access to `java.lang.Class`, `ClassLoader`, `Runtime`, `Thread` and other restricted classes from Velocity templates (matching what `wicket-examples` has configured since WICKET-5927). Applications that intentionally rely on unrestricted reflection in Velocity templates can supply their own `velocity.properties` via the `velocityPropertiesFolder` servlet context init parameter. An application that already supplies its own file that way is not affected by the new default: add the `introspector.uberspect.class` line to that file to restrict its templates as well.
