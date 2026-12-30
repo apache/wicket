@@ -213,6 +213,20 @@ class StringsTest
 	}
 
 	@Test
+	void replaceControlCharacters()
+	{
+		assertNull(Strings.replaceControlCharacters(null, '?'));
+		assertEquals("", Strings.replaceControlCharacters("", '?'));
+
+		String unaffected = "a \u00a0\u00e9\u202e\ud83d\ude00 $1 \\n?";
+		assertEquals(unaffected, Strings.replaceControlCharacters(unaffected, '?'));
+
+		assertEquals("?a??b???????c?", Strings
+			.replaceControlCharacters("\0a\r\nb\t\f\u001b\u007f\u0085\u2028\u2029c\n", '?'));
+		assertEquals("a b$c", Strings.replaceControlCharacters("a b\nc", '$'));
+	}
+
+	@Test
 	void replaceHtmlEscapeNumber()
 	{
 		assertNull(Strings.replaceHtmlEscapeNumber(null));

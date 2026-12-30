@@ -17,7 +17,6 @@
 package org.apache.wicket.core.util.lang;
 
 import java.io.Serializable;
-import java.util.regex.Pattern;
 
 import org.apache.wicket.Application;
 import org.apache.wicket.Component;
@@ -37,9 +36,6 @@ public class WicketObjects
 {
 	/** log. */
 	private static final Logger log = LoggerFactory.getLogger(WicketObjects.class);
-
-	private static final Pattern CONTROL_CHARACTERS = Pattern
-		.compile("[\\p{Cc}\\u2028\\u2029]");
 
 	private WicketObjects()
 	{
@@ -75,7 +71,7 @@ public class WicketObjects
 		catch (ClassNotFoundException cnfx)
 		{
 			String message = "Could not resolve class [" + className + "]";
-			String printable = CONTROL_CHARACTERS.matcher(message).replaceAll("?");
+			String printable = Strings.replaceControlCharacters(message, '?');
 			if (printable.equals(message))
 			{
 				log.warn(message, cnfx);
