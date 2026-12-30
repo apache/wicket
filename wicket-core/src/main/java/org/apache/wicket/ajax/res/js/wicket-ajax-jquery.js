@@ -1917,12 +1917,17 @@
 						var attrs = node.attributes;
 						for (var a = 0; a < attrs.length; a++) {
 							var attr = attrs[a];
-							scriptDomNode[attr.name] = attr.value;
+							scriptDomNode.setAttribute(attr.name, attr.value);
 						}
 						
 						// determine whether it is external javascript (has src attribute set)
 						var src = node.getAttribute("src");
 						if (src !== null && src !== "") {
+							if (scriptDomNode.noModule && scriptDomNode.type !== "module") {
+								// the browser skips it without a load or error event, so the call would wait forever
+								return FunctionsExecuter.DONE;
+							}
+
 							var onScriptReady = function () {
 								notify();
 							};
