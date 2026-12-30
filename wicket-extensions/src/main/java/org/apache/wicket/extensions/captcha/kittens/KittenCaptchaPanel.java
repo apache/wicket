@@ -24,13 +24,14 @@ import java.awt.image.RescaleOp;
 import java.io.IOException;
 import java.io.Serializable;
 import java.lang.ref.SoftReference;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Random;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
+import org.apache.wicket.Application;
 import org.apache.wicket.Component;
 import org.apache.wicket.ajax.AjaxEventBehavior;
 import org.apache.wicket.ajax.AjaxRequestTarget;
@@ -62,10 +63,8 @@ import org.slf4j.LoggerFactory;
  * <b>This is a very limited captcha and is not meant to protect a production application against
  * bots.</b> Treat it as a novelty or a light nuisance filter, not as a security control. The
  * animals are drawn from a small fixed set and are composited without rotation, scaling or noise,
- * so an automated client can match them directly; the number of possible answers is small enough
- * to be worth guessing; and the challenge is produced by a single generator seeded with a fixed
- * constant and shared across the JVM, so the sequence of challenges a freshly started application
- * produces is the same everywhere.
+ * so an automated client can match them directly; and the number of possible answers is small enough
+ * to be worth guessing.
  * </p>
  * <p>
  * If you need real protection against automated submissions, use a purpose-built captcha service,
@@ -88,9 +87,6 @@ public class KittenCaptchaPanel extends Panel
 	// The kittens and other animals
 	private static final List<Animal> kittens = new ArrayList<>();
 	private static final List<Animal> nonKittens = new ArrayList<>();
-
-	// Random number generator
-	private static Random random = new Random(-1);
 
 	// Load animals
 	static
@@ -325,13 +321,21 @@ public class KittenCaptchaPanel extends Panel
 	}
 
 	/**
+	 * @return The source of random numbers that is configured in the security settings
+	 */
+	private static SecureRandom secureRandom()
+	{
+		return Application.get().getSecuritySettings().getRandomSupplier().getRandom();
+	}
+
+	/**
 	 * @param max
 	 *            Maximum size of random value
 	 * @return A random number between 0 and max - 1
 	 */
 	private int random(final int max)
 	{
-		return Math.abs(random.nextInt(max));
+		return secureRandom().nextInt(max);
 	}
 
 	/**
@@ -644,7 +648,7 @@ public class KittenCaptchaPanel extends Panel
 		 */
 		private float random(final float min, final float max)
 		{
-			return min + Math.abs(random.nextFloat() * (max - min));
+			return min + secureRandom().nextFloat() * (max - min);
 		}
 	}
 
@@ -691,7 +695,7 @@ public class KittenCaptchaPanel extends Panel
 			}
 
 			// Shuffle the animal order
-			Collections.shuffle(animals);
+			Collections.shuffle(animals, secureRandom());
 
 			// Ensure kittens are visible enough
 			List<PlacedAnimal> strayKittens = new ArrayList<>();
