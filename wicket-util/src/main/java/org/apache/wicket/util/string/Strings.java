@@ -801,7 +801,7 @@ public final class Strings
 	 * @param replaceWith
 	 *            The character to put in the place of each replaced character
 	 * @return The string without control characters, or {@code null} if the string is {@code null}
-	 * @since 12.0.0
+	 * @since 10.14.0
 	 */
 	public static String replaceControlCharacters(final String s, final char replaceWith)
 	{
