@@ -23,6 +23,7 @@ import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.UnsupportedCharsetException;
 
 import org.apache.wicket.util.lang.Args;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -132,7 +133,7 @@ public class UrlDecoder
 				{
 					LOG.info(
 						"Incomplete trailing escape (%) pattern in '{}'. The escape character (%) will be ignored.",
-						source);
+						Strings.replaceControlCharacters(source, '?'));
 					changed = true;
 				}
 			}
