@@ -29,7 +29,8 @@ import org.apache.wicket.validation.ValidationError;
 
 /**
  * Validator for checking URLs. The default schemes allowed are <code>http://</code>,
- * <code>https://</code>, and <code>ftp://</code>.
+ * <code>https://</code>, and <code>ftp://</code>. Schemes are case-insensitive, so
+ * <code>HTTP://</code> is accepted like <code>http://</code>.
  * <p>
  * The behavior of validation is modified by passing in one of these options:
  * <p>
@@ -322,7 +323,7 @@ public class UrlValidator implements IValidator<String>
 		if (isOff(ALLOW_ALL_SCHEMES))
 		{
 
-			if (!allowedSchemes.contains(scheme))
+			if (allowedSchemes.stream().noneMatch(scheme::equalsIgnoreCase))
 			{
 				return false;
 			}

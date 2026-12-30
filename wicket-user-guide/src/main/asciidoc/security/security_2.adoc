@@ -215,7 +215,7 @@ public class BasicAuthenticationSession extends AuthenticatedWebSession {
 }
 ----
 
-The code that instantiates _MetaDataRoleAuthorizationStrategy_ and set it as application's strategy is inside application class method _init()_.
+The code that instantiates _MetaDataRoleAuthorizationStrategy_ and set it as application's strategy is inside application class method _init()_. This is also the place to set the permissions: they apply to the whole application and are not meant to change while it runs. When the access of a user can change, change the roles that _getRoles()_ returns for that user.
 
 Any subclass of _AbstractRoleAuthorizationStrategy_ needs an implementation of interface _IRoleCheckingStrategy_ to be instantiated. For this purpose in the code above we used the application class itself because its base class _AuthenticatedWebApplication_ already implements interface _IRoleCheckingStrategy_. By default _AuthenticatedWebApplication_ checks for authorizations using the roles returned by the current _AbstractAuthenticatedWebSession_. As final step inside init we grant the access to page _AdminOnlyPage_ to ADMIN role calling method authorize.
 

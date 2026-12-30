@@ -18,7 +18,7 @@
 <html>
 <head>
 	<meta charset="utf-8">
-	<title>Opens socket.html in a sandboxed frame, which has an opaque origin</title>
+	<title>Opens socket.html, or the page in its "page" parameter, in a sandboxed frame, which has an opaque origin</title>
 </head>
 <body>
 	<ol id="events"></ol>
@@ -32,7 +32,8 @@
 				item.textContent = event.data;
 				document.getElementById('events').appendChild(item);
 			});
-			document.getElementById('frame').src = 'socket.html' + location.search;
+			const page = new URLSearchParams(location.search).get('page') || 'socket.html';
+			document.getElementById('frame').src = page + location.search;
 		})();
 	</script>
 </body>

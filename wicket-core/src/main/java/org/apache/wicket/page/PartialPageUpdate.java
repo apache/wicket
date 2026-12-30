@@ -281,7 +281,7 @@ public abstract class PartialPageUpdate
 		StringBuilder combinedScript = new StringBuilder(1024);
 		for (CharSequence script : scripts)
 		{
-			combinedScript.append("(function(){").append(script).append("})();");
+			combinedScript.append("Wicket.Ajax.run(function(){").append(script).append("});");
 		}
 
 		StringResponse stringResponse = new StringResponse(combinedScript.length() + SCRIPT_BLOCK_LENGTH);

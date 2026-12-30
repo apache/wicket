@@ -120,6 +120,7 @@ public class PartWriterCallback extends WriteCallback
 	@Override
 	public void writeData(Attributes attributes) throws IOException
 	{
+		Throwable failure = null;
 		try
 		{
 			OutputStream outputStream = attributes.getResponse().getOutputStream();
@@ -159,9 +160,39 @@ public class PartWriterCallback extends WriteCallback
 			// org.apache.catalina.connector.ClientAbortException)
 			// we ignore this case
 		}
-		if (close)
+		catch (Throwable t)
+		{
+			failure = t;
+			throw t;
+		}
+		finally
+		{
+			if (close)
+			{
+				closeStream(failure);
+			}
+		}
+	}
+
+	private void closeStream(Throwable failure) throws IOException
+	{
+		if (failure == null)
 		{
 			IOUtils.close(inputStream);
+		}
+		else
+		{
+			try
+			{
+				IOUtils.close(inputStream);
+			}
+			catch (Throwable closeFailure)
+			{
+				if (closeFailure != failure)
+				{
+					failure.addSuppressed(closeFailure);
+				}
+			}
 		}
 	}
 
@@ -208,6 +239,7 @@ public class PartWriterCallback extends WriteCallback
 	 * Called instead of {@link #writeData(Attributes)} for a response that has no body: closes the
 	 * input stream if it is going to be closed.
 	 */
+	@Override
 	void discard()
 	{
 		if (close)

@@ -109,7 +109,7 @@ class WicketMessageResolverTest extends WicketTestCase
 
 	@Test
 	@Tag(WicketTestTag.RAW_MARKUP_SINK)
-	void shouldEscapeMessageWhenEscapeAttributeIsSetToTrue() throws Exception
+	void shouldEscapeMessageUnlessEscapeAttributeIsSetToFalse() throws Exception
 	{
 		executeTest(WicketMessageResolverEscapePage.class, "WicketMessageResolverEscapePageExpectedResult.html");
 	}

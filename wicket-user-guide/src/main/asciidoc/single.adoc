@@ -700,6 +700,10 @@ include::security/security_10.adoc[leveloffset=+1]
 
 include::security/security_11.adoc[leveloffset=+1]
 
+=== Cross-origin resource policy
+
+include::security/security_12.adoc[leveloffset=+1]
+
 === Package resource guard
 
 include::security/security_7.adoc[leveloffset=+1]

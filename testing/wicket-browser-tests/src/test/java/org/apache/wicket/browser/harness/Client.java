@@ -38,8 +38,11 @@ import org.openqa.selenium.support.ui.WebDriverWait;
  * <p>
  * The pages the tests look at, the application's and the static ones, list what happened to their
  * WebSocket in {@code <ol id="events">}: {@code opened}, {@code message <data>},
- * {@code closed <code> <reason>} and {@code error}. They record from the start, so nothing is
- * missed by a test that reads them after the page has loaded.
+ * {@code closed <code> <reason>} and {@code error}. {@code image.html} lists {@code loaded} or
+ * {@code error} for its image there. The pages of the application also list what the Content
+ * Security Policy blocks: {@code blocked <directive> <URL>}, with {@code inline} as the URL of an
+ * inline script or style. They record from the start, so nothing is missed by a test that reads
+ * them after the page has loaded.
  */
 public final class Client
 {
@@ -185,7 +188,7 @@ public final class Client
 	}
 
 	/**
-	 * @return what the current page recorded about its WebSocket so far
+	 * @return what the current page recorded about its WebSocket or its image so far
 	 */
 	public List<String> events()
 	{
@@ -205,7 +208,7 @@ public final class Client
 	 */
 	public List<String> awaitEvent(Predicate<String> event)
 	{
-		await("a WebSocket event", () -> events().stream().anyMatch(event));
+		await("an event", () -> events().stream().anyMatch(event));
 		return events();
 	}
 

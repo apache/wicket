@@ -96,7 +96,16 @@ import org.apache.wicket.util.io.IClusterable;
 public interface IAjaxRegionMarkupIdProvider extends IClusterable
 {
 	/**
+	 * Returns the id of the markup region that will be updated via ajax.
+	 * <p>
+	 * The framework escapes the return value when it writes it to the markup placeholder and the
+	 * XML ajax response, but behaviors may write the id directly to the response themselves. Like
+	 * any other markup id it may only contain letters, digits, {@code '_'}, {@code '-'} and
+	 * {@code '.'}, so it must not be built from user input or other dynamic content.
+	 * </p>
+	 * 
 	 * @param component
+	 *            the component that will be updated
 	 * @return the id of the markup region that will be updated via ajax.
 	 */
 	String getAjaxRegionMarkupId(Component component);

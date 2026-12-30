@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.commons.lang3.RandomUtils;
@@ -725,6 +726,58 @@ public class AsynchronousPageStoreTest
 		{
 			Thread.sleep(1);
 		}
+	}
+
+	/**
+	 * Pages that still wait in the queue are saved before the store is destroyed.
+	 */
+	@Test
+	void destroySavesQueuedPages()
+	{
+		final List<Integer> saved = new ArrayList<>();
+		final AtomicBoolean destroyed = new AtomicBoolean();
+
+		IPageStore store = new NoopPageStore() {
+
+			@Override
+			public void addPage(IPageContext context, IManageablePage page)
+			{
+				try
+				{
+					// slow enough for the other pages to wait
+					Thread.sleep(50);
+				}
+				catch (InterruptedException e)
+				{
+					Thread.currentThread().interrupt();
+					return;
+				}
+
+				if (!destroyed.get())
+				{
+					saved.add(page.getPageId());
+				}
+			}
+
+			@Override
+			public void destroy()
+			{
+				destroyed.set(true);
+			}
+		};
+
+		IPageStore asyncPageStore = new AsynchronousPageStore(store, 100);
+
+		IPageContext context = new MockPageContext("sessionId");
+		for (int pageId = 0; pageId < 5; pageId++)
+		{
+			asyncPageStore.addPage(context, new SerializedPage(pageId, "", new byte[0]));
+		}
+
+		asyncPageStore.destroy();
+
+		assertTrue(destroyed.get());
+		assertEquals(List.of(0, 1, 2, 3, 4), saved);
 	}
 
 	// test run

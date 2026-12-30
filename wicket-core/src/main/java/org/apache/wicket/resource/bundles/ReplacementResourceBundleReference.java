@@ -16,9 +16,14 @@
  */
 package org.apache.wicket.resource.bundles;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.head.HeaderItem;
+import org.apache.wicket.protocol.http.WebApplication;
+import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.resource.ResourceReference;
 
 /**
@@ -44,13 +49,36 @@ public class ReplacementResourceBundleReference extends ResourceBundleReference
 	}
 	
 	/**
-	 * Returns the dependencies of the replacing resource reference.
+	 * Returns the dependencies of the replacing resource reference. When a replaced resource needs
+	 * the element that turns on Wicket's Trusted Types policy, so does its replacement.
 	 * 
 	 * @return the dependencies of the replacing resource reference
+	 * @see ContentSecurityPolicySettings#getTrustedTypesHeaderItem(ContentSecurityPolicySettings,
+	 *      RequestCycle)
 	 */
 	@Override
 	public List<HeaderItem> getDependencies() 
 	{
-		return getBundleReference().getDependencies();
+		List<HeaderItem> dependencies = new ArrayList<>(getBundleReference().getDependencies());
+		if (Application.exists() && Application.get() instanceof WebApplication application)
+		{
+			ContentSecurityPolicySettings
+				.getTrustedTypesHeaderItem(application.getPageCspSettings(), RequestCycle.get())
+				.filter(this::isNeededByReplacedResource)
+				.ifPresent(dependencies::add);
+		}
+		return dependencies;
+	}
+
+	private boolean isNeededByReplacedResource(HeaderItem item)
+	{
+		for (HeaderItem replaced : getProvidedResources())
+		{
+			if (replaced.getDependencies().contains(item))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }
