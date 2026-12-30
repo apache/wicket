@@ -286,6 +286,20 @@ handles the mechanical part of the migration. migration-to-12.md in the root
 folder describes the rest, and grows until the 12.0.0 release. To move from
 10.x, follow the Wicket 11 guide below first.
 
+Run the recipe with the OpenRewrite Maven plugin:
+
+    mvn org.openrewrite.maven:rewrite-maven-plugin:run \
+        -Drewrite.recipeArtifactCoordinates=org.apache.wicket:wicket-migration:12.0.0 \
+        -Drewrite.activeRecipes=org.apache.wicket.MigrateToWicket12
+
+The other recipes in wicket-migration, MigrateToWicket10, MigrateToWicket11 and
+BestPractices, build on OpenRewrite recipe modules that are licensed under the
+Moderne Source Available License. wicket-migration declares them as optional, so
+add rewrite-migrate-java to the coordinates to run those recipes, for example
+org.apache.wicket:wicket-migration:12.0.0,org.openrewrite.recipe:rewrite-migrate-java:3.42.1.
+Without it OpenRewrite logs that these modules' recipes don't exist and runs the
+rest, so the code is migrated only partly, while the build still succeeds.
+
 The migration guide of each release line is kept on that line's branch. To
 upgrade across several major versions, follow them one after another:
 

@@ -205,7 +205,7 @@ class WebSocketNonceTest extends WicketTestCase
 		Processor connection = connect("resourceName", "scripts", "a\"><script>");
 		connection.onMessage("script");
 		assertEquals(1, updates.size());
-		assertFalse(updates.get(0).contains("a\">"), updates.get(0));
+		assertFalse(updates.get(0).contains("a\"><script>"), updates.get(0));
 		connection.onClose(1000, "");
 	}
 

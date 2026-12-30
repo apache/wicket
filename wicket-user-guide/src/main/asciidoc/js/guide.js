@@ -16,9 +16,10 @@
  */
 
 /*
- * The reference guide's page behaviour: the table of contents follows the section being read and
- * shows only that chapter's sections, every listing gets a bar with its language and a copy button,
- * and the places where markup binds to Java are marked in the code.
+ * The reference guide's page behaviour: the table of contents follows the section being read,
+ * opens that chapter's sections and lets the reader expand or collapse any chapter, every
+ * listing gets a bar with its language and a copy button, and the places where markup binds to
+ * Java are marked in the code.
  */
 (function () {
 	'use strict';
@@ -95,6 +96,53 @@
 			});
 	}
 
+	function syncDisclosureButtons(toc) {
+		toc.querySelectorAll('.toc-toggle').forEach(function (button) {
+			var expanded = String(button.nextElementSibling.getClientRects().length > 0);
+			if (button.getAttribute('aria-expanded') !== expanded) {
+				button.setAttribute('aria-expanded', expanded);
+			}
+		});
+	}
+
+	function addDisclosureButtons(toc) {
+		toc.querySelectorAll('li > ul').forEach(function (list, index) {
+			var chapter = list.parentElement;
+			list.id = 'toc-sections-' + (index + 1);
+			var button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'toc-toggle';
+			button.setAttribute('aria-label',
+				'Sections for ' + chapter.querySelector('a').textContent.replace(/^[\d.]+/, '$& '));
+			button.setAttribute('aria-controls', list.id);
+			button.addEventListener('click', function () {
+				var close = button.getAttribute('aria-expanded') === 'true';
+				chapter.classList.toggle('is-manually-open', !close);
+				chapter.classList.toggle('is-manually-closed', close);
+				if (close) {
+					chapter.classList.remove('has-focus');
+				}
+				syncDisclosureButtons(toc);
+			});
+			chapter.insertBefore(button, list);
+		});
+
+		toc.addEventListener('focusin', function (event) {
+			// Focus on the button itself must not open the chapter, or its click would close it again.
+			if (event.target.matches('a')) {
+				event.target.closest('#toc > ul > li').classList.add('has-focus');
+				syncDisclosureButtons(toc);
+			}
+		});
+		toc.addEventListener('focusout', function (event) {
+			var chapter = event.target.closest('#toc > ul > li');
+			if (chapter && !chapter.contains(event.relatedTarget)) {
+				chapter.classList.remove('has-focus');
+				syncDisclosureButtons(toc);
+			}
+		});
+	}
+
 	function followSections() {
 		var toc = document.getElementById('toc');
 		if (!toc) {
@@ -120,6 +168,7 @@
 			return;
 		}
 		document.documentElement.classList.add('js-toc');
+		addDisclosureButtons(toc);
 
 		var current = null;
 		function update() {
@@ -139,6 +188,11 @@
 				current.link.classList.remove('is-current');
 				current.link.removeAttribute('aria-current');
 			}
+			if (!found.link.closest('#toc > ul > li').classList.contains('is-open')) {
+				toc.querySelectorAll('li.is-manually-closed').forEach(function (li) {
+					li.classList.remove('is-manually-closed');
+				});
+			}
 			toc.querySelectorAll('li.is-open').forEach(function (li) {
 				li.classList.remove('is-open');
 			});
@@ -150,8 +204,13 @@
 					li.classList.add('is-open');
 				}
 			}
+			syncDisclosureButtons(toc);
 			if (toc.scrollHeight > toc.clientHeight) {
-				var linkBox = current.link.getBoundingClientRect();
+				var link = current.link;
+				while (!link.getClientRects().length) {
+					link = link.closest('ul').parentElement.querySelector('a');
+				}
+				var linkBox = link.getBoundingClientRect();
 				var tocBox = toc.getBoundingClientRect();
 				if (linkBox.top < tocBox.top + 40 || linkBox.bottom > tocBox.bottom - 40) {
 					toc.scrollTop += linkBox.top - tocBox.top - tocBox.height / 3;

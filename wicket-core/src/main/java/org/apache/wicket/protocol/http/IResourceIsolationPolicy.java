@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.http;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.wicket.core.request.handler.IPageClassRequestHandler;
 import org.apache.wicket.request.component.IRequestablePage;
 
 /**
@@ -106,6 +107,29 @@ public interface IResourceIsolationPolicy
 		IRequestablePage targetPage, RequestType requestType)
 	{
 		return isRequestAllowed(request, targetPage);
+	}
+
+	/**
+	 * Is the given request allowed to render a page. {@link ResourceIsolationRequestCycleListener}
+	 * asks this before the page is created, so no code of the page runs for a request that is
+	 * refused.
+	 * <p>
+	 * A render is refused only when this returns {@link ResourceIsolationOutcome#DISALLOWED}. When
+	 * every policy returns {@link ResourceIsolationOutcome#UNKNOWN}, which is what the default
+	 * implementation does, the page is rendered.
+	 *
+	 * @param request
+	 *            request
+	 * @param target
+	 *            names the page that is going to be rendered. Asking for its class creates no page,
+	 *            but loads the page when the request is for one that is stored.
+	 * @return outcome, must not be <code>null</code>
+	 * @since 12.0.0
+	 */
+	default ResourceIsolationOutcome isRenderAllowed(HttpServletRequest request,
+		IPageClassRequestHandler target)
+	{
+		return ResourceIsolationOutcome.UNKNOWN;
 	}
 
 	/**

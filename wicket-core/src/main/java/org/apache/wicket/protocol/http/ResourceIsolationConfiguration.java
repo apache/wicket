@@ -41,6 +41,8 @@ import org.apache.wicket.util.string.Strings;
  * By default the listener is enabled, consults only {@link FetchMetadataResourceIsolationPolicy},
  * and aborts a listener invocation with {@code 403 Forbidden} when that policy disallows it or
  * cannot decide, which is the case for a request that carries no {@code Sec-Fetch-Site} header.
+ * It also aborts the render of a page that another origin loads without navigating to it, see
+ * {@link #setRenderChecked(boolean)}.
  * Every setting that relaxes this - an exempted path, a policy that allows more, an action other
  * than {@link CsrfAction#ABORT} - lets requests from other origins invoke listeners that the
  * default would refuse.
@@ -63,6 +65,8 @@ public class ResourceIsolationConfiguration
 	private int errorCode = HttpServletResponse.SC_FORBIDDEN;
 
 	private String errorMessage = ResourceIsolationRequestCycleListener.ERROR_MESSAGE;
+
+	private boolean renderChecked = true;
 
 	private final Set<String> exemptedPaths = new LinkedHashSet<>();
 
@@ -179,8 +183,9 @@ public class ResourceIsolationConfiguration
 	}
 
 	/**
-	 * Sets what the listener does when a policy disallows a listener invocation.
-	 * {@link CsrfAction#ALLOW} only logs such a request and lets it through.
+	 * Sets what the listener does when a policy disallows a listener invocation or the render of a
+	 * page. {@link CsrfAction#ALLOW} only logs such a request and lets it through. A render has no
+	 * listener to suppress, so {@link CsrfAction#SUPPRESS} aborts it.
 	 *
 	 * @param action
 	 *            the action, {@link CsrfAction#ABORT} by default
@@ -193,7 +198,7 @@ public class ResourceIsolationConfiguration
 	}
 
 	/**
-	 * @return what the listener does when a policy disallows a listener invocation
+	 * @return what the listener does when a policy disallows a listener invocation or a render
 	 */
 	public CsrfAction getDisallowedOutcomeAction()
 	{
@@ -241,6 +246,38 @@ public class ResourceIsolationConfiguration
 	public String getErrorMessage()
 	{
 		return errorMessage;
+	}
+
+	/**
+	 * Sets whether the listener asks the policies about the renders of pages as well. By default it
+	 * does, and {@link FetchMetadataResourceIsolationPolicy} lets another origin reach a page only
+	 * by navigating to it. A page that is loaded by another origin as a script, an image or another
+	 * subresource, through {@code fetch}, or inside an {@code <object>} or {@code <embed>} is
+	 * refused before it is created. A request that none of the policies can decide on, such as one
+	 * from a client that sends no Fetch Metadata, is always rendered.
+	 * <p>
+	 * To let other origins load only some pages, put a policy in front that answers
+	 * {@link IResourceIsolationPolicy#isRenderAllowed} for those. Unlike an
+	 * {@link #addExemptedPaths(String...) exempted path}, that does not let other origins invoke
+	 * the listeners of these pages.
+	 *
+	 * @param renderChecked
+	 *            {@code false} to let any origin load the pages in any way
+	 * @return {@code this}, for chaining
+	 */
+	public ResourceIsolationConfiguration setRenderChecked(boolean renderChecked)
+	{
+		this.renderChecked = renderChecked;
+		return this;
+	}
+
+	/**
+	 * @return whether the listener asks the policies about the renders of pages, {@code true} by
+	 *         default
+	 */
+	public boolean isRenderChecked()
+	{
+		return renderChecked;
 	}
 
 	/**

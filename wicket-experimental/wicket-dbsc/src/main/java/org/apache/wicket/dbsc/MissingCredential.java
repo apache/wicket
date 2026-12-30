@@ -60,7 +60,8 @@ public final class MissingCredential
 	 *         for such a request unless its host is one of
 	 *         {@link DeviceBoundSessions#getAllowedRefreshInitiators()}. It is {@code false} for
 	 *         {@code same-origin}, for {@code none}, a request the user started, and for a request
-	 *         without the header.
+	 *         without the header. A WebSocket handshake without it, which some browsers send, is
+	 *         judged by its {@code Origin} instead.
 	 */
 	public boolean isCrossOrigin()
 	{

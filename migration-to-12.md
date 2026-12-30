@@ -194,7 +194,7 @@ Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but kee
 
 ## CSRF protection is on by default
 
-`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Rendering a page is still allowed, so pages can still be linked to from other sites.
+`WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Navigating to a page is still allowed, so pages can still be linked to from other sites.
 
 The listener is configured through `getSecuritySettings().getResourceIsolationConfiguration()` in `init()`, and is created from that configuration when the application has been initialized:
 
@@ -224,6 +224,28 @@ By default the listener consults only `FetchMetadataResourceIsolationPolicy`. Un
 - HTTP clients other than browsers, and proxies that remove these headers.
 
 `setUnknownOutcomeAction(CsrfAction.ALLOW)` lets such requests through, from any origin. `setPolicies(new FetchMetadataResourceIsolationPolicy(), new OriginResourceIsolationPolicy())` restores the policies of Wicket 11.
+
+### Pages that another origin loads without navigating to them are aborted
+
+The listener also checks the render of a page. Another origin can still navigate to a page, in a tab or in an `<iframe>`, and a form on another site can still post to one. A page that another origin loads in any other way is aborted with `403 Forbidden` before the page is created. This affects:
+
+- a page that another origin loads through `fetch` or `XMLHttpRequest`, for example one that renders a feed or a fragment. Another subdomain or port of the same site is another origin too;
+- a page that another origin uses as a script, a stylesheet or an image, or embeds with `<object>` or `<embed>`. An identity provider that signs the user out by loading a page of the application as an image is one case.
+
+A request without Fetch Metadata is rendered as before, so crawlers, monitoring and other clients that are not browsers are not affected.
+
+`setRenderChecked(false)` turns this check off and keeps the protection of listeners. To let other origins load only some pages, put a policy in front that returns `ALLOWED` for them from `IResourceIsolationPolicy#isRenderAllowed`:
+
+```java
+getSecuritySettings().getResourceIsolationConfiguration()
+	.setPolicies(new PublicPagesPolicy(), new FetchMetadataResourceIsolationPolicy());
+```
+
+`OriginResourceIsolationPolicy` does this for the origins added with `addAcceptedOrigin`. A policy of your own that lets another origin invoke listeners has to do it as well, because the page that is shown after a listener is usually loaded by a request of its own.
+
+`addExemptedPaths` lets these requests in as well, but it also lets any origin invoke the listeners of the pages at these paths.
+
+A subclass of the listener that overrides `isChecked(IRequestHandler)` to check renders as well, as the user guide of Wicket 11 describes, keeps working and is no longer needed. It creates the page before checking it, and by default it aborts every request for a page that carries no Fetch Metadata. A subclass that opts pages out with `isChecked(IRequestablePage)` has to opt them out of this check as well, with `isRenderChecked(RenderPageRequestHandler)`: the page has not been created yet when that is asked, but its class is known.
 
 ### WebSocket connections
 
@@ -444,6 +466,22 @@ This affects:
 - an application with `@ServerEndpoint` classes that Wicket kept from being deployed. They are now deployed and answer handshakes. Remove the ones that are not meant to be reachable, or leave them out with a `ServerApplicationConfig` of your own, which Wicket no longer overrides;
 - an application that extends `WicketServerApplicationConfig`. Implement `ServerApplicationConfig` instead, and leave Wicket's endpoint out of what it returns, because `WicketEndpointInitializer` deploys it;
 - an application that adds a `WicketServerEndpointConfig` to the `ServerContainer` itself while its container scans Wicket's jars. That already failed with `WicketServerApplicationConfig`, and it still does: only one endpoint can be deployed at a path, so the application does not start. Remove the call. This includes an embedded Tomcat with a web application added by `Tomcat#addWebapp`, which scans its class path, and a Spring Boot application deployed as a WAR. The embedded container of Spring Boot and an embedded Jetty without annotation scanning do not scan Wicket's jars, so there the application still adds the endpoint itself, as before.
+
+## Upload tokens and encrypted page component parameters are bound to their purpose
+
+`CryptoMapper` now encrypts the page component parameter of a URL, `wicket-crypt`, for a purpose of its own, and so do `FileUploadToResourceField` for its upload token and `CryptFactoryGrantSigner` for the grants of resumable uploads. They call the new methods `encryptUrlSafe(String, String)`, `encryptUrlSafeDeterministic(String, String)` and `decryptUrlSafe(String, String)` of `ICrypt`. A text encrypted for one purpose does not decrypt for another.
+
+URLs that `CryptoMapper` encrypts as a whole are not changed, and those encrypted by Wicket 11 still work as long as the key is the same. What Wicket 11 encrypted for the other uses no longer decrypts. With the default `KeyInSessionCryptFactory` it already ends with the session, so this matters to an application with a fixed key, or if sessions are kept across the upgrade:
+
+- a URL of a mounted page or of the home page with a `wicket-crypt` parameter still opens its page, but the value is not used: the page is rendered anew, and the page instance, link or form the URL was for is not reached;
+- an upload from a page that was rendered before the upgrade is refused, and works again once the page is reloaded.
+
+Check an `ICrypt` of your own if it
+
+- overrides `encryptUrlSafe(String)`, `encryptUrlSafeDeterministic(String)`, `decryptUrlSafe(String)`, `encrypt(byte[])`, `encryptDeterministic(byte[])` or `decrypt(byte[])`. It still compiles, but the uses above no longer call these methods. Override the methods with a purpose, or the `byte[]` methods with associated data, as well. If the `byte[]` methods with associated data return their input, for example because only the `String` methods encrypt, the uses above do not work until you do: the methods with a purpose throw an `IllegalStateException` instead of sending plain text, and give `null` instead of accepting it. An `ICrypt` that is not meant to encrypt should extend `NoCrypt`. Subclasses of `NoCrypt` keep encrypting, because its methods with a purpose call those without, but do not keep the purposes apart;
+- does not accept associated data. The uses above passed `null` before and now pass the purpose, so encrypting may throw an exception and decrypting may give `null`, depending on the implementation. If it ignores associated data it keeps working, but does not keep the purposes apart.
+
+A subclass of `CryptoMapper` that overrides only one of `encryptRequestListenerParameter` and `decryptRequestListenerParameter`, and encrypts or decrypts there itself, has to override both.
 
 ## `wicket-velocity` enables `SecureUberspector` by default
 
