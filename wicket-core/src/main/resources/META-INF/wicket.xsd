@@ -297,7 +297,7 @@
 							<documentation>The resource id used for lookup.</documentation>
 						</annotation>
 					</attribute>
-					<attribute name="escape" use="optional" type="boolean" default="false">
+					<attribute name="escape" use="optional" type="boolean" default="true">
 						<annotation>
 							<documentation>Defines whether the resource value should be escaped or not.</documentation>
 						</annotation>

@@ -19,6 +19,7 @@ package org.apache.wicket.protocol.ws;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.Page;
+import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
 import org.apache.wicket.protocol.ws.api.IWebSocketConnectionFilter;
 import org.apache.wicket.protocol.ws.api.IWebSocketSession;
@@ -36,12 +37,11 @@ import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.WebResponse;
 import org.apache.wicket.util.lang.Args;
-import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -183,8 +183,9 @@ public class WebSocketSettings
 
 	/**
 	 * Set the executor for processing websocket push messages broadcasted to all sessions.
-	 * Default executor does all the processing in the caller thread. Using a proper thread pool is adviced
-	 * for applications that send push events from ajax calls to avoid page level deadlocks.
+	 * The default executor does all the processing in the caller thread, unless that thread is handling
+	 * a request: then it uses a pool of threads, to avoid page level deadlocks. See
+	 * {@link WebSocketPushMessageExecutor}.
 	 *
 	 * @param executor
 	 *            The executor used for processing push messages.
@@ -402,7 +403,7 @@ public class WebSocketSettings
 		if (baseUrl.get() == null)
 		{
 			Url _baseUrl = RequestCycle.get().getUrlRenderer().getBaseUrl();
-			return Strings.escapeMarkup(_baseUrl.toString());
+			return JavaScriptUtils.escapeQuotes(_baseUrl.toString());
 		}
 		return baseUrl.get();
 	}
@@ -410,6 +411,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>ws:</code> connections.
 	 * If unset then the current HTTP port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code ws://www.example.com:8080}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wsPort The custom port for WS connections
 	 */
@@ -429,6 +440,16 @@ public class WebSocketSettings
 	/**
 	 * Sets the port that should be used for <code>wss:</code> connections.
 	 * If unset then the current HTTPS port will be used.
+	 * <p>
+	 * A port other than the one of the page is another origin, which the
+	 * {@code connect-src 'self'} of the default Content Security Policy does not allow, so the
+	 * browser refuses to open the connection. Add that origin, such as
+	 * {@code wss://www.example.com:8443}, to {@link org.apache.wicket.csp.CSPDirective#CONNECT_SRC}
+	 * in {@link org.apache.wicket.protocol.http.WebApplication#getPageCspSettings()}.
+	 * <p>
+	 * A connection to a page is then also refused by the
+	 * {@link org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener}, unless the
+	 * application accepts the origin of the page with a {@link WebSocketHandshakePolicy}.
 	 *
 	 * @param wssPort The custom port for WSS connections
 	 */
@@ -515,17 +536,23 @@ public class WebSocketSettings
 
 		/**
 		 * For non-http worker threads pushes the WebSocket runnable in the same request.
-		 * For http worker threads uses an elastic thread pool of 1-8 threads.
+		 * For http worker threads uses an elastic thread pool of up to 8 threads, where a runnable
+		 * that finds all of them busy waits in a queue for its turn.
 		 *
 		 * Use {@link WebSocketPushMessageExecutor#WebSocketPushMessageExecutor(java.util.concurrent.Executor, java.util.concurrent.Executor)}
 		 * for custom behavior and/or settings
 		 */
 		public WebSocketPushMessageExecutor()
 		{
-			this(Runnable::run, new ThreadPoolExecutor(1, 8,
-			                                           60L, TimeUnit.SECONDS,
-			                                           new SynchronousQueue<>(),
-			                                           new ThreadFactory()));
+			this(Runnable::run, newHttpRequestExecutor());
+		}
+
+		private static ThreadPoolExecutor newHttpRequestExecutor()
+		{
+			ThreadPoolExecutor executor = new ThreadPoolExecutor(8, 8, 60L, TimeUnit.SECONDS,
+				new LinkedBlockingQueue<>(), new ThreadFactory());
+			executor.allowCoreThreadTimeOut(true);
+			return executor;
 		}
 
 		public WebSocketPushMessageExecutor(java.util.concurrent.Executor nonHttpRequestExecutor, java.util.concurrent.Executor httpRequestExecutor)

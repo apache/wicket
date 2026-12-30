@@ -34,6 +34,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.wicket.Application;
 import org.apache.wicket.MetaDataKey;
 import org.apache.wicket.WicketRuntimeException;
+import org.apache.wicket.protocol.http.CrossOriginResourcePolicyConfiguration;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.request.HttpHeaderCollection;
 import org.apache.wicket.request.Request;
@@ -47,6 +48,8 @@ import org.apache.wicket.util.io.Streams;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Classes;
 import org.apache.wicket.util.string.Strings;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Convenience resource implementation. The subclass must implement
@@ -57,6 +60,8 @@ import org.apache.wicket.util.string.Strings;
  */
 public abstract class AbstractResource implements IResource
 {
+	private static final Logger LOG = LoggerFactory.getLogger(AbstractResource.class);
+
 	private static final long serialVersionUID = 1L;
 
 	/** header values that are managed internally and must not be set directly */
@@ -528,6 +533,9 @@ public abstract class AbstractResource implements IResource
 		 * Returns how long this resource may be cached for.
 		 * <p/>
 		 * The special value Duration.NONE means caching is disabled.
+		 * <p/>
+		 * Unless a duration has been set, a response with an error code, or with a status code of 400
+		 * or above, is not cached, and any other response is cached for the default duration.
 		 * 
 		 * @return duration for caching
 		 * 
@@ -537,12 +545,21 @@ public abstract class AbstractResource implements IResource
 		public Duration getCacheDuration()
 		{
 			Duration duration = cacheDuration;
-			if (duration == null && Application.exists())
+			if (duration == null && isError())
+			{
+				duration = Duration.ZERO;
+			}
+			else if (duration == null && Application.exists())
 			{
 				duration = Application.get().getResourceSettings().getDefaultCacheDuration();
 			}
 
 			return duration;
+		}
+
+		private boolean isError()
+		{
+			return errorCode != null || (statusCode != null && statusCode >= 400);
 		}
 
 		/**
@@ -666,6 +683,7 @@ public abstract class AbstractResource implements IResource
 		ResourceResponse data = newResourceResponse(attributes);
 
 		boolean writeStarted = false;
+		Throwable failure = null;
 		try
 		{
 			// is resource supposed to be cached?
@@ -674,7 +692,7 @@ public abstract class AbstractResource implements IResource
 				final IStaticCacheableResource cacheable = (IStaticCacheableResource)this;
 
 				// is caching enabled?
-				if (cacheable.isCachingEnabled())
+				if (cacheable.isCachingEnabled() && !data.isError())
 				{
 					// apply caching strategy to response
 					getCachingStrategy().decorateResponse(data, cacheable);
@@ -701,14 +719,50 @@ public abstract class AbstractResource implements IResource
 		{
 			throw new WicketRuntimeException(iox);
 		}
+		catch (Throwable t)
+		{
+			failure = t;
+			throw t;
+		}
 		finally
 		{
 			if (!writeStarted)
 			{
 				takeRangeNotSatisfiable();
-				if (data.getWriteCallback() instanceof PartWriterCallback partWriterCallback)
+				discardWriteCallback(data.getWriteCallback(), failure);
+			}
+		}
+	}
+
+	private static void discardWriteCallback(WriteCallback writeCallback, Throwable failure)
+	{
+		if (writeCallback == null)
+		{
+			return;
+		}
+		if (failure == null)
+		{
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (RuntimeException e)
+			{
+				// the response is complete without the data
+				LOG.error("Could not discard the data of a response without a body", e);
+			}
+		}
+		else
+		{
+			try
+			{
+				writeCallback.discard();
+			}
+			catch (Throwable discardFailure)
+			{
+				if (discardFailure != failure)
 				{
-					partWriterCallback.discard();
+					failure.addSuppressed(discardFailure);
 				}
 			}
 		}
@@ -893,6 +947,10 @@ public abstract class AbstractResource implements IResource
 	 * {@link ResourceResponse#getHeaders()} is sent next to them, and the browser enforces both
 	 * policies: the resource can make its policy stricter, not looser. A resource that needs a
 	 * looser policy is left out with the filter and sends its own.
+	 * <p>
+	 * A {@code Cross-Origin-Resource-Policy} header that the resource sets there replaces the one
+	 * of {@link CrossOriginResourcePolicyConfiguration}, also when the resource is not modified or
+	 * is an error.
 	 *
 	 * @param resourceResponse
 	 *            the resource response to get the header fields from
@@ -907,6 +965,9 @@ public abstract class AbstractResource implements IResource
 		if (response instanceof WebResponse)
 		{
 			WebResponse webResponse = (WebResponse)response;
+
+			// a browser updates the headers of its cached copy with those of a 304 response
+			writeCrossOriginResourcePolicy(resourceResponse.getHeaders(), webResponse);
 
 			// 1. Last Modified
 			Instant lastModified = resourceResponse.getLastModified();
@@ -1011,11 +1072,26 @@ public abstract class AbstractResource implements IResource
 			{
 				checkHeaderAccess(name);
 
+				if (CrossOriginResourcePolicyConfiguration.HEADER_NAME.equalsIgnoreCase(name))
+				{
+					continue;
+				}
+
 				for (String value : headers.getHeaderValues(name))
 				{
 					webResponse.addHeader(name, value);
 				}
 			}
+		}
+	}
+
+	private static void writeCrossOriginResourcePolicy(HttpHeaderCollection headers,
+		WebResponse response)
+	{
+		String policy = headers.getHeader(CrossOriginResourcePolicyConfiguration.HEADER_NAME);
+		if (policy != null)
+		{
+			response.setHeader(CrossOriginResourcePolicyConfiguration.HEADER_NAME, policy);
 		}
 	}
 
@@ -1145,6 +1221,15 @@ public abstract class AbstractResource implements IResource
 		{
 			final Response response = attributes.getResponse();
 			Streams.copy(stream, response.getOutputStream());
+		}
+
+		/**
+		 * Called instead of {@link #writeData(Attributes)} when a response exits before writing a
+		 * body, so callbacks in this package can release resources they hold. A callback outside
+		 * this package is not told about such a response.
+		 */
+		void discard()
+		{
 		}
 	}
 }

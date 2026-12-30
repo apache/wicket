@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
@@ -32,6 +33,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,6 +118,9 @@ class TusHandlerTest
 
 	private TusAnswer answer;
 
+	/** What the registry logged of the limits of all owners together. */
+	private final List<String> warnings = new ArrayList<>();
+
 	@BeforeEach
 	void createTheRegistry()
 	{
@@ -137,6 +142,12 @@ class TusHandlerTest
 				Runnable others = meanwhile;
 				meanwhile = null;
 				return others != null ? new PausingStream(body, others) : body;
+			}
+
+			@Override
+			void warn(String message)
+			{
+				warnings.add(message);
 			}
 		}.setMaxFileSize(100)
 			.setMaxChunkSize(40)
@@ -189,9 +200,27 @@ class TusHandlerTest
 		assertEquals(TusHandler.STORED_LIMIT, answer.getHeader(TusHandler.ERROR_HEADER));
 	}
 
+	private void assertNoRoom(long length, String message)
+	{
+		assertEquals(507, send("POST", null, Map.of("Upload-Length", String.valueOf(length)),
+			null), message);
+		assertEquals(TusHandler.NO_ROOM, answer.getHeader(TusHandler.ERROR_HEADER));
+	}
+
+	private void useOwner(String other)
+	{
+		owner = other;
+		query = registry.newQuery("field", null, 100, owner);
+	}
+
 	private ResumableUpload find(String id)
 	{
 		return registry.find(id, owner);
+	}
+
+	private static String permissions(Path path) throws IOException
+	{
+		return PosixFilePermissions.toString(Files.getPosixFilePermissions(path));
 	}
 
 	private static String base64(String text)
@@ -606,7 +635,104 @@ class TusHandlerTest
 		});
 		assertEquals(204, patch(create(10, "a.txt"), 0, bytes(10, 0)));
 		assertEquals(1, stored.size());
+		registry.setMaxTotalStoredFiles(1);
+		assertNoRoom(0, "it counts for all owners together");
+		registry.setMaxTotalStoredFiles(Integer.MAX_VALUE);
 		create(10, "b.txt");
+	}
+
+	@Test
+	void limitsTheNumberOfFilesAllOwnersStore()
+	{
+		registry.setMaxTotalStoredFiles(3)
+			.setStoredLimitPeriod(Duration.ofMinutes(10))
+			.setExpiryCheckInterval(Duration.ofHours(1));
+		store(10, "a.txt");
+		registry.endSession(SESSION);
+		useOwner("user-1");
+		store(10, "b.txt");
+		String id = create(10, "c.txt");
+		useOwner("user-2");
+		assertNoRoom(0, "the file of a session that ended counts, and an unfinished upload does");
+		useOwner("user-1");
+		assertEquals(204, patch(id, 0, bytes(10, 0)), "an upload created is not refused later");
+		assertNoRoom(0, "counted on, now as stored");
+
+		clock.add(Duration.ofMinutes(10));
+		store(10, "d.txt");
+	}
+
+	@Test
+	void doesNotLimitTheNumberOfFilesAllOwnersStoreByDefault()
+	{
+		assertEquals(Integer.MAX_VALUE, registry.getMaxTotalStoredFiles());
+	}
+
+	@Test
+	void warnsOncePerPeriodOfALimitOfAllOwners()
+	{
+		registry.setMaxTotalStoredFiles(1)
+			.setMaxTotalStoredBytes(10L)
+			.setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		assertEquals(List.of(), warnings);
+		assertNoRoom(0, "too many files");
+		assertNoRoom(0, "too many files");
+		assertEquals(1, warnings.size());
+		assertTrue(warnings.get(0).contains("maxTotalStoredFiles of 1 "), warnings.get(0));
+		assertNoRoom(1, "too many bytes");
+		assertNoRoom(1, "too many bytes");
+		assertEquals(2, warnings.size());
+		assertTrue(warnings.get(1).contains("maxTotalStoredBytes of 10 "), warnings.get(1));
+
+		clock.add(Duration.ofMinutes(10));
+		store(10, "b.txt");
+		assertNoRoom(1, "too many bytes");
+		assertEquals(3, warnings.size());
+	}
+
+	@Test
+	void filesStopCountingForAllOwnersAlsoWhenTheClockWasSetBack()
+	{
+		registry.setMaxTotalStoredFiles(2).setStoredLimitPeriod(Duration.ofMinutes(10));
+		store(10, "a.txt");
+		clock.add(Duration.ofHours(-1));
+		store(10, "b.txt");
+		assertNoRoom(0, "both count");
+		clock.add(Duration.ofMinutes(10));
+		store(10, "c.txt");
+	}
+
+	@Test
+	void limitsTheSizeOfTheFilesAllOwnersStore()
+	{
+		registry.setMaxTotalStoredBytes(50L)
+			.setStoredLimitPeriod(Duration.ofMinutes(10))
+			.setExpiryCheckInterval(Duration.ofHours(1));
+		String id = create(30, "a.txt");
+		useOwner("user-1");
+		store(30, "b.txt");
+		assertNoRoom(21, "more than is left");
+		useOwner(SESSION);
+		assertEquals(204, patch(id, 0, bytes(20, 0)), "the bytes counted as they arrive");
+		assertNoRoom(1, "the bytes of an unfinished upload count for a new one too");
+		assertEquals(507, patch(id, 20, bytes(10, 20)));
+		assertEquals(TusHandler.NO_ROOM, answer.getHeader(TusHandler.ERROR_HEADER));
+		assertEquals("20", answer.getHeader("Upload-Offset"));
+
+		clock.add(Duration.ofMinutes(10));
+		assertEquals(204, patch(id, 20, bytes(10, 20)), "goes on once the other file is past");
+		assertArrayEquals(bytes(30, 0), stored.get("field/a.txt"));
+		assertNoRoom(21, "its bytes counted once, now as stored");
+		store(20, "c.txt");
+
+		registry.setMaxTotalStoredBytes(null).setMaxStoredBytesPerOwner(17L << 30);
+		assertEquals(170L << 30, registry.getMaxTotalStoredBytes(), "ten times that of an owner");
+		registry.setMaxStoredBytesPerOwner(7L);
+		assertEquals(160L << 30, registry.getMaxTotalStoredBytes(),
+			"not lowered with that of an owner");
+		registry.setMaxStoredBytesPerOwner(Long.MAX_VALUE);
+		assertTrue(registry.getMaxTotalStoredBytes() > Long.MAX_VALUE - 10, "no limit either");
 	}
 
 	@Test
@@ -716,6 +842,21 @@ class TusHandlerTest
 		assertTrue(registry.reserve(30));
 		other.join();
 		assertFalse(alsoReserved.get(), "50 bytes may be used, 30 of them are reserved");
+	}
+
+	@Test
+	void keepsTheFilesOfUploadsAccessibleToTheirOwnerOnly() throws IOException
+	{
+		assumeTrue(folder.getFileSystem().supportedFileAttributeViews().contains("posix"));
+		Path parts = folder.resolve("parent").resolve("parts");
+		registry = new UploadRegistry(parts, receiver).setMinFreeSpace(0);
+		handler = new TusHandler(registry);
+		query = registry.newQuery("field", null, 100, SESSION);
+		String id = create(10, "a.txt");
+		assertEquals("rwx------ rw-------",
+			permissions(parts) + " " + permissions(parts.resolve(id)));
+		assertEquals(permissions(Files.createDirectory(folder.resolve("default"))),
+			permissions(parts.getParent()), "only the folder itself is private");
 	}
 
 	@Test
