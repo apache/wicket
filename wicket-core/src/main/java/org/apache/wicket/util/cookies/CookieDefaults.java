@@ -60,8 +60,8 @@ public class CookieDefaults implements IClusterable
 	/** Cookie domain. */
 	private String domain;
 
-	/** Whether the cookie is secure. */
-	private boolean secure;
+	/** Whether the cookie is secure. If null, it is when the request it is saved in is. */
+	private Boolean secure;
 
 	/** Cookie version. */
 	private int version;
@@ -136,18 +136,33 @@ public class CookieDefaults implements IClusterable
 
 	/**
 	 * Returns true if the browser is sending cookies only over a secure protocol, or false if the
-	 * browser can send cookies using any protocol.
+	 * browser can send cookies using any protocol or if nothing was set.
 	 * 
-	 * @return whether this cookie is secure
+	 * @return whether this cookie is always secure
+	 * @see #isSecure(boolean)
 	 */
 	public boolean getSecure()
 	{
-		return secure;
+		return isSecure(false);
+	}
+
+	/**
+	 * Whether a cookie is secure that is saved in a request.
+	 *
+	 * @param secureRequest
+	 *            whether the request uses a secure protocol
+	 * @return the value set with {@link #setSecure(boolean)}, or else {@code secureRequest}
+	 * @since 12.0.0
+	 */
+	public boolean isSecure(boolean secureRequest)
+	{
+		return secure != null ? secure : secureRequest;
 	}
 
 	/**
 	 * Indicates to the browser whether the cookie should only be sent using a secure protocol, such
-	 * as HTTPS or SSL.
+	 * as HTTPS or SSL. By default this is so for a cookie that is saved over a secure protocol: turn
+	 * it off for a cookie that the application also reads over HTTP.
 	 * 
 	 * @param secure
 	 *            if true, sends the cookie from the browser to the server using only when using a

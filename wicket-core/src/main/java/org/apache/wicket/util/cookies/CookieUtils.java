@@ -327,7 +327,8 @@ public class CookieUtils
 			request.getFilterPrefix();
 
 		CookieDefaults.SameSite sameSite = settings.getSameSite();
-		boolean secure = settings.getSecure() || sameSite == CookieDefaults.SameSite.None;
+		boolean secure = settings.isSecure(request.getContainerRequest().isSecure()) ||
+			sameSite == CookieDefaults.SameSite.None;
 
 		cookie.setPath(path);
 		cookie.setVersion(settings.getVersion());

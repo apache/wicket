@@ -396,4 +396,32 @@ class CookieUtilsTest extends WicketTestCase
 
 		assertFalse(getResponseCookies().get(0).isHttpOnly());
 	}
+
+	@Test
+	void aCookieSavedOverHttpsIsSecure()
+	{
+		tester.getRequest().setSecure(true);
+		new CookieUtils().save("name", "value");
+
+		assertTrue(getResponseCookies().get(0).getSecure());
+	}
+
+	@Test
+	void aCookieSavedOverHttpIsNotSecure()
+	{
+		new CookieUtils().save("name", "value");
+
+		assertFalse(getResponseCookies().get(0).getSecure());
+	}
+
+	@Test
+	void aCookieForHttpPagesIsNotSecure()
+	{
+		tester.getRequest().setSecure(true);
+		CookieDefaults defaults = new CookieDefaults();
+		defaults.setSecure(false);
+		new CookieUtils(defaults).save("name", "value");
+
+		assertFalse(getResponseCookies().get(0).getSecure());
+	}
 }
