@@ -43,8 +43,10 @@ whether you are requesting a CVE.
 
 We ask reporters to keep the issue confidential until a fixed release is
 published and the PMC has announced it. In return, we will keep you informed of
-our assessment and of the release timeline, and credit you in the announcement
-unless you ask us not to.
+our assessment and of the release timeline. If you are the
+[first to report the issue](#only-the-first-reporter-is-credited), we also credit
+you in the announcement, unless you ask us not to or have
+[disclosed the issue publicly](#no-credit-after-public-disclosure).
 
 Note that reports are assessed against the scope, the two conditions in
 [Reports We Do Not Assess](#reports-we-do-not-assess), and the security model
@@ -60,6 +62,26 @@ example the package resource guard, or an authorization strategy — is a
 vulnerability, and we want to hear about it. The boundaries below describe what
 Wicket intends to enforce; where the code falls short of them, the code is what
 needs fixing.
+
+### Only the first reporter is credited
+
+We credit the first person who reports a vulnerability to us, in the announcement
+and in the CVE record. If we already know about it, from an earlier report or
+because we found it ourselves, we will tell you so, but we will not add your name.
+This also applies when the issue is not public yet and you could not have known
+about it.
+
+### No credit after public disclosure
+
+We do not credit a reporter who discloses a vulnerability publicly before the PMC
+has announced it, neither in the announcement nor in the CVE record. A GitHub
+issue, a discussion, a pull request that fixes the problem, a message to a public
+mailing list and a blog post are all public disclosure. Deleting it, or reporting
+the issue to security@apache.org afterwards, does not change this: once public,
+the details cannot be made private again.
+
+We still assess the issue and fix it where it is a vulnerability. If you are not
+sure whether what you found is one, report it privately first.
 
 ### Patches supplied with a report are not used
 
@@ -394,30 +416,35 @@ production; it is out of scope for the same reason the examples are (see
 ### Serialized data is trusted
 
 Wicket serializes page instances and session data to its page store. Java
-deserialization is not a safe operation on untrusted input, and by default
-Wicket's page store does not defend against it. Treat the page store and the
-session store as trusted, private storage: do not point them at storage that
-untrusted parties can write to, and do not accept externally supplied
+deserialization is not a safe operation on untrusted input. Treat the page store
+and the session store as trusted, private storage: do not point them at storage
+that untrusted parties can write to, and do not accept externally supplied
 serialized page or session data.
 
-The partial exception is a page store configured with encryption
-(`StoreSettings#setEncrypted(true)`). Every `ICryptScheme` Wicket ships is
+The partial exception is a page store with encryption
+(`StoreSettings#setEncrypted(boolean)`), which is on by default from Wicket 12
+on. In Wicket 10 and 11 it is off by default, and a page store without it does
+not defend against changed data. Every `ICryptScheme` Wicket ships is
 authenticated (AEAD), so encrypted pages are tamper-evident as well as
-confidential: modified or substituted bytes fail to decrypt and the page is
-treated as absent instead of being handed to the deserializer. Each page is
-additionally bound to the page id it was stored under, so a stored page cannot
-be replayed as a different one. The scheme marker prefixing each ciphertext is
-authenticated too, and is refused unless it is one of the schemes accepted by
-`SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot force
-decryption with a weaker scheme.
+confidential: modified bytes, and bytes from another session, fail to decrypt
+and the page is treated as absent instead of being handed to the deserializer.
+Each page is additionally bound to the page id it was stored under, so a stored
+page cannot be replayed as a different one. The scheme marker prefixing each
+ciphertext is authenticated too, and is refused unless it is one of the schemes
+accepted by `SecuritySettings#setWhitelistedCryptSchemes`, so an attacker cannot
+force decryption with a weaker scheme.
 
-Three limits on that exception are worth stating. The key lives in the user's
+Five limits on that exception are worth stating. The key lives in the user's
 session, so this protects the stored pages against a party who can read or
 write the store, not against one who already controls the session. It covers
 the page store only — the container's session store, and anything else holding
-serialized Wicket data, remains trusted storage. And a custom `ICryptScheme`
+serialized Wicket data, remains trusted storage. A custom `ICryptScheme`
 inherits the guarantee only if it honours the contract: `decrypt` must return
 `null` on authentication failure rather than returning unverified plaintext.
+Encryption also does not detect that a stored page was replaced by an older
+version of the same page from the same session, so a party who can write to the
+store can return a page to an earlier state. And it covers the contents of a
+page only: its id, size and class name can remain readable in the store.
 
 For defence in depth on the deserialization path itself, applications using
 `JavaSerializer` can also configure a `java.io.ObjectInputFilter` via
@@ -461,21 +488,13 @@ an upload progress bar — does not get to choose the context. So the code that
 writes a bundle value escapes it for the context it writes it into,
 `Strings#escapeMarkup` for markup and `JavaScriptUtils#escapeQuotes` for a
 JavaScript literal, and a framework component that writes one as it stands is a
-bug in the framework. The one place Wicket itself renders a bundle value as markup
-is `<wicket:message key="…"/>`, and there it is the markup author's choice: the tag
-renders its property value as markup by default, and `escape="true"` opts in to
-escaping. Markup in a bundle is therefore a supported way to format a message
-there, and only there.
+bug in the framework.
 
-The value a bundle string interpolates is a different matter. `${name}` in a
-message resolves first to a child component with `wicket:id="name"`, whose
-rendered markup carries that component's own escaping. Only when there is no
-such child does Wicket fall back to reading `name` from the surrounding
-component's model, and that value is written as it came — so a static bundle can
-still place model data in the markup unescaped. Prefer the child component.
-Where the fallback is unavoidable and the data is not trusted, the message needs
-`escape="true"`, which escapes the whole message and therefore any markup the
-bundle itself contains.
+In Wicket 10 and 11 `<wicket:message key="…"/>` is the exception. It renders its
+property value as markup by default, and with it every `${name}` that has no child
+component with `wicket:id="name"` and is read from the surrounding component's
+model. So a static bundle can place model data in the markup unescaped there. Use a
+child component, or set `escape="true"`, which escapes the whole message.
 
 Finally, `Strings#escapeMarkup` escapes `<`, `>`, `&`, `"` and `'`. That is
 enough for element text and for a quoted attribute value, and it is not enough
@@ -512,12 +531,14 @@ for another origin to reach one is a vulnerability.
 
 Two things sit deliberately outside that boundary:
 
-- **Rendering a page is allowed.** A page may be reached by a simple top-level
-  navigation from anywhere, so that pages remain linkable from other sites. Only
-  the invocation of a listener is refused. This holds for every render, not only
-  for top-level navigations: a page reached as a subresource load, through
-  `fetch`, or inside an `<object>` or `<embed>` is not refused either, because
-  the listener does not consult a policy for renders at all. A page whose render
+- **Rendering a page is allowed.** A page may be reached by a navigation from
+  anywhere, so that pages remain linkable from other sites. A navigation in a
+  frame and a form on another site that posts to a page count as well. From
+  Wicket 12 on, the listener does refuse a page that another origin loads in any
+  other way: as a subresource, through `fetch`, or inside an `<object>` or
+  `<embed>`. That is defence in depth and not part of this boundary, because a
+  request without Fetch Metadata is always rendered. In Wicket 10 and 11 the
+  listener does not consult a policy for renders at all. A page whose render
   alone discloses something sensitive cannot rely on this listener.
 - **Sibling origins may be trusted explicitly.** `Sec-Fetch-Site: same-site`
   means a different origin on the same registrable domain and scheme, such as
@@ -546,6 +567,20 @@ mappers select a listener, so it cannot guarantee that a request invokes only
 the listener its URL was issued for. The listener decides on the request
 handler the URL was mapped to, which holds regardless of which mappers are
 installed and how they encode their URLs.
+
+### Restrictions follow the component hierarchy, not the markup
+
+A client cannot invoke a listener of a component, or submit a value for it, when that
+component or one of its parents is hidden, disabled, or denied by the
+`IAuthorizationStrategy`. The parents are those in the component hierarchy, as
+`Component#getParent()` returns them.
+
+A `TransparentWebMarkupContainer` and a `wicket:enclosure` can have components in their
+markup that are not their children. When such a container is hidden, these components
+are not rendered, but they are not restricted either: their listeners can still be
+invoked. This is documented on both classes and is not treated as a vulnerability. An
+application has to restrict the components themselves, or make them children of the
+container.
 
 ### `CryptoMapper` is not an authorization mechanism
 

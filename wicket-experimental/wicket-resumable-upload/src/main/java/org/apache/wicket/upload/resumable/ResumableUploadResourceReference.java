@@ -98,6 +98,12 @@ import org.slf4j.LoggerFactory;
  * refused as the browser creates its upload, before a byte is sent;</li>
  * <li>an owner, a session by default, has at most {@link #setMaxUploadsPerOwner(int)} uploads
  * running at once, their files at most {@link #setMaxBytesPerOwner(Bytes)} together;</li>
+ * <li>an owner stores at most {@link #setMaxStoredFilesPerOwner(int)} files, of at most
+ * {@link #setMaxStoredBytesPerOwner(Bytes)} together, in {@link #setStoredLimitPeriod(Duration)},
+ * its unfinished uploads included;</li>
+ * <li>all owners together store at most {@link #setMaxTotalStoredBytes(Bytes)} in the same period,
+ * the bytes received of their unfinished uploads included, and at most
+ * {@link #setMaxTotalStoredFiles(int)} files when that is set;</li>
  * <li>the bytes received of the uploads of all owners together are at most
  * {@link #setMaxTotalBytes(Bytes)}, and leave at least {@link #setMinFreeSpace(Bytes)} free on the
  * disk: they are counted as they arrive, so that uploads created and never sent take no room from
@@ -113,6 +119,9 @@ import org.slf4j.LoggerFactory;
  * <li>the header {@code Upload-Metadata} has at most {@link #setMaxMetadataLength(int)}
  * characters.</li>
  * </ul>
+ * <p>
+ * The reference does not delete the files that went to the file manager: the application has to
+ * remove those it does not use, the files of a form that was never submitted for example.
  * <p>
  * Wicket's filter answers {@code OPTIONS} itself, so the server does not announce its version and
  * extensions that way; tus clients do not need to ask. A proxy refusing {@code PATCH} or
@@ -172,6 +181,18 @@ public class ResumableUploadResourceReference extends ResourceReference
 	/** The number of uploads an owner has running at once at most, by default. */
 	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER =
 		UploadRegistry.DEFAULT_MAX_UPLOADS_PER_OWNER;
+
+	/** The number of files an owner stores in a period of time at most, by default. */
+	public static final int DEFAULT_MAX_STORED_FILES_PER_OWNER =
+		UploadRegistry.DEFAULT_MAX_STORED_FILES_PER_OWNER;
+
+	/** The size of the files an owner stores in a period of time together at most, by default. */
+	public static final Bytes DEFAULT_MAX_STORED_BYTES_PER_OWNER = Bytes.bytes(
+		UploadRegistry.DEFAULT_MAX_STORED_BYTES_PER_OWNER);
+
+	/** The period of time the limits of the files stored hold for, by default. */
+	public static final Duration DEFAULT_STORED_LIMIT_PERIOD =
+		UploadRegistry.DEFAULT_STORED_LIMIT_PERIOD;
 
 	/** The space left free on the disk, by default. */
 	public static final Bytes DEFAULT_MIN_FREE_SPACE = Bytes.bytes(
@@ -429,6 +450,145 @@ public class ResumableUploadResourceReference extends ResourceReference
 	}
 
 	/**
+	 * @return the number of files an owner, a session by default, stores in
+	 *         {@link #getStoredLimitPeriod()} at most
+	 */
+	public final int getMaxStoredFilesPerOwner()
+	{
+		return registry.getMaxStoredFilesPerOwner();
+	}
+
+	/**
+	 * Sets the number of files an owner, a session by default, stores in
+	 * {@link #setStoredLimitPeriod(Duration)} at most, empty ones included. A file counts once it
+	 * went to the file manager, whatever becomes of it afterwards. The unfinished uploads of the
+	 * owner count too, so that uploads running at once do not exceed the limit together.
+	 * {@link Integer#MAX_VALUE} sets no limit.
+	 *
+	 * @param maxStoredFilesPerOwner
+	 *            the number, {@link #DEFAULT_MAX_STORED_FILES_PER_OWNER} by default
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxStoredFilesPerOwner(int maxStoredFilesPerOwner)
+	{
+		registry.setMaxStoredFilesPerOwner(maxStoredFilesPerOwner);
+		return this;
+	}
+
+	/**
+	 * @return the size of the files an owner, a session by default, stores in
+	 *         {@link #getStoredLimitPeriod()} together at most
+	 */
+	public final Bytes getMaxStoredBytesPerOwner()
+	{
+		return Bytes.bytes(registry.getMaxStoredBytesPerOwner());
+	}
+
+	/**
+	 * Sets the size of the files an owner, a session by default, stores in
+	 * {@link #setStoredLimitPeriod(Duration)} together at most, counted as for
+	 * {@link #setMaxStoredFilesPerOwner(int)}. {@link Bytes#MAX} sets no limit.
+	 *
+	 * @param maxStoredBytesPerOwner
+	 *            the size; {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by default, or
+	 *            four times {@link #getMaxBytesPerOwner()} when that is more, which {@code null}
+	 *            restores
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxStoredBytesPerOwner(Bytes maxStoredBytesPerOwner)
+	{
+		registry.setMaxStoredBytesPerOwner(
+			maxStoredBytesPerOwner != null ? maxStoredBytesPerOwner.bytes() : null);
+		return this;
+	}
+
+	/**
+	 * @return the number of files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most
+	 */
+	public final int getMaxTotalStoredFiles()
+	{
+		return registry.getMaxTotalStoredFiles();
+	}
+
+	/**
+	 * Sets the number of files all owners together store in {@link #setStoredLimitPeriod(Duration)}
+	 * at most. There is no limit by default. The files are counted as for
+	 * {@link #setMaxStoredFilesPerOwner(int)}, but a file still counts after its session ended.
+	 * <p>
+	 * Beyond the limit nobody can start an upload until the oldest files stop counting or
+	 * unfinished uploads end. A client with enough sessions can reach it on purpose with empty
+	 * files, and so block the uploads of all users. Set it only when the number of files is a
+	 * problem of its own, and well above what the users need together.
+	 *
+	 * @param maxTotalStoredFiles
+	 *            the number, or {@link Integer#MAX_VALUE} for no limit, the default
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxTotalStoredFiles(int maxTotalStoredFiles)
+	{
+		registry.setMaxTotalStoredFiles(maxTotalStoredFiles);
+		return this;
+	}
+
+	/**
+	 * @return the size of the files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most
+	 */
+	public final Bytes getMaxTotalStoredBytes()
+	{
+		return Bytes.bytes(registry.getMaxTotalStoredBytes());
+	}
+
+	/**
+	 * Sets the size of the files all owners together store in
+	 * {@link #setStoredLimitPeriod(Duration)} at most, so that a client starting one session after
+	 * the other, each an owner with limits of its own by default, is held to a limit too. A file
+	 * still counts after its session ended, and the bytes received of the unfinished uploads count
+	 * as they arrive. A chunk that does not fit is refused. The upload keeps what arrived, and the
+	 * user can resume it when there is room again, unless it {@link #setExpiry(Duration) expired}
+	 * by then. {@link Bytes#MAX} sets no limit.
+	 *
+	 * @param maxTotalStoredBytes
+	 *            the size; ten times {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by default, or
+	 *            ten times {@link #getMaxStoredBytesPerOwner()} when that is more, which
+	 *            {@code null} restores
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setMaxTotalStoredBytes(Bytes maxTotalStoredBytes)
+	{
+		registry.setMaxTotalStoredBytes(
+			maxTotalStoredBytes != null ? maxTotalStoredBytes.bytes() : null);
+		return this;
+	}
+
+	/**
+	 * @return the period of time the limits of the files stored hold for
+	 */
+	public final Duration getStoredLimitPeriod()
+	{
+		return registry.getStoredLimitPeriod();
+	}
+
+	/**
+	 * Sets the period of time the limits of the files stored hold for, those of an owner,
+	 * {@link #setMaxStoredFilesPerOwner(int)} and {@link #setMaxStoredBytesPerOwner(Bytes)}, and
+	 * those of all owners together, {@link #setMaxTotalStoredFiles(int)} and
+	 * {@link #setMaxTotalStoredBytes(Bytes)}: a file stops counting once it was stored that long
+	 * ago, and for its owner also once the session that owns it ends. The text telling the user of
+	 * the limits of an owner names the period in minutes, rounded up.
+	 *
+	 * @param storedLimitPeriod
+	 *            the period, {@link #DEFAULT_STORED_LIMIT_PERIOD} by default
+	 * @return {@code this}
+	 */
+	public ResumableUploadResourceReference setStoredLimitPeriod(Duration storedLimitPeriod)
+	{
+		registry.setStoredLimitPeriod(storedLimitPeriod);
+		return this;
+	}
+
+	/**
 	 * @return the bytes received of the unfinished uploads of all owners together at most
 	 */
 	public final Bytes getMaxTotalBytes()
@@ -442,7 +602,8 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * uploads of the others. The bytes are counted as they arrive, not as an upload is created: an
 	 * upload created and never sent takes no room. A file is refused at once when it would not fit
 	 * now, and a chunk that does not fit is refused: the upload keeps what arrived, and the user
-	 * resumes it later. {@link Bytes#MAX} sets no limit.
+	 * resumes it later. {@link Bytes#MAX} sets no limit, but the bytes count against
+	 * {@link #setMaxTotalStoredBytes(Bytes)} too.
 	 *
 	 * @param maxTotalBytes
 	 *            the size; ten times {@link #getMaxBytesPerOwner()} by default, which
@@ -558,10 +719,12 @@ public class ResumableUploadResourceReference extends ResourceReference
 	 * browser, when that is shorter than its {@link #setExpiry(Duration) expiry}. It is kept only
 	 * for a browser that lost the answer completing it and asks how it ended: one that comes back
 	 * later is told there is no such upload, and sends the whole file again. Such an upload holds no
-	 * bytes and counts against no limit, and an owner keeps at most
+	 * bytes and counts against no limit of the unfinished uploads, and an owner keeps at most
 	 * {@link #setMaxUploadsPerOwner(int) as many as it may run at once}, the oldest forgotten first,
 	 * so by default it is kept as long as an unfinished upload of its owner, and a browser back
-	 * after a connection lost for long still learns that its file was stored.
+	 * after a connection lost for long still learns that its file was stored. How long its file
+	 * counts against the limits of the files stored is up to
+	 * {@link #setStoredLimitPeriod(Duration)}.
 	 *
 	 * @param storedExpiry
 	 *            the expiry, {@code null} by default for that of an unfinished upload

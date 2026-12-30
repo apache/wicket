@@ -250,13 +250,9 @@ public class WicketServlet extends HttpServlet
 			{
 				response.setContentType(mimeType);
 			}
-			try
+			try (stream)
 			{
 				Streams.copy(stream, response.getOutputStream());
-			}
-			finally
-			{
-				stream.close();
 			}
 		}
 	}

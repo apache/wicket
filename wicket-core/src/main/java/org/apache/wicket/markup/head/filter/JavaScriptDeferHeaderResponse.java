@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.markup.head.filter;
 
+import java.util.regex.Pattern;
+
 import org.apache.wicket.ajax.AjaxRequestTarget;
 import org.apache.wicket.core.util.string.JavaScriptUtils;
 import org.apache.wicket.markup.head.AbstractJavaScriptReferenceHeaderItem;
@@ -23,6 +25,7 @@ import org.apache.wicket.markup.head.HeaderItem;
 import org.apache.wicket.markup.head.IHeaderResponse;
 import org.apache.wicket.markup.head.IWrappedHeaderItem;
 import org.apache.wicket.markup.head.JavaScriptContentHeaderItem;
+import org.apache.wicket.markup.head.JavaScriptContentType;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.markup.head.OnDomReadyHeaderItem;
 import org.apache.wicket.markup.head.OnLoadHeaderItem;
@@ -30,6 +33,7 @@ import org.apache.wicket.markup.html.DecoratingHeaderResponse;
 import org.apache.wicket.request.Response;
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.util.string.Strings;
+import org.apache.wicket.util.value.AttributeMap;
 
 /**
  * A header response which defers all {@link AbstractJavaScriptReferenceHeaderItem}s.
@@ -38,6 +42,11 @@ import org.apache.wicket.util.string.Strings;
  * *all* {@link JavaScriptHeaderItem}s are replaced with suitable implementations that
  * delay any execution until all deferred {@link AbstractJavaScriptReferenceHeaderItem}s
  * have been loaded.
+ * <p>
+ * An inline script with a {@link JavaScriptContentHeaderItem#getType() type} that is not a
+ * JavaScript media type is rendered unchanged. The browser does not execute an import map,
+ * speculation rules or a data block. It runs a module after the deferred scripts, but before the
+ * inline scripts that are replaced here, so a module can't use what those set.
  * <p>
  * Note: This solution depends on the execution order of JavaScript in the browser:
  * The 'DOMContentLoaded' event has to be fired <me>after</em> all deferred JavaScript
@@ -48,6 +57,9 @@ import org.apache.wicket.util.string.Strings;
 + */
 public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 {
+	private static final Pattern CLASSIC_SCRIPT_TYPE = Pattern
+		.compile("(text|application)/(x-)?(java|ecma)script", Pattern.CASE_INSENSITIVE);
+
 	/**
 	 * Decorate the given response.
 	 * 
@@ -68,16 +80,27 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 
 			if (item instanceof AbstractJavaScriptReferenceHeaderItem) {
 				((AbstractJavaScriptReferenceHeaderItem)item).setDefer(true);
-			} else if (item instanceof JavaScriptContentHeaderItem) {
-				item = new NativeOnDomContentLoadedHeaderItem(((JavaScriptContentHeaderItem)item).getJavaScript());
-			} else if (item instanceof OnDomReadyHeaderItem) {
-				item = new NativeOnDomContentLoadedHeaderItem(((OnDomReadyHeaderItem)item).getJavaScript());
-			} else if (item instanceof OnLoadHeaderItem) {
-				item = new NativeOnLoadHeaderItem(((OnLoadHeaderItem)item).getJavaScript());
+			} else if (item instanceof JavaScriptContentHeaderItem content
+				&& isClassicScript(content)) {
+				item = new NativeOnDomContentLoadedHeaderItem(content.getJavaScript())
+					.setNonce(content.getNonce());
+			} else if (item instanceof OnDomReadyHeaderItem domReady) {
+				item = new NativeOnDomContentLoadedHeaderItem(domReady.getJavaScript())
+					.setNonce(domReady.getNonce());
+			} else if (item instanceof OnLoadHeaderItem load) {
+				item = new NativeOnLoadHeaderItem(load.getJavaScript())
+					.setNonce(load.getNonce());
 			}
 		}
 		
 		super.render(item);
+	}
+
+	private static boolean isClassicScript(JavaScriptContentHeaderItem item)
+	{
+		JavaScriptContentType type = item.getType();
+		return type == null || Strings.isEmpty(type.getType()) ||
+			CLASSIC_SCRIPT_TYPE.matcher(type.getType().trim()).matches();
 	}
 
 	/**
@@ -106,7 +129,12 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			CharSequence js = getJavaScript();
 			if (Strings.isEmpty(js) == false)
 			{
-				JavaScriptUtils.writeJavaScript(response, "document.addEventListener('DOMContentLoaded', function() { " + js + "; });");
+				AttributeMap attributes = new AttributeMap();
+				attributes.putAttribute(JavaScriptUtils.ATTR_TYPE, "text/javascript");
+				attributes.putAttribute(JavaScriptUtils.ATTR_CSP_NONCE, getNonce());
+				JavaScriptUtils.writeInlineScript(response,
+					"document.addEventListener('DOMContentLoaded', function() { " + js + "; });",
+					attributes);
 			}
 		}
 	}
@@ -137,7 +165,11 @@ public class JavaScriptDeferHeaderResponse extends DecoratingHeaderResponse
 			CharSequence js = getJavaScript();
 			if (Strings.isEmpty(js) == false)
 			{
-				JavaScriptUtils.writeJavaScript(response, "window.addEventListener('load', function() { " + js + "; });");
+				AttributeMap attributes = new AttributeMap();
+				attributes.putAttribute(JavaScriptUtils.ATTR_TYPE, "text/javascript");
+				attributes.putAttribute(JavaScriptUtils.ATTR_CSP_NONCE, getNonce());
+				JavaScriptUtils.writeInlineScript(response,
+					"window.addEventListener('load', function() { " + js + "; });", attributes);
 			}
 		}
 	}	

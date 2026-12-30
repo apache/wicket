@@ -23,6 +23,9 @@
 		document.getElementById('events').appendChild(item);
 	}
 
+	document.addEventListener('securitypolicyviolation', function (event) {
+		record('blocked ' + event.effectiveDirective + ' ' + event.blockedURI);
+	});
 	Wicket.Event.subscribe('/websocket/open', function () {
 		record('opened');
 	});

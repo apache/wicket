@@ -35,7 +35,9 @@ public interface IPageStore
 	 * <p>
 	 * A page store returning <code>true</code> must immediately access all required values from the context, 
 	 * since no additional values can be accessed when {@link #addPage(IPageContext, IManageablePage)} is called
-	 * asynchronously afterwards.
+	 * asynchronously afterwards. The same applies to
+	 * {@link #removePage(IPageContext, IManageablePage)}, which is called asynchronously for a page
+	 * that was removed while it was being added.
 	 * 
 	 * @return whether {@link #addPage(IPageContext, IManageablePage)} may be called asynchronously,
 	 *         default is <code>false</code>

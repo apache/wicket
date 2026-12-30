@@ -250,6 +250,50 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void strictAllowsOnlyScriptsWithTheNonce()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.NONCE),
+                strict.getDirectives().get(CSPDirective.SCRIPT_SRC));
+    }
+
+    @Test
+    void strictDynamicCanBeAddedToTheScriptsOfStrict()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.STRICT_DYNAMIC);
+
+        assertEquals(List.of(CSPDirectiveSrcValue.NONCE, CSPDirectiveSrcValue.STRICT_DYNAMIC),
+                strict.getDirectives().get(CSPDirective.SCRIPT_SRC));
+    }
+
+    @Test
+    void strictSubmitsFormsToTheCurrentHostOnly()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+        CSPHeaderConfiguration unsafeInline = new CSPHeaderConfiguration().unsafeInline();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FORM_ACTION));
+        assertFalse(unsafeInline.getDirectives().containsKey(CSPDirective.FORM_ACTION));
+    }
+
+    @Test
+    void anotherHostCanBeAddedToTheOnesThatFormsAreSubmittedTo()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.FORM_ACTION, "https://login.example");
+
+        assertEquals(List.of("'self'", "https://login.example"),
+                strict.getDirectives()
+                        .get(CSPDirective.FORM_ACTION)
+                        .stream()
+                        .map(value -> value.render(null, null))
+                        .toList());
+    }
+
+    @Test
     void objectSrcOfStrictIsRemovedBeforeAValueIsAddedToIt()
     {
         assertThrows(IllegalArgumentException.class, () -> new CSPHeaderConfiguration().strict()
@@ -293,6 +337,30 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void noneStringIsRejectedNextToAnotherValue()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> strict.add(CSPDirective.FRAME_ANCESTORS, "'none'"));
+
+        assertEquals(List.of(CSPDirectiveSrcValue.SELF),
+                strict.getDirectives().get(CSPDirective.FRAME_ANCESTORS));
+    }
+
+    @Test
+    void wildcardIsAcceptedNextToOtherValues()
+    {
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .add(CSPDirective.IMG_SRC, CSPDirectiveSrcValue.WILDCARD)
+                .add(CSPDirective.IMG_SRC, "data:")
+                .add(CSPDirective.FONT_SRC, "data:", "*");
+
+        assertEquals("img-src * data:; font-src data: *",
+                configuration.renderHeaderValue(null, null));
+    }
+
+    @Test
     void embeddingProtectionIsNotAddedTwice()
     {
         CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().strict()
@@ -318,26 +386,25 @@ class CSPDirectiveTest {
     }
 
     @Test
-    void sandboxAddsTheValuesItIsGiven()
+    void sandboxReplacesTheValues()
     {
         CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
                 .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
                 .sandbox(CSPDirectiveSandboxValue.ALLOW_POPUPS,
-                        CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
-                .sandbox();
+                        CSPDirectiveSandboxValue.ALLOW_FORMS);
 
-        assertEquals("sandbox allow-scripts allow-popups",
+        assertEquals("sandbox allow-popups allow-forms",
                 configuration.renderHeaderValue(null, null));
     }
 
     @Test
-    void aValueOpensASandboxThatAllowedNothing()
+    void sandboxWithoutValuesAllowsNothingAgain()
     {
-        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration().sandbox()
-                .sandbox()
-                .sandbox(CSPDirectiveSandboxValue.ALLOW_DOWNLOADS);
+        CSPHeaderConfiguration configuration = new CSPHeaderConfiguration()
+                .sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+                .sandbox();
 
-        assertEquals("sandbox allow-downloads", configuration.renderHeaderValue(null, null));
+        assertEquals("sandbox", configuration.renderHeaderValue(null, null));
     }
 
     @Test

@@ -321,15 +321,9 @@ public class Files
 	 */
 	public static byte[] readBytes(final File file) throws IOException
 	{
-		FileInputStream stream = new FileInputStream(file);
-
-		try
+		try (FileInputStream stream = new FileInputStream(file))
 		{
 			return IOUtils.toByteArray(stream);
-		}
-		finally
-		{
-			stream.close();
 		}
 	}
 
@@ -348,20 +342,19 @@ public class Files
 	public static int writeTo(final java.io.File file, final InputStream input,
 		final int bufSize) throws IOException
 	{
-		final FileOutputStream out = new FileOutputStream(file);
-		try
+		try (FileOutputStream out = new FileOutputStream(file))
 		{
 			return Streams.copy(input, out, bufSize);
-		}
-		finally
-		{
-			out.close();
 		}
 	}
 
 	/**
 	 * <p>
-	 * Replaces commonly unsupported characters with '_'
+	 * Replaces the characters file systems commonly reject, the path separators among them, and
+	 * control characters with '_'. A name of dots and spaces only, like "." or "..", has every
+	 * character replaced. The result is not guaranteed to name a file inside a folder: an empty
+	 * name stays empty, and a name the operating system reserves, like "NUL" on Windows, stays
+	 * as it is.
 	 * </p>
 	 * 
 	 * @param filename
@@ -370,12 +363,19 @@ public class Files
 	 */
 	public static String cleanupFilename(final String filename)
 	{
-		String name = filename;
-		for (int i = 0; i < FILENAME_FORBIDDEN_CHARACTERS.length(); i++)
+		final StringBuilder name = new StringBuilder(filename.length());
+		boolean dotsAndSpacesOnly = true;
+		for (int i = 0; i < filename.length(); i++)
 		{
-			name = name.replace(FILENAME_FORBIDDEN_CHARACTERS.charAt(i), '_');
+			char c = filename.charAt(i);
+			if (FILENAME_FORBIDDEN_CHARACTERS.indexOf(c) != -1 || Character.isISOControl(c))
+			{
+				c = '_';
+			}
+			dotsAndSpacesOnly &= c == '.' || c == ' ';
+			name.append(c);
 		}
-		return name;
+		return dotsAndSpacesOnly ? "_".repeat(name.length()) : name.toString();
 	}
 
 	/**

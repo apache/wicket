@@ -18,6 +18,7 @@ package org.apache.wicket.protocol.ws.api;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -29,6 +30,7 @@ import org.apache.wicket.Page;
 import org.apache.wicket.Session;
 import org.apache.wicket.ThreadContext;
 import org.apache.wicket.authorization.IAuthorizationStrategy;
+import org.apache.wicket.csp.ContentSecurityPolicySettings;
 import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.page.IPageManager;
@@ -102,6 +104,15 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	static final String NOT_AUTHORIZED = "Not authorized";
 
 	/**
+	 * The reason given to a client whose handshake named a shared resource that is not a
+	 * {@link WebSocketResource}: nothing is registered under the name, or another kind of resource
+	 * is. It is sent with close code
+	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
+	 * code of RFC 6455, which is the one a rejected connection already uses.
+	 */
+	static final String RESOURCE_NOT_FOUND = "Resource not found";
+
+	/**
 	 * The reason given to a client whose HTTP session has ended. It is sent with close code
 	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
 	 * code of RFC 6455, which is the one a rejected connection already uses.
@@ -125,6 +136,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	static final String BLOCKED_BY_RESOURCE_ISOLATION = ResourceIsolationRequestCycleListener.ERROR_MESSAGE;
 
 	/**
+	 * The reason given to a client whose connection an {@link IRequestCycleListener} refused, by
+	 * stopping the request cycle that announces it. It is sent with close code
+	 * {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE}, the policy violation
+	 * code of RFC 6455, which is the one a rejected connection already uses.
+	 */
+	static final String CONNECTION_REFUSED = "Connection refused";
+
+	/**
 	 * The internal error close code of RFC 6455, sent to a client whose connection could not be
 	 * decided on because processing its {@link ConnectedMessage} failed.
 	 */
@@ -134,6 +153,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * The reason sent with {@link #INTERNAL_ERROR_CODE}.
 	 */
 	static final String INTERNAL_ERROR = "Internal error";
+
+	private static final String PARAM_NONCE = "wicket-nonce";
+
+	/** the characters that a Content Security Policy allows in a nonce */
+	private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9+/_-]+={0,2}");
 
 	private final WebRequest webRequest;
 	private final int pageId;
@@ -161,6 +185,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private volatile boolean accepted;
 
 	/**
+	 * The Content Security Policy nonce of the document that opened this connection, or
+	 * {@code null}. The document only accepts its own, and the page has another one once it is
+	 * rendered again, in a second tab for example. A client that does not pass it on gets the one
+	 * that the page had when the connection was accepted.
+	 */
+	private volatile String documentNonce;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param request
@@ -181,6 +213,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		this.context = request.getParameter("context");
 		this.resourceName = request.getParameter("resourceName");
 		this.connectionToken = request.getParameter("connectionToken");
+		String nonce = request.getParameter(PARAM_NONCE);
+		if (nonce != null && NONCE.matcher(nonce).matches())
+		{
+			this.documentNonce = nonce;
+		}
 		if (Strings.isEmpty(pageId) && Strings.isEmpty(resourceName))
 		{
 			throw new IllegalArgumentException("The request should have either 'pageId' or 'resourceName' parameter!");
@@ -279,14 +316,20 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * {@link IWebSocketConnectionFilter} is asked first. Broadcasting the {@link ConnectedMessage}
 	 * looks up the page the connection was opened for, and when the page store no longer holds it -
 	 * after a restart or an eviction, the most common case - the connection is closed with the
-	 * reason "Page expired". The same broadcast is where the {@link IAuthorizationStrategy} is
-	 * asked about a shared {@link WebSocketResource}, and where every
+	 * reason "Page expired". A connection that named a shared resource that is not a
+	 * {@link WebSocketResource} is closed there too, with the reason "Resource not found". The same
+	 * broadcast is where the {@link IAuthorizationStrategy} is asked about a shared
+	 * {@link WebSocketResource}, and where every
 	 * {@link ResourceIsolationRequestCycleListener} of the request cycle is asked about a
 	 * connection to a page; a refusal of either closes the connection there too. All of this
 	 * happens before the transport registers its message handlers, so no frame of the client can be
 	 * delivered to a page that has expired, or to a resource or a page that was refused. When
-	 * deciding fails with an exception, the connection is closed with close code
+	 * deciding or registering fails with an exception, the connection is closed with close code
 	 * {@value #INTERNAL_ERROR_CODE} rather than left open without being accepted.
+	 * <p>
+	 * Any other {@link IRequestCycleListener} refuses the connection by throwing before the
+	 * {@link ConnectedMessage} is delivered. It is then closed with the reason "Connection
+	 * refused".
 	 * <p>
 	 * The connection is put into the registry only once all of these have accepted it, just before
 	 * the {@link ConnectedMessage} is delivered. A connection that is refused is therefore never
@@ -371,6 +414,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 *     doesn't expect response from the user.
 	 * </p>
 	 * <p>
+	 *     A ConnectedMessage for a connection that named a shared resource that is not a
+	 *     {@link WebSocketResource} - nothing is registered under the name, or another kind of
+	 *     resource is - closes the connection with
+	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} and the reason
+	 *     {@value #RESOURCE_NOT_FOUND}, before the {@link IAuthorizationStrategy} is asked, and
+	 *     without registering or accepting it.
+	 * </p>
+	 * <p>
 	 *     A ConnectedMessage for a connection that named a shared {@link WebSocketResource} is where
 	 *     that resource is authorized. When the {@link IAuthorizationStrategy} refuses it, this
 	 *     method closes the connection with
@@ -390,8 +441,15 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 * </p>
 	 * <p>
 	 *     A ConnectedMessage that passes these checks, for a page that the page store still holds,
-	 *     puts the connection into the registry before it is delivered, so that a callback reached
-	 *     by it can already find the connection there.
+	 *     goes through a request cycle like any other message. When an
+	 *     {@link IRequestCycleListener} throws before the message is delivered, the connection is
+	 *     refused: a redirect the exception stands for is sent, and the connection is closed with
+	 *     {@value WebSocketConnectionOriginFilter#POLICY_VIOLATION_ERROR_CODE} and the reason
+	 *     {@value #CONNECTION_REFUSED}.
+	 * </p>
+	 * <p>
+	 *     Otherwise the connection is put into the registry just before the ConnectedMessage is
+	 *     delivered, so that a callback reached by it can already find the connection there.
 	 * </p>
 	 * <p>
 	 *     The session is resolved again for every message, out of the HTTP session the connection
@@ -464,6 +522,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 					return;
 				}
 
+				if (message instanceof ConnectedMessage && isResourceFound() == false)
+				{
+					LOG.debug("No WebSocketResource is registered under the name '{}'. " +
+							"Closing the connection with key '{}'.", resourceName, connection.getKey());
+					connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, RESOURCE_NOT_FOUND);
+					return;
+				}
+
 				if (message instanceof ConnectedMessage && isResourceAuthorized(session) == false)
 				{
 					LOG.warn("The IAuthorizationStrategy refused the WebSocketResource named '{}'. " +
@@ -486,14 +552,14 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 
 				if (page != null)
 				{
-					if (message instanceof ConnectedMessage)
+					if (message instanceof ConnectedMessage && connection == this.connection
+						&& documentNonce == null)
 					{
-						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
-						if (connection == this.connection)
-						{
-							accepted = true;
-						}
+						documentNonce = page.getMetaData(ContentSecurityPolicySettings.NONCE_KEY);
 					}
+
+					requestCycle.setMetaData(ContentSecurityPolicySettings.DOCUMENT_NONCE_KEY,
+						documentNonce);
 
 					WebSocketRequestHandler requestHandler = webSocketSettings.newWebSocketRequestHandler(page, connection);
 
@@ -503,9 +569,23 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 						requestCycle.scheduleRequestHandlerAfterCurrent(requestHandler);
 					}
 
-					IRequestHandler broadcastingHandler = new WebSocketMessageBroadcastHandler(pageId, resourceName, payload);
+					IRequestHandler broadcastingHandler = new WebSocketMessageBroadcastHandler(pageId, resourceName, payload, () -> {
+						if (message instanceof ConnectedMessage)
+						{
+							accept(connection);
+						}
+					});
 					requestMapper.setHandler(broadcastingHandler);
 					requestCycle.processRequestAndDetach();
+
+					if (isUndecided(message, connection) && connection.isOpen())
+					{
+						LOG.warn("An IRequestCycleListener refused the WebSocket connection. " +
+								"Closing the connection with key '{}'.", connection.getKey());
+						// sends a redirect of the listener while the connection is open
+						webResponse.close();
+						connection.close(WebSocketConnectionOriginFilter.POLICY_VIOLATION_ERROR_CODE, CONNECTION_REFUSED);
+					}
 				}
 				else
 				{
@@ -521,7 +601,7 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 			catch (Exception x)
 			{
 				LOG.error("An error occurred during processing of a WebSocket message", x);
-				if (message instanceof ConnectedMessage && accepted == false && connection == this.connection)
+				if (isUndecided(message, connection))
 				{
 					closeUndecided(connection);
 				}
@@ -549,6 +629,32 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private static boolean isSpecialMessage(IWebSocketMessage message)
 	{
 		return message instanceof ClosedMessage || message instanceof ErrorMessage || message instanceof AbortedMessage;
+	}
+
+	private void accept(IWebSocketConnection connection)
+	{
+		try
+		{
+			connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
+		}
+		catch (RuntimeException x)
+		{
+			if (accepted == false && connection == this.connection)
+			{
+				closeUndecided(connection);
+			}
+			throw x;
+		}
+		if (connection == this.connection)
+		{
+			accepted = true;
+		}
+	}
+
+	private boolean isUndecided(IWebSocketMessage message, IWebSocketConnection connection)
+	{
+		return message instanceof ConnectedMessage && accepted == false &&
+			connection == this.connection;
 	}
 
 	private static void closeUndecided(IWebSocketConnection connection)
@@ -583,6 +689,16 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		});
 		requestCycle.getUrlRenderer().setBaseUrl(baseUrl);
 		return requestCycle;
+	}
+
+	/**
+	 * @return {@code false} only when a shared resource was named and what is registered under the
+	 *         name is not a {@link WebSocketResource}
+	 */
+	private boolean isResourceFound()
+	{
+		return Strings.isEmpty(resourceName) ||
+			new SharedResourceReference(resourceName).getResource() instanceof WebSocketResource;
 	}
 
 	/**

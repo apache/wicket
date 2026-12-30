@@ -30,7 +30,9 @@ public interface IWrappedHeaderItem
 	HeaderItem getWrapped();
 
 	/**
-	 * Wraps an existing HeaderItem
+	 * Wraps an existing HeaderItem. The result replaces this wrapper when its item is rendered with
+	 * a CSP nonce or from a bundle, so it has to be of the same type and behave the same: a subclass
+	 * of a wrapper that overrides {@code render} has to override this method as well.
 	 * 
 	 * @param item
 	 *            The item to wrap
