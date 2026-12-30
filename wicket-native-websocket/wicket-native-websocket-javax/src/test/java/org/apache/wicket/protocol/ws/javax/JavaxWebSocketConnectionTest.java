@@ -17,20 +17,26 @@
 package org.apache.wicket.protocol.ws.javax;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -39,6 +45,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+import jakarta.websocket.CloseReason;
 import jakarta.websocket.RemoteEndpoint;
 import jakarta.websocket.SendHandler;
 import jakarta.websocket.SendResult;
@@ -63,16 +70,25 @@ class JavaxWebSocketConnectionTest
 	private JavaxWebSocketConnection connection;
 
 	@BeforeEach
-	void before()
+	void before() throws IOException
 	{
 		session = mock(Session.class, withSettings().stubOnly());
 		remote = new Remote();
-		when(session.isOpen()).thenReturn(true);
+		when(session.isOpen()).thenAnswer(invocation -> remote.closed.isDone() == false);
 		when(session.getAsyncRemote()).thenReturn(remote.async);
 		when(session.getBasicRemote()).thenReturn(remote.basic);
+		doAnswer(invocation -> {
+			remote.close();
+			return null;
+		}).when(session).close(any(CloseReason.class));
 
-		connection = new JavaxWebSocketConnection(session,
-			mock(AbstractWebSocketProcessor.class, RETURNS_DEEP_STUBS));
+		connection = connection(Duration.ofSeconds(10));
+	}
+
+	private JavaxWebSocketConnection connection(Duration maxWait)
+	{
+		return new JavaxWebSocketConnection(session,
+			mock(AbstractWebSocketProcessor.class, RETURNS_DEEP_STUBS), maxWait);
 	}
 
 	@Test
@@ -100,29 +116,127 @@ class JavaxWebSocketConnectionTest
 		connection.sendMessageAsync("first");
 
 		CompletableFuture<Void> blocking = new CompletableFuture<>();
-		Thread thread = new Thread(() -> {
-			try
-			{
-				connection.sendMessage(bytes("second"), 0, 6);
-				blocking.complete(null);
-			}
-			catch (Throwable t)
-			{
-				blocking.completeExceptionally(t);
-			}
-		});
-		thread.start();
-		while (thread.getState() != Thread.State.WAITING &&
-			thread.getState() != Thread.State.TERMINATED)
-		{
-			Thread.onSpinWait();
-		}
+		sendBlocking("second", blocking);
 		assertEquals(List.of("first"), remote.sent());
 
 		remote.complete(null);
 
 		blocking.get(10, TimeUnit.SECONDS);
 		assertEquals(List.of("first", "second"), remote.sent());
+	}
+
+	@Test
+	void blockingSendFailsWhenTheSendBeforeItTakesTooLong() throws Exception
+	{
+		connection = connection(Duration.ofMillis(50));
+		connection.sendMessageAsync("first");
+
+		assertThrows(IOException.class, () -> connection.sendMessage("second"));
+
+		connection.sendMessageAsync("third");
+		remote.complete(null);
+		assertEquals(List.of("first", "third"), remote.sent());
+	}
+
+	@Test
+	void blockingSendCanBeInterruptedWhileItWaits() throws Exception
+	{
+		connection.sendMessageAsync("first");
+		CompletableFuture<Void> blocking = new CompletableFuture<>();
+		Thread thread = sendBlocking("second", blocking);
+
+		thread.interrupt();
+
+		assertInstanceOf(InterruptedIOException.class, failure(blocking));
+		connection.sendMessageAsync("third");
+		remote.complete(null);
+		assertEquals(List.of("first", "third"), remote.sent());
+	}
+
+	/** Tomcat does not report the end of a long text when it is closed between two parts of it. */
+	@Test
+	void sendsEndWhenTheConnectionIsClosedDuringASend() throws Exception
+	{
+		Future<Void> first = connection.sendMessageAsync("first");
+		CompletableFuture<Void> blocking = new CompletableFuture<>();
+		sendBlocking("second", blocking);
+		Future<Void> third = connection.sendMessageAsync("third");
+
+		connection.closed();
+		remote.close();
+
+		assertInstanceOf(IOException.class, failure(first));
+		assertInstanceOf(IOException.class, failure(blocking));
+		assertInstanceOf(IOException.class, failure(third));
+		assertEquals(List.of("first"), remote.sent());
+
+		remote.complete(new IOException("reported after all"));
+		assertInstanceOf(IOException.class, failure(first));
+	}
+
+	@Test
+	void closesAfterTheMessagesThatWereSentBeforeIt() throws Exception
+	{
+		connection.sendMessageAsync("first");
+		connection.sendMessageAsync("goodbye");
+
+		connection.close(1000, "done");
+
+		assertFalse(connection.isOpen());
+		assertThrows(IllegalStateException.class, () -> connection.sendMessageAsync("late"));
+		assertFalse(remote.closed.isDone());
+		remote.complete(null);
+		assertFalse(remote.closed.isDone());
+		remote.complete(null);
+		remote.closed.get(10, TimeUnit.SECONDS);
+		assertEquals(List.of("first", "goodbye"), remote.sent());
+	}
+
+	@Test
+	void closesWhenAMessageTakesTooLong() throws Exception
+	{
+		connection = connection(Duration.ofMillis(50));
+		connection.sendMessageAsync("first");
+
+		connection.close(1000, "done");
+
+		remote.closed.get(10, TimeUnit.SECONDS);
+	}
+
+	@Test
+	void closesImmediatelyWhenNothingIsBeingSent()
+	{
+		connection.close(1000, "done");
+
+		assertTrue(remote.closed.isDone());
+	}
+
+	private Thread sendBlocking(String message, CompletableFuture<Void> result)
+	{
+		Thread thread = new Thread(() -> {
+			try
+			{
+				connection.sendMessage(bytes(message), 0, message.length());
+				result.complete(null);
+			}
+			catch (Throwable t)
+			{
+				result.completeExceptionally(t);
+			}
+		});
+		thread.start();
+		while (thread.getState() != Thread.State.TIMED_WAITING &&
+			thread.getState() != Thread.State.TERMINATED)
+		{
+			Thread.onSpinWait();
+		}
+		return thread;
+	}
+
+	private static Throwable failure(Future<Void> future)
+	{
+		return assertThrows(ExecutionException.class, () -> future.get(10, TimeUnit.SECONDS))
+			.getCause();
 	}
 
 	@Test
@@ -220,6 +334,13 @@ class JavaxWebSocketConnectionTest
 		private final RemoteEndpoint.Async async = new Async();
 
 		private final RemoteEndpoint.Basic basic = new Basic();
+
+		private final CompletableFuture<Void> closed = new CompletableFuture<>();
+
+		private void close()
+		{
+			closed.complete(null);
+		}
 
 		private synchronized List<String> sent()
 		{

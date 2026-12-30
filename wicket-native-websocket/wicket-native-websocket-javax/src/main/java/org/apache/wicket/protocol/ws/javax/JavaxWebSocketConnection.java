@@ -17,11 +17,16 @@
 package org.apache.wicket.protocol.ws.javax;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.ByteBuffer;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
@@ -42,7 +47,8 @@ import org.slf4j.LoggerFactory;
  * <p>
  * Messages are sent one at a time, in the order they were given: an asynchronous send waits in a
  * queue until the sends before it have completed, and a blocking send waits for them before it
- * starts.
+ * starts. A blocking send fails when they take longer than 20 seconds. {@link #close(int, String)}
+ * lets them complete too, but closes the connection after that time.
  *
  * @since 7.0.0
  */
@@ -52,9 +58,17 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 
 	private static final int MAX_REASON_BYTES = 123;
 
+	private static final Duration MAX_WAIT = Duration.ofSeconds(20);
+
 	private final Session session;
 
 	private final Queue<Send> sends = new ArrayDeque<>();
+
+	private final Duration maxWait;
+
+	private final AtomicBoolean closing = new AtomicBoolean();
+
+	private volatile boolean closed;
 
 	private Long containerSendTimeout;
 
@@ -66,14 +80,27 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 	 */
 	public JavaxWebSocketConnection(Session session, AbstractWebSocketProcessor webSocketProcessor)
 	{
+		this(session, webSocketProcessor, MAX_WAIT);
+	}
+
+	JavaxWebSocketConnection(Session session, AbstractWebSocketProcessor webSocketProcessor,
+		Duration maxWait)
+	{
 		super(webSocketProcessor);
 		this.session = Args.notNull(session, "session");
+		this.maxWait = maxWait;
 	}
 
 	@Override
 	public boolean isOpen()
 	{
-		return session.isOpen();
+		return closing.get() == false && isSessionOpen();
+	}
+
+	private boolean isSessionOpen()
+	{
+		// Tomcat reports the close while its session still says that it is open
+		return closed == false && session.isOpen();
 	}
 
 	/**
@@ -84,21 +111,79 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 	 * unexpected condition. 1005, which reports a connection that the other side closed without a
 	 * code, is replaced by 1000, normal closure. A reason longer than the 123 bytes of UTF-8 that a
 	 * close frame has room for is cut to them, between two characters.
+	 * <p>
+	 * When messages are still being sent, the connection is closed after them, in another thread.
+	 * It takes no new messages in the meantime.
 	 */
 	@Override
-	public synchronized void close(int code, String reason)
+	public void close(int code, String reason)
 	{
-		if (isOpen())
+		if (isSessionOpen() == false || closing.compareAndSet(false, true) == false)
 		{
+			return;
+		}
+
+		CloseReason closeReason = new CloseReason(new CloseCode(sendableCode(code)),
+			fittingReason(reason));
+		Turn turn = new Turn();
+		enqueue(turn);
+		if (turn.started.isDone())
+		{
+			closeSession(closeReason);
+			turn.end();
+			return;
+		}
+
+		Thread thread = new Thread(() -> {
 			try
 			{
-				CloseCode closeCode = new CloseCode(sendableCode(code));
-				session.close(new CloseReason(closeCode, fittingReason(reason)));
-			} catch (IOException iox)
-			{
-				LOG.error("An error occurred while closing WebSocket session", iox);
+				turn.await();
 			}
+			catch (IOException e)
+			{
+				LOG.debug("Closing the WebSocket session before its messages were sent", e);
+			}
+			closeSession(closeReason);
+			turn.end();
+		}, "wicket-websocket-close");
+		thread.setDaemon(true);
+		thread.start();
+	}
+
+	private void closeSession(CloseReason closeReason)
+	{
+		try
+		{
+			session.close(closeReason);
 		}
+		catch (IOException iox)
+		{
+			LOG.error("An error occurred while closing WebSocket session", iox);
+		}
+	}
+
+	/**
+	 * Called when the container has closed the connection. It may not report the end of the send
+	 * that was in progress then, so this ends it. The sends after it fail when it is their turn.
+	 */
+	void closed()
+	{
+		closed = true;
+
+		Send send;
+		synchronized (sends)
+		{
+			send = sends.peek();
+		}
+		if (send != null)
+		{
+			send.fail(connectionClosed());
+		}
+	}
+
+	private static IOException connectionClosed()
+	{
+		return new IOException("The connection is closed.");
 	}
 
 	private static int sendableCode(int code)
@@ -147,6 +232,7 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		Send turn = awaitTurn();
 		try
 		{
+			checkSessionOpen();
 			session.getBasicRemote().sendText(message);
 		}
 		finally
@@ -178,6 +264,7 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		Send turn = awaitTurn();
 		try
 		{
+			checkSessionOpen();
 			session.getBasicRemote().sendBinary(buf);
 		}
 		finally
@@ -210,11 +297,11 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		return send.future;
 	}
 
-	private Send awaitTurn()
+	private Send awaitTurn() throws IOException
 	{
 		Turn turn = new Turn();
 		enqueue(turn);
-		turn.started.join();
+		turn.await();
 		return turn;
 	}
 
@@ -257,9 +344,19 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		}
 	}
 
+	private void checkSessionOpen() throws IOException
+	{
+		if (isSessionOpen() == false)
+		{
+			throw connectionClosed();
+		}
+	}
+
 	private abstract class Send
 	{
 		private final AtomicBoolean handedOver = new AtomicBoolean();
+
+		private final AtomicBoolean ended = new AtomicBoolean();
 
 		/**
 		 * @return {@code true} when the send has already ended, so that the caller starts the next
@@ -271,15 +368,25 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 			return handedOver.compareAndSet(false, true) == false;
 		}
 
-		final void end()
+		/**
+		 * @return {@code false} when the send had ended before
+		 */
+		final boolean end()
 		{
+			if (ended.compareAndSet(false, true) == false)
+			{
+				return false;
+			}
 			if (handedOver.compareAndSet(false, true) == false)
 			{
 				startFrom(next());
 			}
+			return true;
 		}
 
 		protected abstract void begin();
+
+		protected abstract void fail(IOException failure);
 	}
 
 	private class Turn extends Send
@@ -289,7 +396,47 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		@Override
 		protected void begin()
 		{
-			started.complete(null);
+			if (started.complete(null) == false)
+			{
+				// nobody waits for it any more
+				end();
+			}
+		}
+
+		@Override
+		protected void fail(IOException failure)
+		{
+			end();
+		}
+
+		private void await() throws IOException
+		{
+			try
+			{
+				started.get(maxWait.toMillis(), TimeUnit.MILLISECONDS);
+			}
+			catch (TimeoutException e)
+			{
+				if (started.cancel(false))
+				{
+					throw new IOException("The messages before this one were not sent within " +
+						maxWait.toSeconds() + " seconds");
+				}
+			}
+			catch (InterruptedException e)
+			{
+				if (started.cancel(false) == false)
+				{
+					end();
+				}
+				Thread.currentThread().interrupt();
+				throw new InterruptedIOException(
+					"Interrupted while waiting for the messages before this one");
+			}
+			catch (ExecutionException e)
+			{
+				throw new IllegalStateException(e);
+			}
 		}
 	}
 
@@ -312,6 +459,7 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 		{
 			try
 			{
+				checkSessionOpen();
 				RemoteEndpoint.Async remote = session.getAsyncRemote();
 				if (containerSendTimeout == null)
 				{
@@ -320,23 +468,39 @@ public class JavaxWebSocketConnection extends AbstractWebSocketConnection
 				remote.setSendTimeout(timeout >= 0 ? timeout : containerSendTimeout);
 				sender.accept(remote, result -> ended(result.getException()));
 			}
-			catch (RuntimeException e)
+			catch (IOException | RuntimeException e)
 			{
 				ended(e);
 			}
 		}
 
+		@Override
+		protected void fail(IOException failure)
+		{
+			ended(failure);
+		}
+
 		private void ended(Throwable failure)
 		{
-			end();
+			if (end() == false)
+			{
+				return;
+			}
 			if (failure == null)
 			{
 				future.complete(null);
 			}
 			else
 			{
-				LOG.error("An error occurred while sending a message to the WebSocket client",
-					failure);
+				if (isSessionOpen())
+				{
+					LOG.error("An error occurred while sending a message to the WebSocket client",
+						failure);
+				}
+				else
+				{
+					LOG.debug("The WebSocket was closed before a message was sent", failure);
+				}
 				future.completeExceptionally(failure);
 			}
 		}
