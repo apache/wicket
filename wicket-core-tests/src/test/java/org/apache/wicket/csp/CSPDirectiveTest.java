@@ -250,6 +250,25 @@ class CSPDirectiveTest {
     }
 
     @Test
+    void strictAllowsOnlyScriptsWithTheNonce()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();
+
+        assertEquals(List.of(CSPDirectiveSrcValue.NONCE),
+                strict.getDirectives().get(CSPDirective.SCRIPT_SRC));
+    }
+
+    @Test
+    void strictDynamicCanBeAddedToTheScriptsOfStrict()
+    {
+        CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict()
+                .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.STRICT_DYNAMIC);
+
+        assertEquals(List.of(CSPDirectiveSrcValue.NONCE, CSPDirectiveSrcValue.STRICT_DYNAMIC),
+                strict.getDirectives().get(CSPDirective.SCRIPT_SRC));
+    }
+
+    @Test
     void strictSubmitsFormsToTheCurrentHostOnly()
     {
         CSPHeaderConfiguration strict = new CSPHeaderConfiguration().strict();

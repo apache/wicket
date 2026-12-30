@@ -105,6 +105,12 @@
 			}
 		});
 
+		test('the connection passes the nonce of the document on', assert => {
+			new Wicket.WebSocket();
+
+			assert.equal(new URL(last().url).searchParams.get('wicket-nonce'), 'document+Nonce');
+		});
+
 		test('send waits until the connection is open', assert => {
 			const connection = new Wicket.WebSocket();
 

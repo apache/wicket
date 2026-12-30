@@ -44,8 +44,8 @@ import org.apache.wicket.util.string.Strings;
  * </p>
  * <p>
  * A &lt;script&gt; or &lt;style&gt; element in the template gets no nonce, so the browser blocks
- * it under the default Content Security Policy when the page is loaded. Use a
- * {@link VelocityJavaScriptContributor} for a template that is a script.
+ * it under the default Content Security Policy. Use a {@link VelocityJavaScriptContributor} for a
+ * template that is a script.
  * </p>
  */
 public class VelocityContributor extends Behavior

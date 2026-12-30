@@ -57,7 +57,7 @@ class CSPTrustedTypesTest extends WicketTestCase
 		+ "trusted-types wicket";
 
 	private static final String STRICT = "default-src 'none'; "
-		+ "script-src 'strict-dynamic' 'nonce-NONCE'; "
+		+ "script-src 'nonce-NONCE'; "
 		+ "style-src 'nonce-NONCE'; img-src 'self'; connect-src 'self'; font-src 'self'; "
 		+ "object-src 'none'; manifest-src 'self'; child-src 'self'; frame-ancestors 'self'; "
 		+ "base-uri 'self'; frame-src 'self'; form-action 'self'";

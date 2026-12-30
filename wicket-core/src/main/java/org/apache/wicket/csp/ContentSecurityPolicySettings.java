@@ -237,9 +237,9 @@ public class ContentSecurityPolicySettings<T>
 	 * Returns the nonce of the current page. A page gets a new nonce each time it is rendered
 	 * completely, because the browser then receives a new document with a policy of its own. An
 	 * Ajax request that updates the page gets the nonce of the document that sent it, which
-	 * Wicket's JavaScript passes on in a header. A WebSocket message gets the nonce that the page
-	 * had when the connection was opened. Pages that are rendered in the same request, such as an
-	 * error page that replaces another page, may share a nonce.
+	 * Wicket's JavaScript passes on in a header. A WebSocket message gets the nonce of the document
+	 * that opened the connection. Pages that are rendered in the same request, such as an error
+	 * page that replaces another page, may share a nonce.
 	 * <p>
 	 * Call this method while the nonce is rendered. A nonce that is read before the render starts,
 	 * in a constructor, in {@code onInitialize()} or in {@code onClick()} for example, may not be

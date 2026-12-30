@@ -20,10 +20,10 @@ In Wicket 9 support for a Content Security Policy (or CSP) has been added. CSP i
 The default CSP set by Wicket is very strict. It requires all scripts and stylesheets to be rendered with a nonce. Wicket will automatically attach the nonce to all header contributions that support this (i.e. subclasses of the _AbstractCspHeaderItem_ class). Images, fonts and (i)frames are allowed from _self_, the current host, only pages of the current host can show a page of the application in a frame, and forms are only submitted to the current host. All other resources are blocked. This includes any inline styling or Javascript (such as an _onclick_ attribute). The exact CSP is:
 
 ----
-Content-Security-Policy: default-src 'none'; script-src 'strict-dynamic' 'nonce-XYZ'; style-src 'nonce-XYZ'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; child-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none';
+Content-Security-Policy: default-src 'none'; script-src 'nonce-XYZ'; style-src 'nonce-XYZ'; img-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; child-src 'self'; frame-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; object-src 'none';
 ----
 
-A page gets a new nonce each time it is rendered completely, also when it is the same page instance that is rendered again. An Ajax request that updates the page uses the nonce of the document that sent it, and a WebSocket message the nonce that the page had when the connection was opened. A component that writes a _nonce_ attribute itself, for a third-party library for example, has to call _WebApplication.get().getPageCspSettings().getNonce(getRequestCycle())_ while it is rendered, in _onComponentTag_ or _renderHead_. A nonce that is read before the render starts, in a constructor, in _onInitialize_ or in _onClick_, may not be the one of the document.
+A page gets a new nonce each time it is rendered completely, also when it is the same page instance that is rendered again. An Ajax request that updates the page uses the nonce of the document that sent it, and a WebSocket message the nonce of the document that opened the connection. A component that writes a _nonce_ attribute itself, for a third-party library for example, has to call _WebApplication.get().getPageCspSettings().getNonce(getRequestCycle())_ while it is rendered, in _onComponentTag_ or _renderHead_. A nonce that is read before the render starts, in a constructor, in _onInitialize_ or in _onClick_, may not be the one of the document.
 
 In developer mode, the CSP is extended with a reporting directive that reports violations at a special endpoint in the application that logs the violation. This is convenient while developing an application, but care should be taken when this is enabled on production. The _cspviolation_ endpoint must be an open endpoint and all data sent to that URL will end up in the logs. To prevent the server log from filling the disk, make sure the _org.apache.wicket.csp.ReportCSPViolationMapper_ logger has a limit on its disk usage. The presets described below keep this directive when they are selected, while _disabled()_ removes it.
 
@@ -74,6 +74,31 @@ The strict preset also sets _object-src_ to _'none'_, which blocks the content o
       .set(CSPDirective.OBJECT_SRC, CSPDirectiveSrcValue.SELF)
       .set(CSPDirective.FRAME_ANCESTORS, CSPDirectiveSrcValue.NONE);
 ----
+
+The strict preset blocks every _script_ element without the nonce of the page. It makes no difference whether it comes with the page, with an Ajax or WebSocket update, or is created by another script. A script in a model value that is rendered without escaping does not run, for example. The policy is an extra layer and does not replace escaping:
+
+* it does not look at what an allowed script does: a value that is written into a script with the nonce, in _JavaScriptHeaderItem.forScript_ or _appendJavaScript_ for example, runs with it, and such a script can import modules from any host;
+* it does not block all other markup in a value that is not escaped: a link, a form that is submitted to the current host or a frame that shows a document of the current host still works.
+
+Some libraries load scripts of their own, a map or an analytics tool for example, and so does _$.getScript()_ of jQuery. These _script_ elements have no nonce, so the browser blocks them and reports it in its console. If the library has an option for the nonce, use it: _document.querySelector('script[nonce]').nonce_ is the nonce of the page. _jQuery.ajax_ takes it as _scriptAttrs: { nonce: ... }_. If the library has no such option, add the URL of the scripts to _script-src_:
+
+[source,java]
+----
+  getPageCspSettings().blocking()
+      .add(CSPDirective.SCRIPT_SRC, "https://maps.example/api/");
+----
+
+With the slash at the end, every script below that path is allowed; without it, only the script with that path. The browser does not compare the query string, nor the path after a redirect. The URL does not help for a script of the current host that jQuery adds from markup, with _$(...).html()_ or in an update with the default Ajax implementation: jQuery requests the file and runs it as an inline script. Use a header item for it.
+
+If the library adds inline scripts, or loads them from hosts that are not known, add _'strict-dynamic'_, which lets an allowed script add other scripts:
+
+[source,java]
+----
+  getPageCspSettings().blocking()
+      .add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.STRICT_DYNAMIC);
+----
+
+Add it after any call of _strict()_, which clears it. This has a cost. Wicket's own JavaScript is an allowed script, and it adds the markup of an Ajax or WebSocket update to the page. With _'strict-dynamic'_ a script without the nonce in such an update runs, the one in a model value that is not escaped included. It also makes the browser ignore the URLs, hosts and _'self'_ in _script-src_.
 
 A third preset is available that allows unsafe inline Javascript and styling and the use of unsafe _eval_. As can be inferred from the names, use of _unsafe_ is not recommended. It removes the most important protection offered by CSP. However, older applications may not be ready to apply a strict CSP. For those applications, _CSPHeaderConfiguration.unsafeInline()_ can be a starting point for the path to a strict CSP.
 
@@ -162,7 +187,7 @@ To comply to the strict CSP set by default, you'll need to follow a few rules. M
 * _style_ attributes in the markup or via an _AttributeModifier_.
 * Inline event handlers, such as _onclick_ or _onsubmit_, in the markup or via an _AttributeModifier_.
 * Including stylesheets directly from the markup without whitelisting them, unless they are files of the package inside _<wicket:link>_.
-* Including Javascript directly from the markup, unless it is a file of the package inside _<wicket:link>_. Whitelisting is not possible due to the _strict-dynamic_ rule.
+* Including Javascript directly from the markup, unless it is a file of the package inside _<wicket:link>_ or its URL is added to _script-src_, see below. The same applies to an Ajax or WebSocket update.
 * Rendering _style_ attributes from Javascript in dynamically generated markup. Modifying the _style_ DOM property is still possible.
 * Load other resources from external domains without whitelisting them.
 
@@ -182,7 +207,7 @@ When a component includes a stylesheet directly from the markup as seen below, t
 </html>
 ----
 
-The first solution is to whitelist the stylesheet, as seen above. The second solution is to move the stylesheet to a header contribution in _renderHead_. This will allow Wicket to render the required _nonce_ attribute. Whitelisting does not work for Javascript, so a script needs a header contribution too, or _<wicket:link>_ when it is a file of the package. For the stylesheet:
+The first solution is to whitelist the stylesheet, as seen above. The second solution is to move the stylesheet to a header contribution in _renderHead_. This will allow Wicket to render the required _nonce_ attribute. A script needs a header contribution too, or _<wicket:link>_ when it is a file of the package. Its URL can also be added to _script-src_. With only a host, any script of that host can run: do not add _'self'_ when the application serves files that users upload. For the stylesheet:
 
 [source,java]
 ----

@@ -18,6 +18,7 @@ package org.apache.wicket.protocol.ws.api;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
@@ -145,6 +146,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	 */
 	static final String INTERNAL_ERROR = "Internal error";
 
+	private static final String PARAM_NONCE = "wicket-nonce";
+
+	/** the characters that a Content Security Policy allows in a nonce */
+	private static final Pattern NONCE = Pattern.compile("[A-Za-z0-9+/_-]+={0,2}");
+
 	private final WebRequest webRequest;
 	private final int pageId;
 	private final String context;
@@ -171,9 +177,10 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 	private volatile boolean accepted;
 
 	/**
-	 * The Content Security Policy nonce that the page had when the connection was accepted, or
-	 * {@code null}. The page has another one once it is rendered again, in a second tab for
-	 * example, but the document that opened this connection only accepts its own.
+	 * The Content Security Policy nonce of the document that opened this connection, or
+	 * {@code null}. The document only accepts its own, and the page has another one once it is
+	 * rendered again, in a second tab for example. A client that does not pass it on gets the one
+	 * that the page had when the connection was accepted.
 	 */
 	private volatile String documentNonce;
 
@@ -198,6 +205,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 		this.context = request.getParameter("context");
 		this.resourceName = request.getParameter("resourceName");
 		this.connectionToken = request.getParameter("connectionToken");
+		String nonce = request.getParameter(PARAM_NONCE);
+		if (nonce != null && NONCE.matcher(nonce).matches())
+		{
+			this.documentNonce = nonce;
+		}
 		if (Strings.isEmpty(pageId) && Strings.isEmpty(resourceName))
 		{
 			throw new IllegalArgumentException("The request should have either 'pageId' or 'resourceName' parameter!");
@@ -526,8 +538,11 @@ public abstract class AbstractWebSocketProcessor implements IWebSocketProcessor
 						connectionRegistry.setConnection(application, sessionId, getRegistryKey(), connection);
 						if (connection == this.connection)
 						{
-							documentNonce = page
-								.getMetaData(ContentSecurityPolicySettings.NONCE_KEY);
+							if (documentNonce == null)
+							{
+								documentNonce = page
+									.getMetaData(ContentSecurityPolicySettings.NONCE_KEY);
+							}
 							accepted = true;
 						}
 					}

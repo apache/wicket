@@ -37,7 +37,6 @@ import static org.apache.wicket.csp.CSPDirective.TRUSTED_TYPES;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONCE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.SELF;
-import static org.apache.wicket.csp.CSPDirectiveSrcValue.STRICT_DYNAMIC;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.UNSAFE_EVAL;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.UNSAFE_INLINE;
 
@@ -128,7 +127,7 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Builds a strict, very secure CSP configuration with the following directives:
-	 * {@code default-src 'none';} {@code script-src 'strict-dynamic' 'nonce-XYZ';}
+	 * {@code default-src 'none';} {@code script-src 'nonce-XYZ';}
 	 * {@code style-src 'nonce-XYZ';} {@code img-src 'self';} {@code connect-src 'self';}
 	 * {@code font-src 'self';} {@code manifest-src 'self';} {@code child-src 'self';}
 	 * {@code frame-src 'self'} {@code base-uri 'self'} {@code form-action 'self'}, and those of
@@ -137,7 +136,20 @@ public class CSPHeaderConfiguration
 	 * (the current host). Scripts and styles are only allowed when rendered with the correct
 	 * nonce.
 	 * Wicket will automatically add the nonces to the {@code script} and {@code link} (CSS)
-	 * elements and to the headers.
+	 * elements of its header items for JavaScript and CSS, and to the headers.
+	 * <p>
+	 * A {@code script} element without the nonce is blocked, whether it comes with the page, with
+	 * an Ajax or WebSocket update, or is created by another script. That includes one in a model
+	 * value that is rendered without escaping. The policy does not look at what an allowed script
+	 * does: one with the nonce can import modules from any host, and a value that is written into
+	 * it unescaped runs with it. Some other markup is not blocked either, such as a link or a frame
+	 * of the current host. The policy is an extra layer: values still have to be escaped.
+	 * <p>
+	 * An application that uses a library which creates {@code script} elements without the nonce
+	 * adds the URL they are loaded from to {@link CSPDirective#SCRIPT_SRC}, or
+	 * {@link CSPDirectiveSrcValue#STRICT_DYNAMIC} when that is not possible. With the latter an
+	 * allowed script can add other scripts, so a script without the nonce also runs in an Ajax or
+	 * WebSocket update.
 	 * <p>
 	 * With {@code frame-ancestors 'self'} a page is only shown in a frame by a page of the current
 	 * host. An application that is embedded by another host on purpose adds that host to
@@ -162,7 +174,7 @@ public class CSPHeaderConfiguration
 	public CSPHeaderConfiguration strict()
 	{
 		return clearAllButReportUri().add(DEFAULT_SRC, NONE)
-			.add(SCRIPT_SRC, STRICT_DYNAMIC, NONCE)
+			.add(SCRIPT_SRC, NONCE)
 			.add(STYLE_SRC, NONCE)
 			.add(IMG_SRC, SELF)
 			.add(CONNECT_SRC, SELF)
