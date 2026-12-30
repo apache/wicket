@@ -161,6 +161,11 @@ public enum CSPDirective
 	/**
 	 * Restricts the names of the Trusted Types policies a page may create. The values are policy
 	 * names, {@code 'allow-duplicates'}, {@code *} or a single {@code 'none'}.
+	 * <p>
+	 * Here {@code *} allows any policy name, but each name only once. With
+	 * {@code * 'allow-duplicates'} a page may also create several policies with the same name. This
+	 * protects less, because any script can then create another policy with an allowed name, but a
+	 * page needs it when a script that creates a policy runs more than once.
 	 *
 	 * @since 12.0.0
 	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
