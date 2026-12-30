@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.function.Consumer;
+
 import org.apache.wicket.Page;
 import org.apache.wicket.RuntimeConfigurationType;
 import org.apache.wicket.mock.MockApplication;
@@ -144,17 +146,29 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 	}
 
 	@Test
-	void aWebApplicationLetsTheDocumentOfAResourceLoadNothingAndOnlyItselfEmbedIt()
+	void aWebApplicationServesTheDocumentOfAResourceInASandboxThatOnlyItselfEmbeds()
 	{
-		assertEquals("default-src 'none'; frame-ancestors 'self'",
+		assertEquals("default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox",
 			headerOfAResourceIn(RuntimeConfigurationType.DEPLOYMENT));
 	}
 
 	@Test
 	void developmentModeReportsTheViolationsOfResourcesBack()
 	{
-		assertEquals("default-src 'none'; frame-ancestors 'self'; report-uri cspviolation",
+		assertEquals("default-src 'none'; frame-ancestors 'self'; base-uri 'none'; sandbox; "
+			+ "report-uri cspviolation",
 			headerOfAResourceIn(RuntimeConfigurationType.DEVELOPMENT));
+	}
+
+	@Test
+	void scriptsAreAllowedInTheSandboxOfTheDefaultPolicy()
+	{
+		assertEquals("default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'self'; "
+			+ "base-uri 'none'; sandbox allow-scripts",
+			headerOfAResourceIn(RuntimeConfigurationType.DEPLOYMENT,
+				settings -> settings.blocking()
+					.sandbox(CSPDirectiveSandboxValue.ALLOW_SCRIPTS)
+					.add(CSPDirective.SCRIPT_SRC, CSPDirectiveSrcValue.UNSAFE_INLINE)));
 	}
 
 	private static IResource file()
@@ -176,6 +190,13 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 
 	private static String headerOfAResourceIn(RuntimeConfigurationType configurationType)
 	{
+		return headerOfAResourceIn(configurationType, settings -> {
+		});
+	}
+
+	private static String headerOfAResourceIn(RuntimeConfigurationType configurationType,
+		Consumer<ContentSecurityPolicySettings<IResource>> configuration)
+	{
 		WicketTester tester = new WicketTester(new WebApplication()
 		{
 			@Override
@@ -192,6 +213,7 @@ class ResourceContentSecurityPolicyTest extends WicketTestCase
 		});
 		try
 		{
+			configuration.accept(tester.getApplication().getResourceCspSettings());
 			tester.startResource(file());
 			return tester.getLastResponse().getHeader(HEADER);
 		}

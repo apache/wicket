@@ -190,7 +190,8 @@ public abstract class GroupingPageStore extends DelegatingPageStore
 			}
 		}
 		
-		public IManageablePage getPage(IPageContext context, int id, IPageStore delegate)
+		public synchronized IManageablePage getPage(IPageContext context, int id,
+			IPageStore delegate)
 		{
 			for (String group : groups)
 			{

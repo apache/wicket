@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 import org.apache.wicket.Application;
 import org.apache.wicket.Component;
 import org.apache.wicket.csp.ContentSecurityPolicySettings;
+import org.apache.wicket.islands.modules.IIslandModuleLoader;
 import org.apache.wicket.islands.serializer.IIslandSerializer;
 import org.apache.wicket.markup.ComponentTag;
 import org.apache.wicket.markup.MarkupElement;
@@ -112,6 +113,8 @@ final class IslandSupport implements IClusterable
 
 	private final IslandEndpointBehavior behavior = new IslandEndpointBehavior();
 
+	private boolean globalStyles = true;
+
 	IslandSupport(String type)
 	{
 		Args.notNull(type, "type");
@@ -140,6 +143,16 @@ final class IslandSupport implements IClusterable
 	IslandEndpointBehavior getBehavior()
 	{
 		return behavior;
+	}
+
+	boolean isGlobalStyles()
+	{
+		return globalStyles;
+	}
+
+	void setGlobalStyles(boolean globalStyles)
+	{
+		this.globalStyles = globalStyles;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -211,6 +224,16 @@ final class IslandSupport implements IClusterable
 		tag.put(Island.ATTR_TYPE, type);
 		tag.put(Island.ATTR_KEY, key);
 		tag.put(Island.ATTR_PROTOCOL, Island.PROTOCOL);
+		IIslandModuleLoader loader = IslandSettings.get().getModuleLoader(type);
+		CharSequence build = loader.getBuildUrl(type);
+		if (build != null)
+		{
+			tag.put(Island.ATTR_BUILD, build);
+		}
+		if (globalStyles && loader.hasGlobalStyles(type))
+		{
+			tag.put(Island.ATTR_GLOBAL_STYLES, "");
+		}
 	}
 
 	/**
@@ -300,7 +323,12 @@ final class IslandSupport implements IClusterable
 				.addTagAttribute("property", "csp-nonce")
 				.addTagAttribute("nonce", csp.getNonce(RequestCycle.get())));
 		}
-		IslandSettings.get().getModuleLoader(type).renderHead(type, response);
+		IIslandModuleLoader loader = IslandSettings.get().getModuleLoader(type);
+		if (globalStyles)
+		{
+			loader.renderGlobalStyles(type, response);
+		}
+		loader.renderHead(type, response);
 	}
 
 	/**

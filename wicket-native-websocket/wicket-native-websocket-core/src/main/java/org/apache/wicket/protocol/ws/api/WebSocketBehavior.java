@@ -213,7 +213,8 @@ public abstract class WebSocketBehavior extends BaseWebSocketBehavior
 	 * @param handler
 	 *          The request handler that can be used to send messages back to the client
 	 * @param message
-	 *          The text message sent by the client
+	 *          The text message sent by the client. The text can be empty or blank, so check it
+	 *          before parsing it.
 	 */
 	protected void onMessage(WebSocketRequestHandler handler, TextMessage message)
 	{

@@ -28,7 +28,9 @@ import org.apache.wicket.markup.html.form.ChoiceRenderer;
 import org.apache.wicket.markup.html.form.IChoiceRenderer;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Test;
  * {@link Component#setEscapeModelStrings(boolean)} on the editable label itself is honoured
  * rather than the setting of the label component it renders with.
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AjaxEditableLabelEscapeModelStringsTest extends WicketTestCase
 {
 	private static final String MARKUP = "<img src=x onerror=alert(1)>";

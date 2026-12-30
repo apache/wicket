@@ -198,7 +198,7 @@ function MultiSelector( eprefix, list_target, max, useMultipleAttr, del_label ){
 
 		if (caption)
 		{
-			caption.style.display = this.list_target.getElementsByTagName('tr').length > 0 ? '' : 'none';
+			caption.hidden = this.list_target.getElementsByTagName('tr').length === 0;
 		}
 
 	};

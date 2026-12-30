@@ -57,7 +57,7 @@ public class PageWindowManager implements Serializable
 		private String type;
 
 		/** offset in the file where the serialized page data begins */
-		private int filePartOffset;
+		private long filePartOffset;
 
 		/** size of serialized page data */
 		private int filePartSize;
@@ -80,7 +80,7 @@ public class PageWindowManager implements Serializable
 			return Bytes.bytes(filePartSize);
 		}
 
-		public int getFilePartOffset()
+		public long getFilePartOffset()
 		{
 			return filePartOffset;
 		}
@@ -108,7 +108,7 @@ public class PageWindowManager implements Serializable
 	/** index of last added page */
 	private int indexPointer = -1;
 
-	private int totalSize = 0;
+	private long totalSize = 0;
 
 	/**
 	 * Maximum page size. After this size is exceeded, the pages will be saved starting at the
@@ -207,7 +207,7 @@ public class PageWindowManager implements Serializable
 	 * @param index
 	 * @return window file offset
 	 */
-	private int getWindowFileOffset(int index)
+	private long getWindowFileOffset(int index)
 	{
 		if (index > 0)
 		{
@@ -492,7 +492,7 @@ public class PageWindowManager implements Serializable
 	 * 
 	 * @return total size
 	 */
-	public synchronized int getTotalSize()
+	public synchronized long getTotalSize()
 	{
 		return totalSize;
 	}
@@ -572,17 +572,13 @@ public class PageWindowManager implements Serializable
 			{
 				throw new IOException("Invalid window size " + window.filePartSize);
 			}
-			window.filePartOffset = (int)offset;
+			window.filePartOffset = offset;
 			offset += window.filePartSize;
-			if (offset > Integer.MAX_VALUE)
-			{
-				throw new IOException("Total size exceeds " + Integer.MAX_VALUE);
-			}
 			manager.windows.add(window);
 		}
 
 		manager.indexPointer = indexPointer;
-		manager.totalSize = (int)offset;
+		manager.totalSize = offset;
 
 		return manager;
 	}

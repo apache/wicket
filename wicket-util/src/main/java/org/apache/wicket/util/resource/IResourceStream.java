@@ -67,7 +67,8 @@ public interface IResourceStream extends IModifiable, IClusterable, Closeable
 
 	/**
 	 * Closes the resource. Normally, this includes closing any underlying input stream returned by
-	 * getInputStream().
+	 * getInputStream(). This method can be called without a call to getInputStream() before it, for
+	 * example when the client already has the resource.
 	 * 
 	 * @throws IOException
 	 */

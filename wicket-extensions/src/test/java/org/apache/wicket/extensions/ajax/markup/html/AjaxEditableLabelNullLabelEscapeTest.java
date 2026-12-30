@@ -26,9 +26,11 @@ import org.apache.wicket.markup.IMarkupResourceStreamProvider;
 import org.apache.wicket.markup.html.WebPage;
 import org.apache.wicket.model.IModel;
 import org.apache.wicket.model.Model;
+import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.resource.IResourceStream;
 import org.apache.wicket.util.resource.StringResourceStream;
 import org.apache.wicket.util.tester.WicketTestCase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -38,6 +40,7 @@ import org.junit.jupiter.api.Test;
  * The escaping follows escapeModelStrings, which the label takes from the panel in onConfigure, so
  * setting it on the panel decides whether the null label is escaped.
  */
+@Tag(WicketTestTag.RAW_MARKUP_SINK)
 class AjaxEditableLabelNullLabelEscapeTest extends WicketTestCase
 {
 	private static final String MARKUP = "<script>x=1</script>";

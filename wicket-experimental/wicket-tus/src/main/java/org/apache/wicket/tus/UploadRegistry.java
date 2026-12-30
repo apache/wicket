@@ -20,16 +20,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -45,7 +50,8 @@ import org.slf4j.LoggerFactory;
 /**
  * The resumable uploads a {@link TusHandler} serves, kept in memory, with the limits they are held
  * to: the bytes received go into files of their own in a folder until the file is whole, and then
- * to an {@link IUploadReceiver}.
+ * to an {@link IUploadReceiver}. On a POSIX file system these files, and the folder if the registry
+ * creates it, are accessible to their owner only.
  * <p>
  * The registry keeps no more than it is allowed to:
  * <ul>
@@ -53,6 +59,12 @@ import org.slf4j.LoggerFactory;
  * as the client creates its upload, before a byte is sent;</li>
  * <li>an owner has at most {@link #setMaxUploadsPerOwner(int)} uploads running at once, their files
  * at most {@link #setMaxBytesPerOwner(Long)} together;</li>
+ * <li>an owner stores at most {@link #setMaxStoredFilesPerOwner(int)} files, of at most
+ * {@link #setMaxStoredBytesPerOwner(Long)} together, in {@link #setStoredLimitPeriod(Duration)},
+ * its unfinished uploads included;</li>
+ * <li>all owners together store at most {@link #setMaxTotalStoredBytes(Long)} in the same period,
+ * the bytes received of their unfinished uploads included, and at most
+ * {@link #setMaxTotalStoredFiles(int)} files when that is set;</li>
  * <li>the bytes received of the uploads of all owners together are at most
  * {@link #setMaxTotalBytes(Long)}, and leave at least {@link #setMinFreeSpace(long)} free on the
  * disk: they are counted as they arrive, so that uploads created and never sent take no room from
@@ -67,6 +79,9 @@ import org.slf4j.LoggerFactory;
  * <li>the header {@code Upload-Metadata} has at most {@link #setMaxMetadataLength(int)}
  * characters.</li>
  * </ul>
+ * <p>
+ * The registry does not delete the files that went to the receiver: the application has to remove
+ * those it does not use, the files of a form that was never submitted for example.
  * <p>
  * Every limit is read through its getter, which a subclass may override, to take a limit from
  * elsewhere for example.
@@ -101,6 +116,18 @@ public class UploadRegistry
 	/** The number of uploads an owner has running at once at most, by default. */
 	public static final int DEFAULT_MAX_UPLOADS_PER_OWNER = 10;
 
+	/** The number of files an owner stores in a period of time at most, by default. */
+	public static final int DEFAULT_MAX_STORED_FILES_PER_OWNER = 1000;
+
+	/**
+	 * The size of the files an owner stores in a period of time together at most, by default: 16
+	 * gigabytes.
+	 */
+	public static final long DEFAULT_MAX_STORED_BYTES_PER_OWNER = 16L << 30;
+
+	/** The period of time the limits of the files stored hold for, by default. */
+	public static final Duration DEFAULT_STORED_LIMIT_PERIOD = Duration.ofHours(1);
+
 	/** The space left free on the disk, by default: 512 megabytes. */
 	public static final long DEFAULT_MIN_FREE_SPACE = 512L << 20;
 
@@ -126,8 +153,27 @@ public class UploadRegistry
 
 	private final Map<String, Set<ResumableUpload>> uploadsByOwner = new ConcurrentHashMap<>();
 
+	/** The files each owner stored that count against its limits, guarded by {@code this}. */
+	private final Map<String, List<StoredFile>> storedFilesByOwner = new HashMap<>();
+
+	/**
+	 * The files that count against the limits of all owners together, the oldest first, guarded by
+	 * {@code this}.
+	 */
+	private final Queue<StoredFile> storedFiles = new PriorityQueue<>(
+		Comparator.comparing(StoredFile::stored));
+
+	/** The size of the {@link #storedFiles} together, guarded by {@code this}. */
+	private long totalStoredBytes;
+
+	/** When the log last told of each limit of all owners together, guarded by {@code this}. */
+	private final Map<String, Instant> totalLimitWarnings = new HashMap<>();
+
 	/** The bytes the uploads not stored hold, and those reserved for the chunks arriving. */
 	private final AtomicLong heldBytes = new AtomicLong();
+
+	/** The bytes reserved for the chunks arriving and not written to the disk yet. */
+	private final AtomicLong unwrittenBytes = new AtomicLong();
 
 	/**
 	 * Held, shared, to tell the tracker of an event, and alone to mark it destroyed, once every
@@ -144,6 +190,16 @@ public class UploadRegistry
 	private int maxUploadsPerOwner = DEFAULT_MAX_UPLOADS_PER_OWNER;
 
 	private Long maxBytesPerOwner;
+
+	private int maxStoredFilesPerOwner = DEFAULT_MAX_STORED_FILES_PER_OWNER;
+
+	private Long maxStoredBytesPerOwner;
+
+	private int maxTotalStoredFiles = Integer.MAX_VALUE;
+
+	private Long maxTotalStoredBytes;
+
+	private Duration storedLimitPeriod = DEFAULT_STORED_LIMIT_PERIOD;
 
 	private Long maxTotalBytes;
 
@@ -314,6 +370,153 @@ public class UploadRegistry
 	}
 
 	/**
+	 * @return the number of files an owner stores in {@link #getStoredLimitPeriod()} at most
+	 */
+	public int getMaxStoredFilesPerOwner()
+	{
+		return maxStoredFilesPerOwner;
+	}
+
+	/**
+	 * Sets the number of files an owner stores in {@link #setStoredLimitPeriod(Duration)} at most,
+	 * empty ones included. A file counts once it went to the receiver, whatever becomes of it
+	 * afterwards. The unfinished uploads of the owner count too, so that uploads running at once do
+	 * not exceed the limit together. {@link Integer#MAX_VALUE} sets no limit.
+	 *
+	 * @param maxStoredFilesPerOwner
+	 *            the number, {@link #DEFAULT_MAX_STORED_FILES_PER_OWNER} by default
+	 * @return {@code this}
+	 */
+	public UploadRegistry setMaxStoredFilesPerOwner(int maxStoredFilesPerOwner)
+	{
+		positive(maxStoredFilesPerOwner > 0, "maxStoredFilesPerOwner must be positive");
+		this.maxStoredFilesPerOwner = maxStoredFilesPerOwner;
+		return this;
+	}
+
+	/**
+	 * @return the size of the files an owner stores in {@link #getStoredLimitPeriod()} together at
+	 *         most, in bytes
+	 */
+	public long getMaxStoredBytesPerOwner()
+	{
+		return maxStoredBytesPerOwner != null ? maxStoredBytesPerOwner
+			: Math.max(DEFAULT_MAX_STORED_BYTES_PER_OWNER,
+				Math.min(Long.MAX_VALUE / 4, getMaxBytesPerOwner()) * 4);
+	}
+
+	/**
+	 * Sets the size of the files an owner stores in {@link #setStoredLimitPeriod(Duration)}
+	 * together at most, counted as for {@link #setMaxStoredFilesPerOwner(int)}.
+	 * {@link Long#MAX_VALUE} sets no limit.
+	 *
+	 * @param maxStoredBytesPerOwner
+	 *            the size in bytes; {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by default, or
+	 *            four times {@link #getMaxBytesPerOwner()} when that is more, which {@code null}
+	 *            restores
+	 * @return {@code this}
+	 */
+	public UploadRegistry setMaxStoredBytesPerOwner(Long maxStoredBytesPerOwner)
+	{
+		positive(maxStoredBytesPerOwner == null || maxStoredBytesPerOwner >= 0,
+			"maxStoredBytesPerOwner must not be negative");
+		this.maxStoredBytesPerOwner = maxStoredBytesPerOwner;
+		return this;
+	}
+
+	/**
+	 * @return the number of files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most
+	 */
+	public int getMaxTotalStoredFiles()
+	{
+		return maxTotalStoredFiles;
+	}
+
+	/**
+	 * Sets the number of files all owners together store in {@link #setStoredLimitPeriod(Duration)}
+	 * at most. There is no limit by default. The files are counted as for
+	 * {@link #setMaxStoredFilesPerOwner(int)}, but a file still counts after its session ended.
+	 * <p>
+	 * Beyond the limit nobody can start an upload until the oldest files stop counting or
+	 * unfinished uploads end. A client with enough sessions can reach it on purpose with empty
+	 * files, and so block the uploads of all users. Set it only when the number of files is a
+	 * problem of its own, and well above what the users need together.
+	 *
+	 * @param maxTotalStoredFiles
+	 *            the number, or {@link Integer#MAX_VALUE} for no limit, the default
+	 * @return {@code this}
+	 */
+	public UploadRegistry setMaxTotalStoredFiles(int maxTotalStoredFiles)
+	{
+		positive(maxTotalStoredFiles > 0, "maxTotalStoredFiles must be positive");
+		this.maxTotalStoredFiles = maxTotalStoredFiles;
+		return this;
+	}
+
+	/**
+	 * @return the size of the files all owners together store in {@link #getStoredLimitPeriod()} at
+	 *         most, in bytes
+	 */
+	public long getMaxTotalStoredBytes()
+	{
+		return maxTotalStoredBytes != null ? maxTotalStoredBytes
+			: Math.max(DEFAULT_MAX_STORED_BYTES_PER_OWNER,
+				Math.min(Long.MAX_VALUE / 10, getMaxStoredBytesPerOwner())) * 10;
+	}
+
+	/**
+	 * Sets the size of the files all owners together store in
+	 * {@link #setStoredLimitPeriod(Duration)} at most, so that a client starting one session after
+	 * the other, each an owner with limits of its own, is held to a limit too. A file still counts
+	 * after its session ended, and the bytes received of the unfinished uploads count as they
+	 * arrive. A chunk that does not fit is refused. The upload keeps what arrived, and the user can
+	 * resume it when there is room again, unless it {@link #setExpiry(Duration) expired} by then.
+	 * {@link Long#MAX_VALUE} sets no limit.
+	 *
+	 * @param maxTotalStoredBytes
+	 *            the size in bytes; ten times {@link #DEFAULT_MAX_STORED_BYTES_PER_OWNER} by
+	 *            default, or ten times {@link #getMaxStoredBytesPerOwner()} when that is more,
+	 *            which {@code null} restores
+	 * @return {@code this}
+	 */
+	public UploadRegistry setMaxTotalStoredBytes(Long maxTotalStoredBytes)
+	{
+		positive(maxTotalStoredBytes == null || maxTotalStoredBytes >= 0,
+			"maxTotalStoredBytes must not be negative");
+		this.maxTotalStoredBytes = maxTotalStoredBytes;
+		return this;
+	}
+
+	/**
+	 * @return the period of time the limits of the files stored hold for
+	 */
+	public Duration getStoredLimitPeriod()
+	{
+		return storedLimitPeriod;
+	}
+
+	/**
+	 * Sets the period of time the limits of the files stored hold for, those of an owner,
+	 * {@link #setMaxStoredFilesPerOwner(int)} and {@link #setMaxStoredBytesPerOwner(Long)}, and
+	 * those of all owners together, {@link #setMaxTotalStoredFiles(int)} and
+	 * {@link #setMaxTotalStoredBytes(Long)}: a file stops counting once it was stored that long
+	 * ago, and for its owner also once the session that owns it ends.
+	 *
+	 * @param storedLimitPeriod
+	 *            the period, {@link #DEFAULT_STORED_LIMIT_PERIOD} by default
+	 * @return {@code this}
+	 */
+	public UploadRegistry setStoredLimitPeriod(Duration storedLimitPeriod)
+	{
+		Objects.requireNonNull(storedLimitPeriod, "storedLimitPeriod");
+		positive(!storedLimitPeriod.isNegative() && !storedLimitPeriod.isZero(),
+			"storedLimitPeriod must be positive");
+		this.storedLimitPeriod = storedLimitPeriod;
+		return this;
+	}
+
+	/**
 	 * @return the bytes received of the unfinished uploads of all owners together at most
 	 */
 	public long getMaxTotalBytes()
@@ -328,7 +531,8 @@ public class UploadRegistry
 	 * uploads of the others. The bytes are counted as they arrive, not as an upload is created: an
 	 * upload created and never sent takes no room. A file is refused at once when it would not fit
 	 * now, and a chunk that does not fit is refused: the upload keeps what arrived, and the user
-	 * resumes it later. {@link Long#MAX_VALUE} sets no limit.
+	 * resumes it later. {@link Long#MAX_VALUE} sets no limit, but the bytes count against
+	 * {@link #setMaxTotalStoredBytes(Long)} too.
 	 *
 	 * @param maxTotalBytes
 	 *            the size in bytes; ten times {@link #getMaxBytesPerOwner()} by default, which
@@ -454,9 +658,11 @@ public class UploadRegistry
 	 * when that is shorter than its {@link #setExpiry(Duration) expiry}. It is kept only for a
 	 * client that lost the answer completing it and asks how it ended: one that comes back later is
 	 * told there is no such upload, and sends the whole file again. Such an upload holds no bytes
-	 * and counts against no limit, and an owner keeps at most {@link #setMaxUploadsPerOwner(int) as
-	 * many as it may run at once}, the oldest forgotten first, so by default it is kept as long as
-	 * an unfinished upload of its owner.
+	 * and counts against no limit of the unfinished uploads, and an owner keeps at most
+	 * {@link #setMaxUploadsPerOwner(int) as many as it may run at once}, the oldest forgotten
+	 * first, so by default it is kept as long as an unfinished upload of its owner. How long its
+	 * file counts against the limits of the files stored is up to
+	 * {@link #setStoredLimitPeriod(Duration)}.
 	 *
 	 * @param storedExpiry
 	 *            the expiry, {@code null} by default for that of an unfinished upload
@@ -791,6 +997,10 @@ public class UploadRegistry
 				end(upload);
 			}
 		}
+		synchronized (this)
+		{
+			storedFilesByOwner.remove(sessionId);
+		}
 	}
 
 	/**
@@ -911,7 +1121,15 @@ public class UploadRegistry
 		{
 			throw new Refusal(413, TusHandler.TOO_MUCH);
 		}
-		if (heldBytes.get() + length > getMaxTotalBytes() || !hasRoom(length))
+		List<StoredFile> stored = storedFilesByOwner.getOrDefault(owner, new ArrayList<>());
+		stored.removeIf(this::isPast);
+		long storedBytes = stored.stream().mapToLong(StoredFile::length).sum();
+		if (own.size() + stored.size() >= getMaxStoredFilesPerOwner() ||
+			ownBytes + storedBytes + length > getMaxStoredBytesPerOwner())
+		{
+			throw new Refusal(429, TusHandler.STORED_LIMIT);
+		}
+		if (!mayHold(heldBytes.get() + length) || !hasRoom(length) || !mayStoreAnotherFile())
 		{
 			throw new Refusal(507, TusHandler.NO_ROOM);
 		}
@@ -920,7 +1138,7 @@ public class UploadRegistry
 		String id = HexFormat.of().formatHex(random);
 		try
 		{
-			Path file = Files.createFile(folder.resolve(id));
+			Path file = Files.createFile(folder.resolve(id), ownerOnly("rw-------"));
 			ResumableUpload upload = new ResumableUpload(id, owner, grant.context(),
 				endingWithSession, grant.uploadFieldId(), length, metadata, file, now());
 			upload.lock.lock();
@@ -940,16 +1158,79 @@ public class UploadRegistry
 	}
 
 	/**
-	 * @return whether the disk of the folder has room for more bytes, leaving free the space it
-	 *         has to
+	 * @return whether the limits of all owners together let the unfinished uploads hold a number of
+	 *         bytes beside the files stored
+	 */
+	private boolean mayHold(long bytes)
+	{
+		dropPast();
+		if (totalStoredBytes + bytes > getMaxTotalStoredBytes())
+		{
+			warnOfTotalLimit("maxTotalStoredBytes", getMaxTotalStoredBytes());
+			return false;
+		}
+		return bytes <= getMaxTotalBytes();
+	}
+
+	/**
+	 * @return whether the limit of all owners together lets an upload be created beside the
+	 *         unfinished ones and the files stored
+	 */
+	private boolean mayStoreAnotherFile()
+	{
+		long unfinished = uploads.values().stream().filter(upload -> !upload.isStored()).count();
+		if (unfinished + storedFiles.size() >= getMaxTotalStoredFiles())
+		{
+			warnOfTotalLimit("maxTotalStoredFiles", getMaxTotalStoredFiles());
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Logs that a limit of all owners together refuses uploads, at most once for each limit in
+	 * {@link #getStoredLimitPeriod()}.
+	 */
+	private void warnOfTotalLimit(String setting, long limit)
+	{
+		Instant now = now();
+		Instant last = totalLimitWarnings.get(setting);
+		if (last == null || !last.plus(getStoredLimitPeriod()).isAfter(now))
+		{
+			totalLimitWarnings.put(setting, now);
+			warn("Refused an upload: it does not fit within " + setting + " of " + limit +
+				" for all users together in " + getStoredLimitPeriod());
+		}
+	}
+
+	void warn(String message)
+	{
+		LOG.warn(message);
+	}
+
+	/**
+	 * Drops the files stored too long ago to count against the limits of all owners together.
+	 */
+	private void dropPast()
+	{
+		while (!storedFiles.isEmpty() && isPast(storedFiles.element()))
+		{
+			totalStoredBytes -= storedFiles.remove().length();
+		}
+	}
+
+	/**
+	 * @return whether the disk of the folder has room for more bytes beside those reserved, leaving
+	 *         free the space it has to
 	 */
 	private boolean hasRoom(long bytes)
 	{
 		try
 		{
-			Files.createDirectories(folder);
-			long usable = Files.getFileStore(folder).getUsableSpace();
-			return usable - bytes >= getMinFreeSpace();
+			createFolder();
+			// read first: bytes written meanwhile are counted twice, never missed
+			long unwritten = unwrittenBytes.get();
+			return usableSpace() - unwritten - bytes >= getMinFreeSpace();
 		}
 		catch (IOException e)
 		{
@@ -958,21 +1239,43 @@ public class UploadRegistry
 	}
 
 	/**
-	 * Reserves room for bytes of an upload about to arrive, unless they would break the limit of
-	 * all owners together or leave too little space on the disk.
+	 * @return the space on the disk of the folder the uploads could take, in bytes
+	 */
+	long usableSpace() throws IOException
+	{
+		return Files.getFileStore(folder).getUsableSpace();
+	}
+
+	/**
+	 * Reserves room for bytes of an upload about to arrive, unless they would break a limit of all
+	 * owners together or leave too little space on the disk. As they arrive, they are
+	 * {@link #written(long) written}, and the rest is {@link #release(long) released}.
 	 *
 	 * @param bytes
 	 *            the number of bytes
 	 * @return whether there is room for them
 	 */
-	boolean reserve(long bytes)
+	synchronized boolean reserve(long bytes)
 	{
-		if (heldBytes.addAndGet(bytes) > getMaxTotalBytes() || !hasRoom(bytes))
+		if (!mayHold(heldBytes.get() + bytes) || !hasRoom(bytes))
 		{
-			heldBytes.addAndGet(-bytes);
 			return false;
 		}
+		heldBytes.addAndGet(bytes);
+		unwrittenBytes.addAndGet(bytes);
 		return true;
+	}
+
+	/**
+	 * Takes note that reserved bytes are on the disk now, where the usable space no longer includes
+	 * them.
+	 *
+	 * @param bytes
+	 *            the number of bytes
+	 */
+	void written(long bytes)
+	{
+		unwrittenBytes.addAndGet(-bytes);
 	}
 
 	/**
@@ -983,6 +1286,7 @@ public class UploadRegistry
 	 */
 	void release(long bytes)
 	{
+		unwrittenBytes.addAndGet(-bytes);
 		heldBytes.addAndGet(-bytes);
 	}
 
@@ -999,8 +1303,22 @@ public class UploadRegistry
 		String name = Objects.requireNonNull(receiver.receive(upload, uploadFieldId),
 			"the name the receiver stored the file under");
 		upload.deleteFile();
-		upload.stored(uploadFieldId, name, now());
-		heldBytes.addAndGet(-upload.getOffset());
+		// at once, so that create() counts the file at every moment, as unfinished or as stored
+		synchronized (this)
+		{
+			Instant now = now();
+			upload.stored(uploadFieldId, name, now);
+			heldBytes.addAndGet(-upload.getOffset());
+			StoredFile file = new StoredFile(upload.getLength(), now);
+			storedFiles.add(file);
+			totalStoredBytes += file.length();
+			// the end of its session dropped the files of the owner, or is about to
+			if (!upload.isEnding())
+			{
+				storedFilesByOwner.computeIfAbsent(upload.getOwner(), key -> new ArrayList<>())
+					.add(file);
+			}
+		}
 		track(upload, IUploadsTracker::onStored);
 		forgetOldStored(upload.getOwner());
 	}
@@ -1140,6 +1458,22 @@ public class UploadRegistry
 				forgetUnlessWritten(upload);
 			}
 		}
+		synchronized (this)
+		{
+			dropPast();
+			storedFilesByOwner.values().removeIf(files -> {
+				files.removeIf(this::isPast);
+				return files.isEmpty();
+			});
+		}
+	}
+
+	/**
+	 * @return whether a file was stored too long ago to count against the limits
+	 */
+	private boolean isPast(StoredFile file)
+	{
+		return !file.stored().plus(getStoredLimitPeriod()).isAfter(now());
 	}
 
 	/**
@@ -1191,6 +1525,33 @@ public class UploadRegistry
 		}
 	}
 
+	/**
+	 * Creates the folder unless it exists, accessible to its owner only. Missing parents get the
+	 * default permissions.
+	 */
+	private void createFolder() throws IOException
+	{
+		if (!Files.isDirectory(folder))
+		{
+			Files.createDirectories(folder.toAbsolutePath().normalize().getParent());
+			Files.createDirectories(folder, ownerOnly("rwx------"));
+		}
+	}
+
+	/**
+	 * @return the permissions as an attribute for a new file or folder, none unless the file system
+	 *         is a POSIX one
+	 */
+	private FileAttribute<?>[] ownerOnly(String permissions)
+	{
+		if (!folder.getFileSystem().supportedFileAttributeViews().contains("posix"))
+		{
+			return new FileAttribute<?>[0];
+		}
+		return new FileAttribute<?>[] {
+			PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString(permissions)) };
+	}
+
 	private static void positive(boolean condition, String message)
 	{
 		if (!condition)
@@ -1216,6 +1577,13 @@ public class UploadRegistry
 		{
 			deleteUpload(owner, uploadId);
 		}
+	}
+
+	/**
+	 * A file that went to the receiver: its length and when it did.
+	 */
+	private record StoredFile(long length, Instant stored)
+	{
 	}
 
 	/**

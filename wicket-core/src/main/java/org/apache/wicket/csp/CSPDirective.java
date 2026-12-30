@@ -18,8 +18,11 @@ package org.apache.wicket.csp;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.apache.wicket.util.string.Strings;
 
@@ -117,6 +120,7 @@ public enum CSPDirective
 				throw new IllegalArgumentException(
 					"A report-uri directive can only contain an URI, not " + value);
 			}
+			checkValidDirectiveValue(value.toString());
 			try
 			{
 				new URI(value.toString());
@@ -160,6 +164,11 @@ public enum CSPDirective
 	/**
 	 * Restricts the names of the Trusted Types policies a page may create. The values are policy
 	 * names, {@code 'allow-duplicates'}, {@code *} or a single {@code 'none'}.
+	 * <p>
+	 * Here {@code *} allows any policy name, but each name only once. With
+	 * {@code * 'allow-duplicates'} a page may also create several policies with the same name. This
+	 * protects less, because any script can then create another policy with an allowed name, but a
+	 * page needs it when a script that creates a policy runs more than once.
 	 *
 	 * @since 12.0.0
 	 * @see <a href="https://www.w3.org/TR/trusted-types/">https://www.w3.org/TR/trusted-types/</a>
@@ -209,6 +218,19 @@ public enum CSPDirective
 			|| CSPDirectiveSrcValue.NONE.getValue().equals(value.toString());
 	}
 
+	static void checkValidDirectiveValue(String value)
+	{
+		for (int i = 0; i < value.length(); i++)
+		{
+			char c = value.charAt(i);
+			if (c < 0x21 || c > 0x7E || c == ';' || c == ',')
+			{
+				throw new IllegalArgumentException(
+					"Illegal character in CSP directive value: " + value);
+			}
+		}
+	}
+
 	private final String value;
 
 	CSPDirective(String value)
@@ -223,7 +245,7 @@ public enum CSPDirective
 
 	/**
 	 * Check if {@code value} can be added to the list of other values. By default, it checks for
-	 * conflicts with wildcards and none, and it checks if values are valid uris.
+	 * conflicts with none, and it checks if values are valid uris.
 	 *
 	 * @param value
 	 *            The value to add.
@@ -237,19 +259,17 @@ public enum CSPDirective
 	{
 		if (!existingDirectiveValues.isEmpty())
 		{
-			if (CSPDirectiveSrcValue.WILDCARD.equals(value)
-				|| CSPDirectiveSrcValue.NONE.equals(value))
+			if (isNone(value))
 			{
 				throw new IllegalArgumentException(
-					"A -src directive can't contain an * or a 'none' if it already contains other "
-						+ "values: " + existingDirectiveValues);
+					"A -src directive can't contain a 'none' if it already contains other values: "
+						+ existingDirectiveValues);
 			}
-			if (existingDirectiveValues.contains(CSPDirectiveSrcValue.WILDCARD)
-				|| existingDirectiveValues.contains(CSPDirectiveSrcValue.NONE))
+			if (existingDirectiveValues.stream().anyMatch(CSPDirective::isNone))
 			{
 				throw new IllegalArgumentException(
-					"A -src directive can't contain other values if it already contains an * or "
-						+ "a 'none', can't add " + value);
+					"A -src directive can't contain other values if it already contains a 'none', "
+						+ "can't add " + value);
 			}
 		}
 
@@ -261,6 +281,17 @@ public enum CSPDirective
 		}
 
 		value.checkValidityForSrc();
+	}
+
+	List<CSPRenderable> distinctCheckedValues(CSPRenderable... values)
+	{
+		List<CSPRenderable> checkedValues = new ArrayList<>();
+		for (CSPRenderable value : Stream.of(values).distinct().toList())
+		{
+			checkValueForDirective(value, checkedValues);
+			checkedValues.add(value);
+		}
+		return Collections.unmodifiableList(checkedValues);
 	}
 
 	/**

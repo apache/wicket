@@ -44,7 +44,7 @@ public interface CSPRenderable
 	 * Checks if the {@code CSPRenderable} represents a valid value for a {@code -src} directive. By
 	 * default no checks are performed.
 	 * 
-	 * @throws IllegalStateException
+	 * @throws IllegalArgumentException
 	 *             when this {@code CSPRenderable} represents an invalid value.
 	 */
 	default void checkValidityForSrc()

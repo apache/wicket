@@ -112,6 +112,17 @@
 									<arguments>pack --workspaces --dry-run --loglevel=warn</arguments>
 								</configuration>
 							</execution>
+							<execution>
+								<!-- Jest on the packed packages, as applications get them -->
+								<id>npm run smoke</id>
+								<goals>
+									<goal>npm</goal>
+								</goals>
+								<phase>package</phase>
+								<configuration>
+									<arguments>run smoke</arguments>
+								</configuration>
+							</execution>
 						</executions>
 					</plugin>
 				</plugins>

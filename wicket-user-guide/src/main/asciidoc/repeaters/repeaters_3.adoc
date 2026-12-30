@@ -26,15 +26,17 @@ The following code is a version of the previous example that uses _RefreshingVie
 ----
 ...
 	<body>
-		<div id="bd" style="display: table;">
-			<div wicket:id="persons" style="display: table-row;">
-				<div style="display: table-cell;"><b>Full name: </b></div>
-				<div wicket:id="fullName" style="display: table-cell;"></div>
+		<div id="bd" class="table">
+			<div wicket:id="persons" class="row">
+				<div class="cell"><b>Full name: </b></div>
+				<div wicket:id="fullName" class="cell"></div>
 			</div>
 		</div>
 	</body>
 ...
 ----
+
+The CSS classes _table_, _row_ and _cell_ set the _display_ property to _table_, _table-row_ and _table-cell_ in a stylesheet of the page.
 
 *Java Code (Page Constructor):*
 [source,java]

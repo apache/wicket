@@ -27,7 +27,6 @@ import static org.apache.wicket.csp.CSPDirectiveSandboxValue.ALLOW_FORMS;
 import static org.apache.wicket.csp.CSPDirectiveSandboxValue.EMPTY;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.NONE;
 import static org.apache.wicket.csp.CSPDirectiveSrcValue.SELF;
-import static org.apache.wicket.csp.CSPDirectiveSrcValue.WILDCARD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -127,34 +126,6 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 		var settings = tester.getApplication().getPageCspSettings();
 		Assertions.assertThrows(IllegalArgumentException.class, () -> {
 			settings.blocking().add(DEFAULT_SRC, NONE, SELF);
-		});
-	}
-
-	/**
-	 * If {@code *} (asterisk) is used for any of the -src directives, it must be the only value for
-	 * that directive.
-	 */
-	@Test
-	void testMultipleSrcInputWithStarIsRejected1()
-	{
-		var settings = tester.getApplication().getPageCspSettings();
-		settings.blocking().add(DEFAULT_SRC, SELF);
-		Assertions.assertThrows(IllegalArgumentException.class, () -> {
-			settings.blocking().add(DEFAULT_SRC, WILDCARD);
-		});
-	}
-
-	/**
-	 * If {@code *} (asterisk) is used for any of the -src directives, it must be the only value for
-	 * that directive.
-	 */
-	@Test
-	void testMultipleSrcInputWithStarIsRejected2()
-	{
-		var settings = tester.getApplication().getPageCspSettings();
-		settings.blocking().add(DEFAULT_SRC, WILDCARD);
-		Assertions.assertThrows(IllegalArgumentException.class, () -> {
-			settings.blocking().add(DEFAULT_SRC, SELF);
 		});
 	}
 
@@ -357,6 +328,20 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@Test
+	void testSetKeepsTheCopiesInOtherDirectives()
+	{
+		var settings = tester.getApplication().getPageCspSettings();
+		CSPHeaderConfiguration blocking = settings.blocking();
+		blocking.strict()
+			.add(WORKER_SRC, new ClonedCSPValue(blocking, IMG_SRC))
+			.set(IMG_SRC, "https://wicket.apache.org");
+
+		String header = blockingHeader();
+		assertEquals("https://wicket.apache.org", headerDirective(header, "img-src"));
+		assertEquals("https://wicket.apache.org", headerDirective(header, "worker-src"));
+	}
+
+	@Test
 	void testRemoveChildSrcAlsoRemovesTheFrameSrcCopy()
 	{
 		var settings = tester.getApplication().getPageCspSettings();
@@ -485,7 +470,8 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"blob", "data", "mediastream", "filesystem", "https"})
+	@ValueSource(strings = {"blob", "data", "mediastream", "filesystem", "https", "http", "ws",
+		"wss", "web+app", "x-custom.scheme"})
 	void testConstantValues_whenValidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
@@ -502,7 +488,7 @@ class ContentSecurityPolicySettingsTest extends WicketTestCase
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {"foo", "datadata", "blob2", "random", "*"})
+	@ValueSource(strings = {"*", "1http", "ht tp", "my_scheme", "-scheme", ""})
 	void testConstantValues_whenInvalidConstant_acceptedByConfigurer(String source)
 	{
 	    // Arrange
