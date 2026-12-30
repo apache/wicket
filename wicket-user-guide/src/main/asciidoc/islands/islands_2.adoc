@@ -320,8 +320,8 @@ the application runs.
 
 Wicket's default Content Security Policy allows scripts and styles only with the nonce of the
 page (see <<security.adoc#_content_security_policy_csp,Content Security Policy>>). The island
-modules are rendered with that nonce. Component libraries that inject `<style>` elements of their
-own need it too: every island renders the nonce in a `<meta property="csp-nonce">` tag, and
+modules are rendered with that nonce. Libraries that inject `<style>` or `<script>` elements of
+their own need it too: every island renders the nonce in a `<meta property="csp-nonce">` tag, and
 `cspNonce()`, exported by the runtime and the React adapter, returns it. Mantine, for example,
 takes it as `<MantineProvider getStyleNonce={cspNonce}>`.
 

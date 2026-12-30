@@ -22,13 +22,11 @@ import java.util.List;
 import org.apache.wicket.markup.head.HeaderItem;
 import org.apache.wicket.markup.head.JavaScriptHeaderItem;
 import org.apache.wicket.protocol.ws.api.WicketWebSocketJQueryResourceReference;
-import org.apache.wicket.request.Url;
 import org.apache.wicket.request.resource.JavaScriptResourceReference;
-import org.apache.wicket.request.resource.UrlResourceReference;
 
 /**
  * A resource reference that contributes 'charts.js' - the JavaScript that registers the WebSocket client
- * and constructs the Google chart.
+ * and draws the chart.
  */
 public class ChartsResourceReference extends JavaScriptResourceReference
 {
@@ -38,14 +36,13 @@ public class ChartsResourceReference extends JavaScriptResourceReference
 	}
 
 	/**
-	 * Specify that charts.js depends on Google JS APIs and Wicket WebSocket JavaScript
+	 * Specify that charts.js depends on Wicket WebSocket JavaScript
 	 * @return a list of dependencies
 	 */
 	@Override
 	public List<HeaderItem> getDependencies()
 	{
 		List<HeaderItem> dependencies = new ArrayList<HeaderItem>();
-		dependencies.add(JavaScriptHeaderItem.forReference(new UrlResourceReference(Url.parse("https://www.google.com/jsapi"))));
 		dependencies.add(JavaScriptHeaderItem.forReference(WicketWebSocketJQueryResourceReference.get()));
 		return dependencies;
 	}

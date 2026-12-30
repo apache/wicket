@@ -27,7 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -39,15 +41,29 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.wicket.Component;
 import org.apache.wicket.Page;
+import org.apache.wicket.RestartResponseException;
+import org.apache.wicket.Session;
+import org.apache.wicket.core.request.handler.RenderPageRequestHandler;
 import org.apache.wicket.core.request.mapper.CryptoMapper;
 import org.apache.wicket.mock.MockApplication;
 import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener;
+import org.apache.wicket.protocol.http.ResourceIsolationRequestCycleListener.CsrfAction;
 import org.apache.wicket.protocol.http.WebApplication;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.protocol.http.mock.MockHttpServletResponse;
+import org.apache.wicket.protocol.ws.WebSocketSettings;
+import org.apache.wicket.protocol.ws.api.ConnectionRejected;
+import org.apache.wicket.protocol.ws.api.IWebSocketConnection;
+import org.apache.wicket.protocol.ws.api.WebSocketRequestHandler;
+import org.apache.wicket.protocol.ws.api.WebSocketResource;
+import org.apache.wicket.protocol.ws.api.message.TextMessage;
+import org.apache.wicket.request.IRequestHandler;
 import org.apache.wicket.request.Url;
+import org.apache.wicket.request.cycle.IRequestCycleListener;
 import org.apache.wicket.request.cycle.RequestCycle;
+import org.apache.wicket.request.flow.RedirectToUrlException;
 import org.apache.wicket.request.http.WebRequest;
 import org.apache.wicket.request.http.flow.AbortWithHttpErrorCodeException;
 import org.apache.wicket.request.resource.ByteArrayResource;
@@ -428,6 +444,96 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void crossSiteNavigationToAnEncryptedUrlReloads() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.setRootRequestMapper(
+			new CryptoMapper(application.getRootRequestMapper(), application)));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertRecoveryResponse(sessionIdentifier());
+	}
+
+	@Test
+	void suppressedCrossOriginListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getSecuritySettings()
+			.getResourceIsolationConfiguration()
+			.setDisallowedOutcomeAction(CsrfAction.SUPPRESS));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.clickLink("invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAnExpiredPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("wicket/page?99-1.-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginListenerOfAStaleMountedPageIsNotReloaded() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.getApplication().mountPage("mounted", StartPage.class);
+		Page page = tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+		tester.setExposeExceptions(false);
+
+		prepareNavigation("cross-site");
+		tester.executeUrl("mounted?" + page.getPageId() + "-" + (page.getRenderCount() + 1) +
+			".-invalidate");
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
+	void crossOriginPageReplacedByAnEarlierListenerIsNotReloaded() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions(), application -> application.getRequestCycleListeners()
+			.addFirst(new IRequestCycleListener()
+			{
+				@Override
+				public void onRequestHandlerResolved(RequestCycle cycle, IRequestHandler handler)
+				{
+					if (handler instanceof RenderPageRequestHandler &&
+						"cross-site".equals(((WebRequest)cycle.getRequest())
+							.getHeader(DeviceBoundSessions.FETCH_SITE_HEADER)))
+					{
+						throw new RestartResponseException(StartPage.class);
+					}
+				}
+			}));
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		String identifier = sessionIdentifier();
+
+		prepareNavigation("cross-site");
+		tester.startPage(SecondPage.class);
+
+		assertCrossOriginRejected(identifier);
+	}
+
+	@Test
 	void crossOriginSubresourceIsRejectedWithoutEndingSession() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -584,6 +690,39 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void boundCookieIsAcceptedAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().addCookie(cookie);
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
+	void boundCookieIsAcceptedWhenTheContainerReportsAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		Cookie cookie = boundCookie(tester.getRequest());
+
+		withoutBoundCookie();
+		tester.getRequest().addCookie(new Cookie(cookie.getName(), "foreign"));
+		tester.getRequest().setHeader("Cookie", cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		tester.executeUrl("resource");
+
+		assertEquals("x", tester.getLastResponseAsString());
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
 	void newlyBoundSessionWaitsForTheFirstBoundCookieUntilTheGracePeriodEnds() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
@@ -726,6 +865,22 @@ class DeviceBoundSessionsTest
 		tester.clickLink("ajax", true);
 
 		assertEquals(1, StartPage.AJAX_CLICKS.get());
+		assertSessionEnded();
+	}
+
+	@Test
+	void listenerRequestWithoutTheBoundCookieDoesNotCreateItsPage() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		tester.startPage(StartPage.class);
+		List<Component> created = new ArrayList<>();
+		tester.getApplication().getComponentInstantiationListeners().add(created::add);
+
+		withoutBoundCookie();
+		tester.setFollowRedirects(false);
+		tester.executeUrl("wicket/bookmarkable/" + StartPage.class.getName() + "?-1.-start");
+
+		assertEquals(List.of(), created);
 		assertSessionEnded();
 	}
 
@@ -1079,6 +1234,23 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
+	void webSocketAcceptsTheBoundCookieAfterAnotherCookieOfItsName() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, cookie.getName() + "=foreign; " +
+			cookie.getName() + "=" + cookie.getValue());
+		socket.onOpen(null);
+
+		socket.onMessage("hello");
+
+		assertTrue(socket.isOpen());
+		assertEquals(List.of("hello"), SocketPage.RECEIVED);
+		assertTrue(deviceBoundSessions.isBound(tester.getSession()));
+	}
+
+	@Test
 	void webSocketOpenedBeforeTheSessionWasBoundKeepsWorking() throws Exception
 	{
 		Page page = tester.startPage(SocketPage.class);
@@ -1095,18 +1267,158 @@ class DeviceBoundSessionsTest
 	}
 
 	@Test
-	void webSocketOpenedWithoutTheBoundCookieEndsTheSession() throws Exception
+	void webSocketOpenedWithoutTheBoundCookieIsClosedWithoutEndingTheSession() throws Exception
 	{
 		register(TestBrowser.es256().registrationProof(start()));
+		String identifier = sessionIdentifier();
 		Page page = tester.startPage(SocketPage.class);
-		TestSocket socket = new TestSocket(tester, page, "JSESSIONID=copied");
+
+		assertWebSocketRefused(new TestSocket(tester, page, "JSESSIONID=copied"), identifier);
+	}
+
+	@Test
+	void webSocketFromAnotherOriginIsRecognizedByItsOrigin() throws Exception
+	{
+		tester.destroy();
+		AtomicReference<MissingCredential> missing = new AtomicReference<>();
+		start(new DeviceBoundSessions()
+		{
+			@Override
+			protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
+			{
+				missing.set(credential);
+				super.onMissingCredential(cycle, credential);
+			}
+		}, application -> application.getSharedResources().add("socket", new WebSocketResource()
+		{
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			protected void onMessage(WebSocketRequestHandler handler, TextMessage message)
+			{
+				SocketPage.RECEIVED.add(message.getText());
+			}
+		}));
+		register(TestBrowser.es256().registrationProof(start()));
+		String identifier = sessionIdentifier();
+		tester.startPage(StartPage.class);
+
+		for (String origin : List.of("https://other.example", "http://sibling.localhost",
+			"http://sibling_app.localhost", "http://localhost:8080", "https://localhost", "file://",
+			"null"))
+		{
+			missing.set(null);
+			assertWebSocketRefused(new TestSocket(tester, "socket", origin), identifier);
+			assertTrue(missing.get().isCrossOrigin(), origin);
+		}
+
+		missing.set(null);
+		assertWebSocketRefused(new TestSocket(tester, "socket", "http://localhost"), identifier);
+		assertFalse(missing.get().isCrossOrigin());
+	}
+
+	@Test
+	void refusedWebSocketDoesNotReplaceTheConnectionOfThePage() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		Cookie cookie = boundCookie(tester.getLastResponse());
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket accepted = new TestSocket(tester, page,
+			cookie.getName() + "=" + cookie.getValue());
+		accepted.onOpen(null);
+
+		TestSocket refused = new TestSocket(tester, page, null);
+		refused.onOpen(null);
+		accepted.onMessage("hello");
+
+		assertFalse(refused.isOpen());
+		assertTrue(accepted.isOpen());
+		assertEquals(List.of("hello"), SocketPage.RECEIVED);
+		Collection<IWebSocketConnection> registered = WebSocketSettings.Holder
+			.get(tester.getApplication())
+			.getConnectionRegistry()
+			.getConnections(tester.getApplication());
+		assertEquals(1, registered.size());
+		assertTrue(registered.iterator().next().isOpen());
+	}
+
+	@Test
+	void webSocketRefusedByAConnectionFilterDoesNotEndTheSession() throws Exception
+	{
+		register(TestBrowser.es256().registrationProof(start()));
+		String identifier = sessionIdentifier();
+		Page page = tester.startPage(SocketPage.class);
+		WebSocketSettings.Holder.get(tester.getApplication())
+			.setConnectionFilter(request -> new ConnectionRejected(1008, "Filtered"));
+
+		TestSocket socket = new TestSocket(tester, page, null);
 		socket.onOpen(null);
 
+		assertFalse(socket.isOpen());
+		assertEquals("Filtered", socket.getCloseReason());
+		assertTrue(socket.sent.isEmpty());
+		assertEquals(identifier, sessionIdentifier());
+	}
+
+	@Test
+	void missingCredentialHandlingCanRejectAWebSocket() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions()
+		{
+			@Override
+			protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
+			{
+				throw new AbortWithHttpErrorCodeException(HttpServletResponse.SC_FORBIDDEN);
+			}
+		});
+		register(TestBrowser.es256().registrationProof(start()));
+		String identifier = sessionIdentifier();
+		Page page = tester.startPage(SocketPage.class);
+
+		assertWebSocketRefused(new TestSocket(tester, page, null), identifier);
+	}
+
+	@Test
+	void missingCredentialHandlingCanRedirectAWebSocket() throws Exception
+	{
+		tester.destroy();
+		start(new DeviceBoundSessions()
+		{
+			@Override
+			protected void onMissingCredential(RequestCycle cycle, MissingCredential credential)
+			{
+				Session.get().invalidate();
+				throw new RedirectToUrlException("signed-out");
+			}
+		});
+		register(TestBrowser.es256().registrationProof(start()));
+		Page page = tester.startPage(SocketPage.class);
+		TestSocket socket = new TestSocket(tester, page, null);
+		socket.onOpen(null);
+
+		assertEquals(1, socket.sent.size());
+		assertTrue(socket.sent.get(0).contains("<redirect><![CDATA[signed-out]]></redirect>"));
+		assertFalse(socket.isOpen());
+	}
+
+	/**
+	 * Opens the connection, sends a message over it, and checks that it was closed without an
+	 * answer and that the session is still bound and in use.
+	 */
+	private void assertWebSocketRefused(TestSocket socket, String identifier)
+	{
+		socket.onOpen(null);
 		socket.onMessage("hello");
 
-		assertTrue(SocketPage.RECEIVED.isEmpty());
 		assertFalse(socket.isOpen());
-		assertTrue(socket.sent.stream().anyMatch(message -> message.contains("<redirect>")));
+		assertEquals(1008, socket.getCloseCode());
+		assertEquals("Connection refused", socket.getCloseReason());
+		assertTrue(socket.sent.isEmpty());
+		assertTrue(SocketPage.RECEIVED.isEmpty());
+		tester.startPage(SecondPage.class);
+		tester.assertRenderedPage(SecondPage.class);
+		assertEquals(identifier, sessionIdentifier());
 	}
 
 	@Test

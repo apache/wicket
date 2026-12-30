@@ -39,7 +39,7 @@ public class SocketPage extends WebPage
 {
 	private static final long serialVersionUID = 1L;
 
-	private static final JavaScriptResourceReference EVENTS = new JavaScriptResourceReference(
+	static final JavaScriptResourceReference EVENTS = new JavaScriptResourceReference(
 		SocketPage.class, "events.js")
 	{
 		private static final long serialVersionUID = 1L;

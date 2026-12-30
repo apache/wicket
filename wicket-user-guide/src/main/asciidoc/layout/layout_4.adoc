@@ -101,7 +101,7 @@ We have replaced the content component inside the _<main>_ element with the tag 
 </head>
 <body>
    <wicket:extend>
-    <div style="margin: auto; width: 40%;">
+    <div class="login">
        <form  id="loginForm" method="get">
          <fieldset id="login" class="center">
             <legend >Login</legend>               

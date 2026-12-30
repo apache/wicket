@@ -76,6 +76,11 @@ public class JavaScriptLibrarySettings
 	}
 
 	/**
+	 * Sets the reference to the implementation of wicket-ajax.js. On a page that requires Trusted
+	 * Types, a copy of Wicket's own script at another URL only works when its reference has the item
+	 * of {@link org.apache.wicket.csp.ContentSecurityPolicySettings#getTrustedTypesHeaderItem} as a
+	 * dependency.
+	 *
 	 * @param wicketAjaxReference
 	 *            a reference to the implementation of wicket-ajax.js
 	 * @return {@code this} object for chaining

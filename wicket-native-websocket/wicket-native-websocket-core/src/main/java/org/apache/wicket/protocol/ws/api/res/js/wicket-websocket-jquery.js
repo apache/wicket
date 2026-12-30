@@ -36,6 +36,9 @@
 		}
 	});
 
+	// only known while this script runs, empty when the page has no nonces
+	const documentNonce = document.currentScript ? document.currentScript.nonce : '';
+
 	Wicket.WebSocket = Wicket.Class.create();
 
 	Wicket.WebSocket.MESSAGE_CHANNEL = 'websocketMessage|s';
@@ -86,6 +89,9 @@
 
 				url += '&wicket-ajax-baseurl=' + encodeURIComponent(WWS.baseUrl);
 				url += '&wicket-app-name=' + encodeURIComponent(WWS.appName);
+				if (documentNonce) {
+					url += '&wicket-nonce=' + encodeURIComponent(documentNonce);
+				}
 
 				self.ws = new WebSocket(url);
 
@@ -121,6 +127,9 @@
 						self.ws.close();
 						self.ws = null;
 					}
+					if (Wicket.WebSocket.INSTANCE === self) {
+						delete Wicket.WebSocket.INSTANCE;
+					}
 					Wicket.Event.publish(topics.Closed, evt);
 				};
 
@@ -139,19 +148,24 @@
 		},
 
 		send: function (text) {
-			if (this.ws && text) {
+			if (text === undefined || text === null) {
+				Wicket.Log.error('[WebSocket.send] Cannot send a null or undefined text message!');
+			} else if (this.ws && this.ws.readyState === WebSocket.OPEN) {
 				Wicket.Log.info('[WebSocket.send] Sending: ' + text);
 				this.ws.send(text);
-			} else if (!text) {
-				Wicket.Log.error('[WebSocket.send] Cannot send an empty text message!');
 			} else {
 				Wicket.Log.error('[WebSocket.send] No open WebSocket connection! Cannot send text message: ' + text);
 			}
 		},
 
-		close: function () {
+		close: function (code, reason) {
 			if (this.ws) {
-				this.ws.close();
+				// used as an event listener, the first argument is the event
+				if (typeof(code) === 'number') {
+					this.ws.close(code, reason);
+				} else {
+					this.ws.close();
+				}
 				Wicket.Log.info('[WebSocket.close] Connection closed.');
 			} else {
 				Wicket.Log.info('[WebSocket.close] Connection already closed.');
@@ -173,9 +187,9 @@
 		}
 	};
 
-	Wicket.WebSocket.close = function () {
+	Wicket.WebSocket.close = function (code, reason) {
 		if (Wicket.WebSocket.INSTANCE) {
-			Wicket.WebSocket.INSTANCE.close();
+			Wicket.WebSocket.INSTANCE.close(code, reason);
 			delete Wicket.WebSocket.INSTANCE;
 		} else {
 			Wicket.Log.info('[WebSocket.close] No default connection to close.');

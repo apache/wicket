@@ -124,7 +124,7 @@ Html:
 	<body>
 		<form id="loginForm" method="get" wicket:id="loginForm">
   			<fieldset>
-    			<legend style="color: #F90">Login</legend>
+    			<legend>Login</legend>
     				<p wicket:id="loginStatus"></p>
     				<span>Username: </span><input wicket:id="username" type="text" id="username" /><br/>
     				<span>Password: </span><input wicket:id="password" type="password" id="password" />
