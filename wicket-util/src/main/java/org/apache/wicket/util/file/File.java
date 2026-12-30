@@ -214,7 +214,9 @@ public class File extends java.io.File implements IModifiable
 	 * @return Object read from serialization file
 	 * @throws IOException
 	 * @throws ClassNotFoundException
+	 * @deprecated not used by Wicket, and it leaves the file open: use an {@link ObjectInputStream}
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public Object readObject() throws IOException, ClassNotFoundException
 	{
 		return new ObjectInputStream(inputStream()).readObject();
@@ -224,7 +226,10 @@ public class File extends java.io.File implements IModifiable
 	 * @param object
 	 *            Object to write to this file
 	 * @throws IOException
+	 * @deprecated not used by Wicket, and the file it writes is not complete: use an
+	 *             {@link ObjectOutputStream} and close it
 	 */
+	@Deprecated(since = "12.0.0", forRemoval = true)
 	public void writeObject(final Serializable object) throws IOException
 	{
 		new ObjectOutputStream(outputStream()).writeObject(object);
