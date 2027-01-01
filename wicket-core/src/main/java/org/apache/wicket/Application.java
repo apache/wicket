@@ -20,10 +20,10 @@ import java.net.URLConnection;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
 import org.apache.wicket.application.ComponentInitializationListenerCollection;
@@ -146,7 +146,8 @@ public abstract class Application implements UnboundListener, IEventSink, IMetad
 	 * without being in a request/ being set in the thread local (we need that e.g. for when we are
 	 * in a destruction thread).
 	 */
-	private static final Map<String, Application> applicationKeyToApplication = Generics.newHashMap(1);
+	private static final ConcurrentMap<String, Application> applicationKeyToApplication =
+		new ConcurrentHashMap<>();
 
 	/** Log. */
 	private static final Logger log = LoggerFactory.getLogger(Application.class);
@@ -228,7 +229,7 @@ public abstract class Application implements UnboundListener, IEventSink, IMetad
 	 */
 	public static Application get(final String applicationKey)
 	{
-		return applicationKeyToApplication.get(applicationKey);
+		return applicationKey == null ? null : applicationKeyToApplication.get(applicationKey);
 	}
 
 	/**
@@ -814,13 +815,12 @@ public abstract class Application implements UnboundListener, IEventSink, IMetad
 			throw new IllegalStateException("Application name can only be set once.");
 		}
 
-		if (applicationKeyToApplication.get(name) != null)
+		this.name = name;
+		if (applicationKeyToApplication.putIfAbsent(name, this) != null)
 		{
+			this.name = null;
 			throw new IllegalStateException("Application with name '" + name + "' already exists.'");
 		}
-
-		this.name = name;
-		applicationKeyToApplication.put(name, this);
 	}
 
 	/**
