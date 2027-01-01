@@ -917,6 +917,34 @@ class UrlTest
 	}
 
 	@Test
+	void parseFragmentDirectlyAfterAuthority()
+	{
+		Url url = Url.parse("http://example.net#{@example.com/a?b");
+		checkUrl(url, "http", "example.net", 80, "", "");
+		assertEquals("{@example.com/a?b", url.getFragment());
+		assertEquals("http://example.net/#{@example.com/a?b", url.toString(StringMode.FULL));
+		assertEquals("example.net", Url.parse(url.toString(StringMode.FULL)).getHost());
+
+		url = Url.parse("//example.net#{.example.com");
+		checkUrl(url, null, "example.net", null, "", "");
+		assertEquals("{.example.com", url.getFragment());
+
+		url = Url.parse("http://user@[::1]:8080#");
+		checkUrl(url, "http", "[::1]", 8080, "", "");
+		assertEquals("http://user@[::1]:8080/", url.toString(StringMode.FULL));
+	}
+
+	@Test
+	void parseOptionalParameterInPath()
+	{
+		checkUrl(Url.parse("/a/#{optional}/${required}"), null, null, null, "", "a", "#{optional}",
+			"${required}");
+		checkUrl(Url.parse("#{optional}/a"), null, null, null, "#{optional}", "a");
+		checkUrl(Url.parse("http://example.com/#{optional}/a"), "http", "example.com", 80, "",
+			"#{optional}", "a");
+	}
+
+	@Test
 	void prependLeadingSegments1()
 	{
 		Url url = Url.parse("a");

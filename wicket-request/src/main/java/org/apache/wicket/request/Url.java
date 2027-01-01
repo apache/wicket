@@ -269,7 +269,9 @@ public class Url implements Serializable
 		final int fragmentAt = url.indexOf('#');
 
 		// matches url fragment, but doesn't match optional path parameter (e.g. .../#{optional}/...)
-		if (fragmentAt > -1 && url.length() > fragmentAt + 1 && url.charAt(fragmentAt + 1) != '{')
+		if (fragmentAt > -1 &&
+			((url.length() > fragmentAt + 1 && url.charAt(fragmentAt + 1) != '{') ||
+				(isFullHint && isInAuthority(url, fragmentAt))))
 		{
 			result.fragment = url.substring(fragmentAt + 1);
 			url = url.substring(0, fragmentAt);
@@ -291,24 +293,18 @@ public class Url implements Serializable
 		// get absolute / relative part of url
 		String relativeUrl;
 
-		final int idxOfFirstSlash = absoluteUrl.indexOf('/');
-		final int protocolAt = absoluteUrl.indexOf("://");
+		final int authorityAt = isFullHint ? getAuthorityStart(absoluteUrl) : -1;
 
-		// full urls start either with a "scheme://" or with "//"
-		boolean protocolLess = absoluteUrl.startsWith("//");
-		final boolean isFull = (protocolAt > 1 && (protocolAt < idxOfFirstSlash) &&
-			SCHEME.matcher(absoluteUrl).region(0, protocolAt).matches()) || protocolLess;
-
-		if (isFull && isFullHint)
+		if (authorityAt > -1)
 		{
 			result.shouldRenderAsFull = true;
 
-			if (protocolLess == false)
+			if (absoluteUrl.startsWith("//") == false)
 			{
-				result.protocol = absoluteUrl.substring(0, protocolAt).toLowerCase(Locale.US);
+				result.protocol = absoluteUrl.substring(0, authorityAt - 3).toLowerCase(Locale.US);
 			}
 
-			final String afterProto = absoluteUrl.substring(protocolLess ? 2 : protocolAt + 3);
+			final String afterProto = absoluteUrl.substring(authorityAt);
 			final String authority;
 
 			int relativeAt = afterProto.indexOf('/');
@@ -403,6 +399,36 @@ public class Url implements Serializable
 		}
 
 		return result;
+	}
+
+	/**
+	 * @return index of the authority or -1 if the url is not full
+	 */
+	private static int getAuthorityStart(final String url)
+	{
+		// full urls start either with a "scheme://" or with "//"
+		if (url.startsWith("//"))
+		{
+			return 2;
+		}
+
+		final int protocolAt = url.indexOf("://");
+		final boolean isFull = protocolAt > 1 && protocolAt < url.indexOf('/') &&
+			SCHEME.matcher(url).region(0, protocolAt).matches();
+		return isFull ? protocolAt + 3 : -1;
+	}
+
+	private static boolean isInAuthority(final String url, final int index)
+	{
+		final int authorityAt = getAuthorityStart(url);
+		if (authorityAt == -1)
+		{
+			return false;
+		}
+
+		final int pathAt = url.indexOf('/', authorityAt);
+		final int queryAt = url.indexOf('?', authorityAt);
+		return (pathAt == -1 || index < pathAt) && (queryAt == -1 || index < queryAt);
 	}
 
 	/**
