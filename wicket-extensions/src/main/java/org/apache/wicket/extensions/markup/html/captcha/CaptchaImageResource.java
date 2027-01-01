@@ -260,11 +260,9 @@ public class CaptchaImageResource extends DynamicImageResource
 	 * Returns the names of the fonts to draw with. Each character is drawn with one of them, picked
 	 * at random.
 	 * <p>
-	 * The default is a list of logical fonts, which every Java runtime has. The first time an
-	 * application uses a font that Java does not find by its name, Java may read all font files of
-	 * the system, and every other image waits for that. Return names of other fonts only when they
-	 * are installed, or registered with
-	 * {@link java.awt.GraphicsEnvironment#registerFont(Font)}.
+	 * The default is a list of logical fonts, which every Java runtime finds at once. For any other
+	 * font, also an installed one, Java may first read all font files of the system, and every other
+	 * image waits for that.
 	 *
 	 * @return the font names, at least one
 	 * @since 12.0.0
