@@ -16,19 +16,19 @@
  */
 package org.apache.wicket.authroles.authorization.strategies.role.metadata;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.apache.wicket.authorization.Action;
 import org.apache.wicket.authroles.authorization.strategies.role.Roles;
 import org.apache.wicket.util.io.IClusterable;
 
-
 /**
  * For each Action, holds a set of roles that can perform that action. Roles can be granted access
  * to a given action via authorize(Action, String role) and denied access via unauthorize(Action,
- * String role). All permissions can be removed for a given action via authorizeAll(Action).
- * 
+ * String role). All permissions can be removed for a given action via authorizeAll(Action), and
+ * all roles can be denied a given action via unauthorizeAll(Action).
+ *
  * @author Eelco Hillenius
  * @author Jonathan Locke
  */
@@ -37,11 +37,11 @@ public final class ActionPermissions implements IClusterable
 	private static final long serialVersionUID = 1L;
 
 	/** Map from an action to a set of role strings */
-	private final Map<Action, Roles> rolesForAction = new HashMap<>();
+	private final Map<Action, Roles> rolesForAction = new ConcurrentHashMap<>();
 
 	/**
 	 * Gives permission for the given roles to perform the given action
-	 * 
+	 *
 	 * @param action
 	 *            The action
 	 * @param rolesToAdd
@@ -59,20 +59,18 @@ public final class ActionPermissions implements IClusterable
 			throw new IllegalArgumentException("Argument rolesToAdd cannot be null");
 		}
 
-		Roles roles = rolesForAction.get(action);
-		if (roles == null)
-		{
-			roles = new Roles();
-			rolesForAction.put(action, roles);
-		}
-		roles.addAll(rolesToAdd);
+		rolesForAction.compute(action, (key, roles) -> {
+			Roles newRoles = roles == null ? new Roles() : new Roles(roles);
+			newRoles.addAll(rolesToAdd);
+			return newRoles;
+		});
 	}
 
 	/**
-	 * Remove all authorization for the given action.
-	 * 
+	 * Allows all users to perform the given action, regardless of roles
+	 *
 	 * @param action
-	 *            The action to clear
+	 *            The action
 	 */
 	public final void authorizeAll(final Action action)
 	{
@@ -85,31 +83,25 @@ public final class ActionPermissions implements IClusterable
 	}
 
 	/**
-	 * Gets the roles that have a binding for the given action.
-	 * 
+	 * Gets the roles that are allowed to perform the given action. If no roles are returned, this
+	 * means that all users may perform the action.
+	 *
 	 * @param action
 	 *            The action
-	 * @return The roles authorized for the given action
+	 * @return The roles that are allowed to perform the given action
 	 */
 	public final Roles rolesFor(final Action action)
 	{
-		if (action == null)
-		{
-			throw new IllegalArgumentException("Argument action cannot be null");
-		}
-
 		return rolesForAction.get(action);
 	}
 
 	/**
-	 * Remove the given authorized role from an action. Note that this is only relevant if a role
-	 * was previously authorized for that action. If no roles where previously authorized the effect
-	 * of the unauthorize call is that no roles at all will be authorized for that action.
-	 * 
+	 * Denies permission for the given roles to perform the given action
+	 *
 	 * @param action
 	 *            The action
 	 * @param rolesToRemove
-	 *            The comma separated list of roles to remove
+	 *            The roles
 	 */
 	public final void unauthorize(final Action action, final Roles rolesToRemove)
 	{
@@ -123,23 +115,30 @@ public final class ActionPermissions implements IClusterable
 			throw new IllegalArgumentException("Argument rolesToRemove cannot be null");
 		}
 
-		Roles roles = rolesForAction.get(action);
-		if (roles != null)
+		rolesForAction.compute(action, (key, roles) -> {
+			Roles newRoles = roles == null ? new Roles() : new Roles(roles);
+			newRoles.removeAll(rolesToRemove);
+			if (newRoles.size() == 0)
+			{
+				newRoles.add(Roles.NO_ROLE);
+			}
+			return newRoles;
+		});
+	}
+
+	/**
+	 * Denies all roles permission to perform the given action
+	 *
+	 * @param action
+	 *            The action
+	 */
+	public final void unauthorizeAll(final Action action)
+	{
+		if (action == null)
 		{
-			roles.removeAll(rolesToRemove);
-		}
-		else
-		{
-			roles = new Roles();
-			rolesForAction.put(action, roles);
+			throw new IllegalArgumentException("Argument action cannot be null");
 		}
 
-		// If we removed the last authorized role, we authorize the empty role
-		// so that removing authorization can't suddenly open something up to
-		// everyone.
-		if (roles.size() == 0)
-		{
-			roles.add(MetaDataRoleAuthorizationStrategy.NO_ROLE);
-		}
+		rolesForAction.put(action, new Roles(Roles.NO_ROLE));
 	}
 }
