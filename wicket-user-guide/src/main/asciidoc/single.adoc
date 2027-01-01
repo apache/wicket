@@ -965,7 +965,7 @@ include::islands/islands_9.adoc[leveloffset=+1]
 
 include::maven.adoc[]
 
-=== Switching Wicket to DEPLOYMENT mode
+=== Switching Wicket to DEVELOPMENT mode
 
 include::maven/maven_1.adoc[leveloffset=+1]
 

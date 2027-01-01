@@ -15,7 +15,7 @@
    limitations under the License.
 ////
 
-As pointed out in the note in <<helloWorld.adoc#_configuration_of_wicket_applications,paragraph 4.2>>, Wicket can be started in two modes, DEVELOPMENT and DEPLOYMENT. When we are in DEVELOPMENT mode Wicket warns us at application startup with the following message:
+As pointed out in the note in <<helloWorld.adoc#_configuration_of_wicket_applications,paragraph 4.2>>, Wicket can be started in two modes, DEVELOPMENT and DEPLOYMENT. Without any configuration it starts in DEPLOYMENT mode. When we are in DEVELOPMENT mode Wicket warns us at application startup with the following message:
 
 [source,java]
 ----
@@ -40,7 +40,7 @@ As we can read Wicket itself discourages us from using DEVELOPMENT mode into pro
 	</init-param>
 	<init-param>
             <param-name>configuration</param-name>
-            <param-value>deployment</param-value>
+            <param-value>development</param-value>
 	</init-param>
 </filter>
 ----
@@ -51,7 +51,7 @@ The additional parameter is named _configuration_. The same parameter can be als
 ----
 <context-param>
     <param-name>configuration</param-name>
-    <param-value>deployment</param-value>
+    <param-value>development</param-value>
 </context-param>
 ----
 
@@ -59,7 +59,7 @@ The third way to set the running mode is using system property _wicket.configura
 
 [source,java]
 ----
-java -Dwicket.configuration=deployment ...
+java -Dwicket.configuration=development ...
 ----
 
 The last option is to override getConfigurationType() method in your class that extends WebApplication):
@@ -83,5 +83,5 @@ public class WicketApplication extends WebApplication
 }
 ----
 
-Remember that system properties overwrite other settings, so they are ideal to ensure that on production machine the running mode will be always set to DEPLOYMENT. 
+Remember that system properties overwrite other settings, so they are ideal to choose DEVELOPMENT on the machine of a developer without changing the application, and to ensure that on production machine the running mode will be always set to DEPLOYMENT. 
 

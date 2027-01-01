@@ -327,19 +327,21 @@ public abstract class Application implements UnboundListener, IEventSink, IMetad
 	 * the type is DEPLOYMENT, component usage is not checked, wicket tags are stripped from output
 	 * and a non-detailed exception page is used to display errors.
 	 * <p>
+	 * A web application that does not choose a type runs in DEPLOYMENT mode.
+	 * <p>
 	 * Note that you should not run Wicket in DEVELOPMENT mode on production servers - the various
 	 * debugging checks and resource polling is inefficient and may leak resources, particularly on
 	 * webapp redeploy.
 	 * 
 	 * <div style="border-style:solid;">
 	 * <p>
-	 * To change the deployment mode, add the following to your web.xml, inside your <servlet>
+	 * To run in development mode, add the following to your web.xml, inside your <servlet>
 	 * mapping (or <filter> mapping if you're using 1.3.x):
 	 * 
 	 * <pre>
 	 * &lt;init-param&gt;
 	 *             &lt;param-name&gt;configuration&lt;/param-name&gt;
-	 *             &lt;param-value&gt;deployment&lt;/param-value&gt;
+	 *             &lt;param-value&gt;development&lt;/param-value&gt;
 	 * &lt;/init-param&gt;
 	 * </pre>
 	 * 
@@ -351,8 +353,8 @@ public abstract class Application implements UnboundListener, IEventSink, IMetad
 	 * "development". The value is not case-sensitive.
 	 * 
 	 * <p>
-	 * The system property is checked first, allowing you to add a web.xml param for deployment, and
-	 * a command-line override when you want to run in development mode during development.
+	 * The system property is checked first, so a command-line override during development is enough
+	 * and the web.xml does not have to change.
 	 * 
 	 * <p>
 	 * You may also override Application.getConfigurationType() to provide your own custom switch,

@@ -405,9 +405,11 @@ Wicket renders relative to, never the authority.
 `RuntimeConfigurationType.DEVELOPMENT` enables debugging aids, verbose error
 reporting and development-only components, and disables some caching. It is not
 intended for production and is not hardened. Always run production deployments
-with the configuration type set to `RuntimeConfigurationType.DEPLOYMENT`. Issues
-only reachable in `DEVELOPMENT` mode are treated as configuration errors rather
-than vulnerabilities.
+with the configuration type set to `RuntimeConfigurationType.DEPLOYMENT`. From
+Wicket 12 on, an application that sets no configuration type runs in this mode.
+In Wicket 10 and 11 such an application runs in `DEVELOPMENT` mode. Issues only
+reachable in `DEVELOPMENT` mode are treated as configuration errors rather than
+vulnerabilities.
 
 Likewise, `wicket-devutils` is a development aid. Do not deploy it in
 production; it is out of scope for the same reason the examples are (see

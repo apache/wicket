@@ -727,10 +727,10 @@ public abstract class WebApplication extends Application
 	 * <code>&lt;init-param&gt;&lt;param-name&gt;configuration&lt;/param-name&gt;</code>). If not
 	 * found check the servlet context init parameter
 	 * <code>&lt;context-param&gt;&lt;param-name6gt;configuration&lt;/param-name&gt;</code>). If the
-	 * parameter is "development" (which is default), settings appropriate for development are set.
-	 * If it's "deployment" , deployment settings are used. If development is specified and a
-	 * "sourceFolder" init parameter is also set, then resources in that folder will be polled for
-	 * changes.
+	 * parameter is "development", settings appropriate for development are set. If it's
+	 * "deployment" (which is default), deployment settings are used. If development is specified
+	 * and a "sourceFolder" init parameter is also set, then resources in that folder will be polled
+	 * for changes.
 	 */
 	@Override
 	protected void internalInit()
@@ -865,6 +865,9 @@ public abstract class WebApplication extends Application
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * Without a system property or an init parameter the type is
+	 * {@link RuntimeConfigurationType#DEPLOYMENT}.
 	 */
 	@Override
 	public RuntimeConfigurationType getConfigurationType()
@@ -905,8 +908,6 @@ public abstract class WebApplication extends Application
 				result = getServletContext().getInitParameter(Application.CONFIGURATION);
 			}
 
-			// Return result if we have found it, else fall back to DEVELOPMENT mode
-			// as the default.
 			if (result != null)
 			{
 				try
@@ -915,9 +916,6 @@ public abstract class WebApplication extends Application
 				}
 				catch (IllegalArgumentException e)
 				{
-					// Ignore : fall back to DEVELOPMENT mode
-					// log.warn("Unknown runtime configuration type '" + result +
-					// "', falling back to DEVELOPMENT mode.");
 					throw new IllegalArgumentException("Invalid configuration type: '" + result +
 						"'.  Must be \"development\" or \"deployment\".");
 				}
@@ -926,7 +924,9 @@ public abstract class WebApplication extends Application
 
 		if (configurationType == null)
 		{
-			configurationType = RuntimeConfigurationType.DEVELOPMENT;
+			log.info("No configuration type is set, so Wicket runs in DEPLOYMENT mode. " +
+				"Use -Dwicket.configuration=development for development.");
+			configurationType = RuntimeConfigurationType.DEPLOYMENT;
 		}
 
 		return configurationType;

@@ -192,6 +192,18 @@ To serve the pages in subpackages again, call `mountPackage(...).setIncludeSubpa
 
 Wicket 10.13.0 and 11.1.0 have `setIncludeSubpackages(boolean)` as well, but keep decoding the URLs of pages in subpackages by default. Their `setDecodeExcludedSubpackages(boolean)` does not exist in Wicket 12, so remove the call: after `setDecodeExcludedSubpackages(false)`, the mapper already behaves the way Wicket 12 does by default.
 
+## An application without a configuration type runs in deployment mode
+
+`WebApplication#getConfigurationType()` now returns `DEPLOYMENT` when neither the system property `wicket.configuration` nor an init parameter sets the type. Before, it returned `DEVELOPMENT`, so an application that went live without this setting showed its visitors stack traces and had the development utilities enabled.
+
+Nothing changes for an application that sets the type or overrides `getConfigurationType()`. Any other application no longer reloads changed templates, and no longer has the detailed exception page, the component use check and the Ajax debug log. Choose the mode where you develop, for example in the run configuration of your IDE:
+
+```
+-Dwicket.configuration=development
+```
+
+Tests with `WicketTester` still run in development mode, because `MockServletContext` now has the init parameter `configuration` with the value `development`. Use `addInitParameter("configuration", "deployment")` on it to test an application in deployment mode. A test that gives `WicketTester` another `ServletContext` has to set the type itself.
+
 ## CSRF protection is on by default
 
 `WebApplication` now registers `ResourceIsolationRequestCycleListener` by default ([#2107](https://github.com/apache/wicket/issues/2107)). Before, an application had no protection against cross-site request forgery unless it added the listener itself. Now a request from another origin that invokes a listener, such as a link click, a form submit or an Ajax call, is aborted with `403 Forbidden`. Navigating to a page is still allowed, so pages can still be linked to from other sites.

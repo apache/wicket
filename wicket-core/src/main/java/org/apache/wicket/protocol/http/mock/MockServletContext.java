@@ -72,6 +72,9 @@ import org.slf4j.LoggerFactory;
  * value allows all of the resource location functionality to work as in a fully functioning web
  * application. This value is not set then not resource location functionality will work and instead
  * null will always be returned.
+ * <p>
+ * The init parameter <code>configuration</code> is <code>development</code>, so that a test runs
+ * with the checks of the development mode. {@link #addInitParameter(String, String)} changes it.
  *
  * @author Chris Turner
  */
@@ -253,6 +256,8 @@ public class MockServletContext implements ServletContext
 		}
 
 		attributes.put("jakarta.servlet.context.tempdir", file);
+
+		initParameters.put(Application.CONFIGURATION, "development");
 
 		mimeTypes.put("html", "text/html");
 		mimeTypes.put("htm", "text/html");

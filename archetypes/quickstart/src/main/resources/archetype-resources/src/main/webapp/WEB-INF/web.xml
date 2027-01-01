@@ -14,7 +14,7 @@
 		3) context specific <context-param>
 
 		The value might be either "development" (reloading when templates change) or
-		"deployment". If no configuration is found, "development" is the default.
+		"deployment". If no configuration is found, "deployment" is the default.
 
 		This project sets "deployment" below, so the WAR it builds is safe to deploy as is.
 		Start sets the system property to "development", which takes precedence, so running
