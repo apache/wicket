@@ -84,6 +84,35 @@ public abstract class AbstractAesGcmCryptScheme implements ICryptScheme
 		return new SecretKeySpec(encoded, "AES");
 	}
 
+	/**
+	 * @param key
+	 *            a key a caller passed in
+	 * @return whether the key is the {@value #KEY_LENGTH_BITS}-bit size these AES schemes assume.
+	 *         A shorter key (e.g. a 128-bit one) would otherwise be accepted silently and run the
+	 *         cipher at a weaker strength than this class documents.
+	 */
+	private static boolean hasExpectedKeyLength(SecretKey key)
+	{
+		byte[] encoded = key.getEncoded();
+		return encoded != null && encoded.length == KEY_LENGTH_BITS / 8;
+	}
+
+	/**
+	 * Rejects a key that is not the expected length. Used on the encryption path, where a
+	 * misconfigured key is a setup error worth surfacing immediately.
+	 *
+	 * @param key
+	 *            the key a caller passed in
+	 */
+	private static void requireExpectedKeyLength(SecretKey key)
+	{
+		if (!hasExpectedKeyLength(key))
+		{
+			throw new IllegalArgumentException("the key must be " + KEY_LENGTH_BITS
+				+ " bits, as these schemes are AES-" + KEY_LENGTH_BITS);
+		}
+	}
+
 	@Override
 	public byte[] encrypt(byte[] plaintext, SecretKey key, byte[] aad, SecureRandom random,
 		int prefixLength)
@@ -118,6 +147,7 @@ public abstract class AbstractAesGcmCryptScheme implements ICryptScheme
 	private byte[] encrypt(byte[] plaintext, SecretKey key, byte[] aad, byte[] nonce,
 		int prefixLength)
 	{
+		requireExpectedKeyLength(key);
 		try
 		{
 			Cipher cipher = getCipher();
@@ -190,6 +220,12 @@ public abstract class AbstractAesGcmCryptScheme implements ICryptScheme
 	public byte[] decrypt(byte[] ciphertext, int offset, int length, SecretKey key, byte[] aad)
 	{
 		Objects.checkFromIndexSize(offset, length, ciphertext.length);
+		if (!hasExpectedKeyLength(key))
+		{
+			// honour the ICrypt#decrypt contract: report undecryptable input (here, a key that is
+			// not the expected size) as null rather than by throwing, like an authentication failure
+			return null;
+		}
 
 		try
 		{

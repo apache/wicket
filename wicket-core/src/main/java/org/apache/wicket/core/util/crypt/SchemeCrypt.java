@@ -78,7 +78,16 @@ public class SchemeCrypt implements ICrypt
 		map.put(encryptionScheme.id(), encryptionScheme);
 		for (ICryptScheme scheme : whitelistedSchemes)
 		{
-			map.put(scheme.id(), scheme);
+			// refuse two *different* schemes claiming the same id rather than silently overwrite a
+			// scheme already mapped (which could displace the encryption scheme and break the
+			// "always allowed" guarantee above). Another instance of the same scheme type is
+			// equivalent, so it is allowed - the default whitelist reuses the encryption instance.
+			ICryptScheme clashing = map.putIfAbsent(scheme.id(), scheme);
+			if (clashing != null && clashing.getClass() != scheme.getClass())
+			{
+				throw new IllegalArgumentException("two schemes share the id " + scheme.id() + ": "
+					+ clashing.getClass() + " and " + scheme.getClass());
+			}
 		}
 		this.allowedSchemes = map;
 	}
