@@ -189,6 +189,52 @@ class ActionPermissionsTest
 		}
 	}
 
+	@Test
+	void testAdd2() throws Exception
+	{
+		ActionPermissions permissions = new ActionPermissions();
+		Action mambo = new Action("mambo");
+
+		permissions.authorize(mambo, new Roles("jonathan"));
+		permissions.authorize(mambo, new Roles("johan"));
+		permissions.authorize(mambo, new Roles("maurice"));
+		permissions.authorize(mambo, new Roles("eelco"));
+		assertEquals(4, permissions.rolesFor(mambo).size());
+
+		permissions.unauthorize(mambo, new Roles("maurice"));
+		assertEquals(3, permissions.rolesFor(mambo).size());
+
+		permissions.authorizeAll(mambo);
+		assertNull(permissions.rolesFor(mambo));
+	}
+
+	@Test
+	void testRemove1() throws Exception
+	{
+		ActionPermissions permissions = new ActionPermissions();
+		Action mambo = new Action("mambo");
+
+		assertNull(permissions.rolesFor(mambo));
+		permissions.unauthorize(mambo, new Roles("maurice"));
+		assertEquals(new Roles(MetaDataRoleAuthorizationStrategy.NO_ROLE),
+			permissions.rolesFor(mambo));
+	}
+
+	@Test
+	void unauthorizeComponentWithoutEarlierPermissions()
+	{
+		Label label = new Label("label", "text");
+		MetaDataRoleAuthorizationStrategy strategy = new MetaDataRoleAuthorizationStrategy(
+			new Roles("johan")::hasAnyRole);
+		assertTrue(strategy.isActionAuthorized(label, Component.RENDER));
+
+		MetaDataRoleAuthorizationStrategy.unauthorize(label, Component.RENDER, "johan");
+		assertFalse(strategy.isActionAuthorized(label, Component.RENDER));
+
+		MetaDataRoleAuthorizationStrategy.authorize(label, Component.RENDER, "johan");
+		assertTrue(strategy.isActionAuthorized(label, Component.RENDER));
+	}
+
 	private <T> Future<T> inOtherThread(Callable<T> callable)
 	{
 		return executor.submit(callable);
