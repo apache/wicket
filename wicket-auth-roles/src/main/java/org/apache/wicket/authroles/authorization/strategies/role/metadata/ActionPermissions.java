@@ -120,7 +120,7 @@ public final class ActionPermissions implements IClusterable
 			newRoles.removeAll(rolesToRemove);
 			if (newRoles.size() == 0)
 			{
-				newRoles.add(Roles.NO_ROLE);
+				newRoles.add(MetaDataRoleAuthorizationStrategy.NO_ROLE);
 			}
 			return newRoles;
 		});
@@ -139,6 +139,6 @@ public final class ActionPermissions implements IClusterable
 			throw new IllegalArgumentException("Argument action cannot be null");
 		}
 
-		rolesForAction.put(action, new Roles(Roles.NO_ROLE));
+		rolesForAction.put(action, new Roles(MetaDataRoleAuthorizationStrategy.NO_ROLE));
 	}
 }
