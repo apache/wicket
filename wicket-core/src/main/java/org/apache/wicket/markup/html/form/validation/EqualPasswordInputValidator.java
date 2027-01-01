@@ -16,18 +16,19 @@
  */
 package org.apache.wicket.markup.html.form.validation;
 
+import java.util.Map;
+
 import org.apache.wicket.markup.html.form.FormComponent;
 
 /**
  * Validates that the input of two form components is identical. Errors are reported on the second
  * form component with key 'EqualPasswordInputValidator' and the variables:
  * <ul>
- * <li>${input(n)}: the user's input, masked for a
- * {@link org.apache.wicket.markup.html.form.PasswordTextField}</li>
  * <li>${name}: the name of the component</li>
  * <li>${label(n)}: the label of the component - either comes from FormComponent.labelModel or
  * resource key [form-id].[form-component-id] in that order</li>
  * </ul>
+ * ${input(n)} is not available, because the variables are stored with the page.
  * 
  * @author Igor Vaynberg (ivaynberg)
  */
@@ -49,5 +50,18 @@ public class EqualPasswordInputValidator extends EqualInputValidator
 		FormComponent<?> formComponent2)
 	{
 		super(formComponent1, formComponent2);
+	}
+
+	/**
+	 * Leaves out the entered passwords, because the error that holds the variables is serialized
+	 * with the page.
+	 */
+	@Override
+	protected Map<String, Object> variablesMap()
+	{
+		Map<String, Object> variables = super.variablesMap();
+		variables.remove("input0");
+		variables.remove("input1");
+		return variables;
 	}
 }
