@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.wicket.Component;
 import org.apache.wicket.MarkupContainer;
@@ -48,6 +49,8 @@ import org.junit.jupiter.api.Test;
  */
 class MultiFileUploadFieldTest extends WicketTestCase
 {
+	private static final int NOT_SUBMITTED = -1;
+
 	/**
 	 * FormTester supports MultiFileUploadField
 	 *
@@ -173,9 +176,75 @@ class MultiFileUploadFieldTest extends WicketTestCase
 		assertTrue(response.contains("'l\\'\\\\item'"), response);
 	}
 
+	/**
+	 * A client that does not run the script is held to the max as well.
+	 */
+	@Test
+	void moreFilesThanMaxAreRejected()
+	{
+		assertEquals(NOT_SUBMITTED, submitTwoFiles(1, false));
+		tester.assertErrorMessages("There should be no more than 1 files.");
+	}
+
+	@Test
+	void moreFilesThanMaxInOneInputAreRejected()
+	{
+		assertEquals(NOT_SUBMITTED, submitTwoFiles(1, true));
+		tester.assertErrorMessages("There should be no more than 1 files.");
+	}
+
+	@Test
+	void asManyFilesAsMaxAreAccepted()
+	{
+		assertEquals(2, submitTwoFiles(2, false));
+		tester.assertNoErrorMessage();
+	}
+
+	/**
+	 * @return the number of files the form was submitted with, or {@link #NOT_SUBMITTED}
+	 */
+	private int submitTwoFiles(int max, boolean inOneInput)
+	{
+		final AtomicInteger submittedFiles = new AtomicInteger(NOT_SUBMITTED);
+		final ListModel<FileUpload> filesModel = new ListModel<>(new ArrayList<FileUpload>());
+
+		tester.startPage(new TestPage(filesModel, max)
+		{
+			@Override
+			protected void onSubmit()
+			{
+				submittedFiles.set(filesModel.getObject().size());
+			}
+		});
+
+		FormTester ft = tester.newFormTester("f");
+		for (int i = 0; i < 2; i++)
+		{
+			File file = new File("target/test-classes/org/apache/wicket/markup/html/form/upload/" +
+				"MultiFileUploadFieldTest" + i + ".txt");
+			if (inOneInput)
+			{
+				tester.getRequest().addFile("muf" + MultiFileUploadField.MAGIC_SEPARATOR + 0, file,
+					"plain/text");
+			}
+			else
+			{
+				ft.setFile("muf", file, "plain/text");
+			}
+		}
+		ft.submit();
+
+		return submittedFiles.get();
+	}
+
 	private static class TestPage extends WebPage implements IMarkupResourceStreamProvider
 	{
 		TestPage(final ListModel<FileUpload> model)
+		{
+			this(model, MultiFileUploadField.UNLIMITED);
+		}
+
+		TestPage(final ListModel<FileUpload> model, int max)
 		{
 			Form f = new Form<>("f")
 			{
@@ -189,7 +258,7 @@ class MultiFileUploadFieldTest extends WicketTestCase
 			};
 			add(f);
 
-			f.add(new MultiFileUploadField("muf", model));
+			f.add(new MultiFileUploadField("muf", model, max));
 		}
 
 		void onSubmit()

@@ -55,6 +55,11 @@ import org.apache.wicket.util.string.Strings;
  * Uses javascript implementation from
  * http://the-stickman.com/web-development/javascript/upload-multiple-files-with-a-single-file-element/
  *
+ * A max number of files is applied by the script in the browser and checked again when the form is
+ * submitted. Submitting more files than that is a validation error with the key
+ * {@link Form#UPLOAD_TOO_MANY_FILES_RESOURCE_KEY}, and the model is not updated. The max counts
+ * the files of this field only, {@link Form#setFileCountMax(long)} limits those of the whole form.
+ *
  * For customizing caption text see {@link #RESOURCE_LIMITED} and {@link #RESOURCE_UNLIMITED}
  *
  * For an example of styling using CSS see the upload example in wicket-examples
@@ -119,7 +124,7 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 	 *
 	 * @param id
 	 * @param max
-	 *            max number of files a user can upload
+	 *            max number of files a user can upload, also checked on submit
 	 */
 	public MultiFileUploadField(String id, int max)
 	{
@@ -143,7 +148,7 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 	 * @param id
 	 * @param model
 	 * @param max
-	 *            max number of files a user can upload
+	 *            max number of files a user can upload, also checked on submit
 	 */
 	public MultiFileUploadField(String id, IModel<? extends Collection<FileUpload>> model, int max)
 	{
@@ -156,7 +161,7 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 	 * @param id
 	 * @param model
 	 * @param max
-	 *            max number of files a user can upload
+	 *            max number of files a user can upload, also checked on submit
 	 * @param useMultipleAttr
 	 *            true in order to use the new HTML5 "multiple" &lt;input&gt; attribute. It will allow
 	 *            the users to select multiple files at once for multiple times if the browser
@@ -328,6 +333,13 @@ public class MultiFileUploadField extends FormComponentPanel<Collection<FileUplo
 				{
 					uploads.add(new FileUpload(fileItem));
 				}
+			}
+
+			if (max > 0 && uploads.size() > max)
+			{
+				throw new ConversionException("More than " + max + " files were uploaded")
+					.setResourceKey(Form.UPLOAD_TOO_MANY_FILES_RESOURCE_KEY)
+					.setVariable("fileCountMax", max);
 			}
 		}
 
