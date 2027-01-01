@@ -19,6 +19,9 @@ package org.apache.wicket.protocol.http.servlet;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.util.Collections;
+import java.util.List;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.wicket.markup.html.basic.SimplePage;
@@ -166,6 +169,49 @@ class XForwardedRequestWrapperTest extends WicketTestCase
 		assertEquals("untrusted-proxy", resp.getRemoteAddr());
 		assertEquals("140.211.11.130", resp.getHeader("x-forwarded-for"));
 		assertEquals("proxy1", resp.getHeader("x-forwarded-by"));
+	}
+
+	/**
+	 * A proxy that adds a header line of its own after the one the client sent
+	 */
+	@Test
+	void proxyAddsHeaderLine()
+	{
+		filter.getConfig().setAllowedInternalProxies("192\\.168\\.0\\.10, 192\\.168\\.0\\.11");
+		filter.getConfig().setRemoteIPHeader("x-forwarded-for");
+		filter.getConfig().setProxiesHeader("x-forwarded-by");
+
+		request.setRemoteAddr("192.168.0.10");
+		request.addHeader("x-forwarded-for", "6.6.6.6");
+		request.addHeader("x-forwarded-for", "140.211.11.130");
+
+		HttpServletRequest resp = filter.getWrapper(request);
+		assertEquals("140.211.11.130", resp.getRemoteAddr());
+		assertEquals("140.211.11.130", resp.getRemoteHost());
+		assertEquals(List.of("6.6.6.6"), Collections.list(resp.getHeaders("x-forwarded-for")));
+		assertEquals(null, resp.getHeader("x-forwarded-by"));
+	}
+
+	/**
+	 * Sample with internal and trusted proxies, sent on several header lines
+	 */
+	@Test
+	void proxiesOnSeveralHeaderLines()
+	{
+		filter.getConfig().setAllowedInternalProxies("192\\.168\\.0\\.10, 192\\.168\\.0\\.11");
+		filter.getConfig().setRemoteIPHeader("x-forwarded-for");
+		filter.getConfig().setProxiesHeader("x-forwarded-by");
+		filter.getConfig().setTrustedProxies("proxy1, proxy2");
+
+		request.setRemoteAddr("192.168.0.10");
+		request.addHeader("x-forwarded-for", "140.211.11.130, proxy1");
+		request.addHeader("x-forwarded-for", "proxy2");
+		request.addHeader("x-forwarded-for", "192.168.0.10");
+
+		HttpServletRequest resp = filter.getWrapper(request);
+		assertEquals("140.211.11.130", resp.getRemoteAddr());
+		assertEquals(null, resp.getHeader("x-forwarded-for"));
+		assertEquals("proxy1, proxy2", resp.getHeader("x-forwarded-by"));
 	}
 
 	private class MyApplication extends MockApplication
