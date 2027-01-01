@@ -240,8 +240,13 @@ public class MetaDataRoleAuthorizationStrategy extends AbstractRoleAuthorization
 	 */
 	public static void unauthorizeAll(final Component component, final Action action)
 	{
-		authorizeAll(component, action);
-		authorize(component, action, NO_ROLE);
+		ActionPermissions permissions = component.getMetaData(ACTION_PERMISSIONS);
+		if (permissions == null)
+		{
+			permissions = new ActionPermissions();
+			component.setMetaData(ACTION_PERMISSIONS, permissions);
+		}
+		permissions.unauthorizeAll(action);
 	}
 
 	/**
