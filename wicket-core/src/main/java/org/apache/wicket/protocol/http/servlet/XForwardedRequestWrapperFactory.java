@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.protocol.http.servlet;
 
+import java.util.Collections;
+import java.util.Enumeration;
 import java.util.LinkedList;
 import java.util.regex.Pattern;
 
@@ -46,7 +48,8 @@ import org.slf4j.LoggerFactory;
  * <ul>
  * <li>Loop on the comma delimited list of IPs and hostnames passed by the preceding load balancer
  * or proxy in the given request's Http header named <code>$remoteIPHeader</code> (default value
- * <code>x-forwarded-for</code>). Values are processed in right-to-left order.</li>
+ * <code>x-forwarded-for</code>). A header that was sent on several lines is read as one list, in
+ * the order of the lines. Values are processed in right-to-left order.</li>
  * <li>For each ip/host of the list:
  * <ul>
  * <li>if it matches the internal proxies list, the ip/host is swallowed</li>
@@ -562,7 +565,8 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 		/**
 		 * Name of the http header from which the remote ip is extracted.
 		 * <p>
-		 * The value of this header can be comma delimited.
+		 * The value of this header can be comma delimited, and the header can be sent on several
+		 * lines.
 		 * <p>
 		 * Default value : <code>X-Forwarded-For</code>
 		 * 
@@ -664,7 +668,8 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 		// In java 6, proxiesHeaderValue should be declared as a java.util.Deque
 		LinkedList<String> proxiesHeaderValue = new LinkedList<String>();
 
-		String[] remoteIPHeaderValue = commaDelimitedListToStringArray(request.getHeader(config.remoteIPHeader));
+		String originalRemoteIPHeader = getCommaDelimitedHeader(request, config.remoteIPHeader);
+		String[] remoteIPHeaderValue = commaDelimitedListToStringArray(originalRemoteIPHeader);
 
 		// loop on remoteIPHeaderValue to find the first trusted remote ip and to build the
 		// proxies chain
@@ -749,8 +754,7 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 				request.getRemoteAddr() + "', originalRemoteHost='" + request.getRemoteHost() +
 				"', originalSecure='" + request.isSecure() + "', originalScheme='" +
 				request.getScheme() + "', original[" + config.remoteIPHeader + "]='" +
-				request.getHeader(config.remoteIPHeader) + ", original[" + config.protocolHeader +
-				"]='" +
+				originalRemoteIPHeader + ", original[" + config.protocolHeader + "]='" +
 				(config.protocolHeader == null ? null : request.getHeader(config.protocolHeader)) +
 				"' will be seen as newRemoteAddr='" + xRequest.getRemoteAddr() +
 				"', newRemoteHost='" + xRequest.getRemoteHost() + "', newScheme='" +
@@ -760,6 +764,24 @@ public class XForwardedRequestWrapperFactory extends AbstractRequestWrapperFacto
 				"'");
 		}
 		return xRequest;
+	}
+
+	/**
+	 * @param request
+	 * @param name
+	 *            the name of a header
+	 * @return the values of all lines of the header, joined to one comma delimited list in the
+	 *         order they were sent, or <code>null</code> if the request does not have the header
+	 */
+	private static String getCommaDelimitedHeader(final HttpServletRequest request,
+		final String name)
+	{
+		Enumeration<String> lines = request.getHeaders(name);
+		if (lines == null || lines.hasMoreElements() == false)
+		{
+			return null;
+		}
+		return String.join(", ", Collections.list(lines));
 	}
 
 	/**
