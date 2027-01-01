@@ -143,5 +143,8 @@ wrong.
 
 Applies to every behavior change and every bug fix.
 
-- A behavior change or a bug fix comes with a test that fails without it.
+- A behavior change or a bug fix comes with a test when a later change could break it without
+  anybody noticing. Tests are code that has to be maintained: keep them short, and leave out a test
+  that only repeats the implementation, depends on timing, or needs more code than the risk is
+  worth.
 - The test is named and placed as `AGENTS.md` says under "Build and test" and "Where code goes".
