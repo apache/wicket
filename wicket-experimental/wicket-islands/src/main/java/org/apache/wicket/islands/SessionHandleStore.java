@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.islands;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -83,6 +85,15 @@ public class SessionHandleStore implements IIslandHandleStore
 		private synchronized Issued get(String handle)
 		{
 			return entries.get(handle);
+		}
+
+		/**
+		 * Keeps other requests out while the session is serialized: even a lookup reorders the
+		 * entries.
+		 */
+		private synchronized void writeObject(ObjectOutputStream out) throws IOException
+		{
+			out.defaultWriteObject();
 		}
 	}
 
