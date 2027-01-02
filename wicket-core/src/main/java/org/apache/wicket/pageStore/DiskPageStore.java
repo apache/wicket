@@ -496,29 +496,44 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 				// allocate window for page
 				FileWindow window = getManager().createPageWindow(pageId, pageType, data.length);
 
-				FileChannel channel = getFileChannel(true);
-				if (channel != null)
+				if (!writeData(window, data))
 				{
-					try
+					// the window still holds what was written there before
+					getManager().removePage(pageId);
+					log.warn("Page with id '{}' is lost because it could not be written.", pageId);
+				}
+			}
+		}
+
+		private boolean writeData(FileWindow window, byte[] data)
+		{
+			FileChannel channel = getFileChannel(true);
+			if (channel == null)
+			{
+				return false;
+			}
+
+			try
+			{
+				// a disk that is almost full takes a part of the data without an exception
+				ByteBuffer buffer = ByteBuffer.wrap(data);
+				while (buffer.hasRemaining())
+				{
+					if (channel.write(buffer, window.getFilePartOffset() + buffer.position()) <= 0)
 					{
-						// write the content
-						channel.write(ByteBuffer.wrap(data), window.getFilePartOffset());
-					}
-					catch (IOException e)
-					{
-						log.error("Error writing to a channel " + channel, e);
-					}
-					finally
-					{
-						IOUtils.closeQuietly(channel);
+						throw new IOException("The page could not be written completely");
 					}
 				}
-				else
-				{
-					log.warn(
-						"Cannot save page with id '{}' because the data file cannot be opened.",
-						pageId);
-				}
+				return true;
+			}
+			catch (IOException e)
+			{
+				log.error("Error writing to a channel " + channel, e);
+				return false;
+			}
+			finally
+			{
+				IOUtils.closeQuietly(channel);
 			}
 		}
 
