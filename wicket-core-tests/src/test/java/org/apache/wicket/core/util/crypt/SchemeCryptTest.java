@@ -502,4 +502,75 @@ public class SchemeCryptTest
 			return apply(encryptedBytes);
 		}
 	}
+
+	@ParameterizedTest
+	@MethodSource("schemes")
+	void refusesKeyThatIsNot256Bit(ICryptScheme scheme)
+	{
+		byte[] plain = "x".getBytes(StandardCharsets.UTF_8);
+		SchemeCrypt shortKeyCrypt = crypt(new SecretKeySpec(new byte[16], "AES"), scheme);
+		// encrypt surfaces the setup error by throwing
+		assertThrows(IllegalArgumentException.class, () -> shortKeyCrypt.encrypt(plain));
+		// decrypt honours the ICrypt contract: a bad-key ciphertext is reported as null, not thrown
+		byte[] ciphertext = crypt(newKey(), scheme).encrypt(plain);
+		assertNull(shortKeyCrypt.decrypt(ciphertext));
+	}
+
+	@Test
+	void refusesWhitelistedSchemeWithClashingId()
+	{
+		AesGcmCryptScheme gcm = new AesGcmCryptScheme();
+		ICryptScheme clashing = new FixedIdScheme(gcm.id());
+		// a different scheme *type* sharing the encryption scheme's id -> refuse
+		assertThrows(IllegalArgumentException.class,
+			() -> new SchemeCrypt(newKey(), RANDOM, gcm, List.of(clashing)));
+		// two whitelisted schemes of different types sharing an id -> refuse
+		assertThrows(IllegalArgumentException.class, () -> new SchemeCrypt(newKey(), RANDOM, gcm,
+			List.of(new AesGcmSivCryptScheme(), new FixedIdScheme(new AesGcmSivCryptScheme().id()))));
+		// another instance of the same scheme type is equivalent -> allowed
+		new SchemeCrypt(newKey(), RANDOM, gcm, List.of(gcm, new AesGcmCryptScheme()));
+	}
+
+	/** A scheme whose only real behaviour is a fixed id; used to force an id collision. */
+	private static final class FixedIdScheme implements ICryptScheme
+	{
+		private final byte id;
+
+		FixedIdScheme(byte id)
+		{
+			this.id = id;
+		}
+
+		@Override
+		public byte id()
+		{
+			return id;
+		}
+
+		@Override
+		public SecretKey generateKey(SecureRandom random)
+		{
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public byte[] encrypt(byte[] plaintext, SecretKey key, byte[] aad, SecureRandom random,
+			int prefixLength)
+		{
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public byte[] encryptDeterministic(byte[] plaintext, SecretKey key, byte[] aad,
+			int prefixLength)
+		{
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public byte[] decrypt(byte[] ciphertext, int offset, int length, SecretKey key, byte[] aad)
+		{
+			throw new UnsupportedOperationException();
+		}
+	}
 }
