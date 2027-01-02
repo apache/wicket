@@ -38,6 +38,7 @@ import org.slf4j.LoggerFactory;
  * 
  * @author papegaaij
  * @see CSPHeaderConfiguration#reportBack()
+ * @see CSPHeaderConfiguration#reportTo(String, String)
  */
 public class ReportCSPViolationMapper extends AbstractMapper
 {
@@ -112,15 +113,20 @@ public class ReportCSPViolationMapper extends AbstractMapper
 			}
 			for (CSPHeaderConfiguration curConfig : settings.getConfiguration().values())
 			{
-				String mountPath = curConfig.getReportUriMountPath();
-				if (mountPath != null
-					&& urlStartsWith(request.getUrl(), getMountSegments(mountPath)))
+				ReportingEndpoint endpoint = curConfig.getReportingEndpoint();
+				if (isBelow(request, curConfig.getReportUriMountPath())
+					|| endpoint != null && isBelow(request, endpoint.getMountPath()))
 				{
 					return true;
 				}
 			}
 		}
 		return false;
+	}
+
+	private boolean isBelow(Request request, String mountPath)
+	{
+		return mountPath != null && urlStartsWith(request.getUrl(), getMountSegments(mountPath));
 	}
 
 	@Override

@@ -29,7 +29,7 @@ In developer mode, the CSP is extended with a reporting directive that reports v
 
 === Configuring the Content Security Policy
 
-The Content Security Policy is managed by the _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getPageCspSettings()_. This class maintains two instances of _CSPHeaderConfiguration_, each of which contains the directives for the CSP HTTP headers _Content-Security-Policy_ and _Content-Security-Policy-Report-Only_. The first header defines the policies that are actually enforced by the browser, whereas the second header defines a policy for which the browser will only report violations. Note that violations can also be reported on the enforced policy and that reporting requires a _report-uri_ directive.
+The Content Security Policy is managed by the _ContentSecurityPolicySettings_ that can be accessed via _WebApplication.getPageCspSettings()_. This class maintains two instances of _CSPHeaderConfiguration_, each of which contains the directives for the CSP HTTP headers _Content-Security-Policy_ and _Content-Security-Policy-Report-Only_. The first header defines the policies that are actually enforced by the browser, whereas the second header defines a policy for which the browser will only report violations. Note that violations can also be reported on the enforced policy and that reporting requires a _report-uri_ or a _report-to_ directive.
 
 For applications that cannot adhere to a CSP, the CSP can be disabled with the following call in your _Application_ class:
 
@@ -112,6 +112,17 @@ _CSPHeaderConfiguration_ defines several methods to tune the Content Security Po
       .add(CSPDirective.STYLE_SRC,
            "https://maxcdn.bootstrapcdn.com/font-awesome/4.3.0/css/font-awesome.min.css");
 ----
+
+CSP Level 3 deprecates _report-uri_ in favor of _report-to_, which names an endpoint of the https://www.w3.org/TR/reporting-1/[Reporting API]. _CSPHeaderConfiguration.reportTo(String, String)_ adds the directive, and Wicket then also sends the _Reporting-Endpoints_ header that the browser takes the URL of the endpoint from:
+
+[source,java]
+----
+  getPageCspSettings().blocking()
+      .reportTo("csp", "https://collector.example/reports")
+      .add(CSPDirective.REPORT_URI, "https://collector.example/csp");
+----
+
+A browser that supports _report-to_ ignores the _report-uri_ of the same policy, the one of developer mode included, so the second one is only for the other browsers. The format of the reports differs: they are sent as _application/reports+json_ instead of _application/csp-report_. The URL has to use _https_, except on _localhost_, and a collector on another origin has to allow the request with CORS. A path without a host, such as _reportTo("csp", "cspviolation")_, is an endpoint inside the application, which logs the violations like the one of _reportBack()_ and needs the same care in production.
 
 No preset requires https://developer.mozilla.org/en-US/docs/Web/API/Trusted_Types_API[Trusted Types]. With _CSPHeaderConfiguration.requireTrustedTypes()_ the directives _require-trusted-types-for 'script'_ and _trusted-types wicket_ are added, which make the browser reject strings at DOM sinks such as _innerHTML_. Only then Wicket's own JavaScript creates a policy named _wicket_ and passes the markup and the scripts of an Ajax response through it unchanged, so the response of your server stays trusted as before. Without this option Wicket creates no policy and its JavaScript works with strings as it always did. Other scripts on the page need a policy of their own, whose name has to be added to the _trusted-types_ directive:
 

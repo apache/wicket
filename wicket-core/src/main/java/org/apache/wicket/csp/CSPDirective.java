@@ -132,6 +132,45 @@ public enum CSPDirective
 		}
 	},
 	/**
+	 * Names the endpoint of the {@code Reporting-Endpoints} header that the browser sends
+	 * violations to. {@link CSPHeaderConfiguration#reportTo(String, String)} sets this directive
+	 * and makes Wicket write that header. With only a name as the value, the application has to
+	 * send the header itself.
+	 * <p>
+	 * It replaces {@code report-uri}, which CSP Level 3 deprecates: a browser that supports
+	 * {@code report-to} ignores a {@code report-uri} in the same policy.
+	 *
+	 * @since 12.0.0
+	 * @see <a href=
+	 *      "https://www.w3.org/TR/CSP3/#directive-report-to">https://www.w3.org/TR/CSP3/#directive-report-to</a>
+	 * @see <a href="https://www.w3.org/TR/reporting-1/">https://www.w3.org/TR/reporting-1/</a>
+	 */
+	REPORT_TO("report-to")
+	{
+		/**
+		 * Only allow the name of an endpoint, and only one.
+		 */
+		@Override
+		public void checkValueForDirective(CSPRenderable value,
+				List<CSPRenderable> existingDirectiveValues)
+		{
+			if (!existingDirectiveValues.isEmpty())
+			{
+				throw new IllegalArgumentException(
+					"A report-to directive can only contain one endpoint, it already contains "
+						+ existingDirectiveValues);
+			}
+			if (!(value instanceof FixedCSPValue || value instanceof ReportingEndpoint)
+				|| !REPORTING_ENDPOINT_NAME.matcher(value.toString()).matches())
+			{
+				throw new IllegalArgumentException(
+					"A report-to directive can only contain the name of an endpoint: lower case "
+						+ "letters, digits, '_', '-', '.' and '*', starting with a letter or '*', "
+						+ "not " + value);
+			}
+		}
+	},
+	/**
 	 * Makes the browser reject strings at script injection sinks such as {@code innerHTML}. The
 	 * only value is {@code 'script'}.
 	 *
@@ -211,6 +250,10 @@ public enum CSPDirective
 
 	private static final Pattern TRUSTED_TYPES_EXPRESSION = Pattern
 		.compile("[A-Za-z0-9\\-#=_/@.%]+|'allow-duplicates'|'none'|\\*");
+
+	/** A key of a dictionary in RFC 9651, section 3.1.2. */
+	private static final Pattern REPORTING_ENDPOINT_NAME = Pattern
+		.compile("[a-z*][a-z0-9_\\-.*]*");
 
 	private static boolean isNone(CSPRenderable value)
 	{
