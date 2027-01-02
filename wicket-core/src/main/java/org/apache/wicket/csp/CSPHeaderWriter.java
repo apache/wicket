@@ -16,12 +16,15 @@
  */
 package org.apache.wicket.csp;
 
+import java.util.Objects;
+import java.util.stream.Collectors;
+
 import org.apache.wicket.request.cycle.RequestCycle;
 import org.apache.wicket.request.http.WebResponse;
 
 /**
  * Adds {@code Content-Security-Policy} and/or {@code Content-Security-Policy-Report-Only} headers
- * based on the supplied configuration.
+ * based on the supplied configuration, with the {@code Reporting-Endpoints} header they need.
  *
  * @author Sven Haster
  * @author Emond Papegaaij
@@ -56,6 +59,24 @@ public class CSPHeaderWriter
 					webResponse.setHeader(mode.getLegacyHeader(), headerValue);
 				}
 			});
+		writeReportingEndpoints(webResponse, cycle);
+	}
+
+	private void writeReportingEndpoints(WebResponse webResponse, RequestCycle cycle)
+	{
+		String endpoints = settings.getConfiguration()
+			.values()
+			.stream()
+			.map(CSPHeaderConfiguration::getReportingEndpoint)
+			.filter(Objects::nonNull)
+			.map(endpoint -> endpoint.renderDeclaration(settings, cycle))
+			.distinct()
+			.collect(Collectors.joining(", "));
+		if (!endpoints.isEmpty())
+		{
+			// added, because the application may declare endpoints for other reports
+			webResponse.addHeader(ReportingEndpoint.HEADER, endpoints);
+		}
 	}
 
 }

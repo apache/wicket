@@ -28,6 +28,7 @@ import static org.apache.wicket.csp.CSPDirective.FRAME_SRC;
 import static org.apache.wicket.csp.CSPDirective.IMG_SRC;
 import static org.apache.wicket.csp.CSPDirective.MANIFEST_SRC;
 import static org.apache.wicket.csp.CSPDirective.OBJECT_SRC;
+import static org.apache.wicket.csp.CSPDirective.REPORT_TO;
 import static org.apache.wicket.csp.CSPDirective.REPORT_URI;
 import static org.apache.wicket.csp.CSPDirective.REQUIRE_TRUSTED_TYPES_FOR;
 import static org.apache.wicket.csp.CSPDirective.SANDBOX;
@@ -82,9 +83,11 @@ public class CSPHeaderConfiguration
 
 	private String reportUriMountPath = null;
 
+	private ReportingEndpoint reportingEndpoint = null;
+
 	/**
-	 * Removes all directives from the CSP, including {@code report-uri}, returning an empty
-	 * configuration.
+	 * Removes all directives from the CSP, including {@code report-uri} and {@code report-to},
+	 * returning an empty configuration.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -108,13 +111,13 @@ public class CSPHeaderConfiguration
 	 * used as a stepping stone for older Wicket applications, before switching to {@link #strict}.
 	 * Using a CSP with unsafe directives is still more secure than using no CSP at all.
 	 * <p>
-	 * A {@code report-uri} that is already configured is kept.
+	 * A {@code report-uri} or {@code report-to} that is already configured is kept.
 	 *
 	 * @return {@code this} for chaining.
 	 */
 	public CSPHeaderConfiguration unsafeInline()
 	{
-		return clearAllButReportUri().add(DEFAULT_SRC, NONE)
+		return clearAllButReporting().add(DEFAULT_SRC, NONE)
 			.add(SCRIPT_SRC, SELF, UNSAFE_INLINE, UNSAFE_EVAL)
 			.add(STYLE_SRC, SELF, UNSAFE_INLINE)
 			.add(IMG_SRC, SELF)
@@ -167,13 +170,13 @@ public class CSPHeaderConfiguration
 	 * </ul>
 	 * Use {@link #set(CSPDirective, CSPRenderable...)} to replace the values in these cases.
 	 * <p>
-	 * A {@code report-uri} that is already configured is kept.
+	 * A {@code report-uri} or {@code report-to} that is already configured is kept.
 	 *
 	 * @return {@code this} for chaining.
 	 */
 	public CSPHeaderConfiguration strict()
 	{
-		return clearAllButReportUri().add(DEFAULT_SRC, NONE)
+		return clearAllButReporting().add(DEFAULT_SRC, NONE)
 			.add(SCRIPT_SRC, NONCE)
 			.add(STYLE_SRC, NONCE)
 			.add(IMG_SRC, SELF)
@@ -241,6 +244,39 @@ public class CSPHeaderConfiguration
 	public CSPHeaderConfiguration reportBackAt(String mountPath)
 	{
 		return set(REPORT_URI, new RelativeURICSPValue(mountPath));
+	}
+
+	/**
+	 * Configures the CSP to report violations with the
+	 * <a href="https://www.w3.org/TR/reporting-1/">Reporting API</a>, replacing any
+	 * {@code report-to} that is already configured. The policy gets {@code report-to <name>}, and a
+	 * {@code Reporting-Endpoints} header with the URI of that endpoint is sent along with it.
+	 * <p>
+	 * A browser that supports {@code report-to} ignores the {@code report-uri} of the same policy,
+	 * the one of {@link #reportBack()} included. Configure both to get the reports of other
+	 * browsers too. Browsers ignore an endpoint whose URL is neither {@code https} nor on
+	 * {@code localhost}, and may deliver a report some time after the violation, together with
+	 * others.
+	 * <p>
+	 * The violations reported to a path inside the application are logged, like those of
+	 * {@link #reportBackAt(String)}. The warning given there applies here as well.
+	 *
+	 * @param name
+	 *            The name of the endpoint: lower case letters, digits, {@code _}, {@code -},
+	 *            {@code .} and {@code *}, starting with a letter or {@code *}. The policies that
+	 *            are sent in one response share their endpoints, so use another name for another
+	 *            URI.
+	 * @param uri
+	 *            The absolute URI of an external collector, or a path inside the application that
+	 *            is relative to the context root.
+	 * @return {@code this} for chaining
+	 * @throws IllegalArgumentException
+	 *             when {@code name} or {@code uri} is malformed
+	 * @since 12.0.0
+	 */
+	public CSPHeaderConfiguration reportTo(String name, String uri)
+	{
+		return set(REPORT_TO, ReportingEndpoint.of(name, uri));
 	}
 
 	/**
@@ -320,6 +356,16 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
+	 * Returns the endpoint of the {@code report-to} directive.
+	 *
+	 * @return the endpoint, or {@code null} when there is none that Wicket has to declare.
+	 */
+	ReportingEndpoint getReportingEndpoint()
+	{
+		return reportingEndpoint;
+	}
+
+	/**
 	 * True when the {@link CSPDirectiveSrcValue#NONCE} is used in one of the directives.
 	 *
 	 * @return When any of the directives contains a nonce.
@@ -376,8 +422,9 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds the given values to the CSP directive on this configuration. A value the directive
-	 * already holds is not added again. A {@code report-uri} holds a single URI, so values for
-	 * {@link CSPDirective#REPORT_URI} replace the one that is already configured.
+	 * already holds is not added again. A {@code report-uri} and a {@code report-to} hold a single
+	 * value, so values for {@link CSPDirective#REPORT_URI} and {@link CSPDirective#REPORT_TO}
+	 * replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -394,7 +441,7 @@ public class CSPHeaderConfiguration
 		{
 			return this;
 		}
-		if (directive == REPORT_URI)
+		if (directive == REPORT_URI || directive == REPORT_TO)
 		{
 			return set(directive, values);
 		}
@@ -403,9 +450,9 @@ public class CSPHeaderConfiguration
 
 	/**
 	 * Adds a free-form value to a directive for the CSP header. This is primarily meant to used for
-	 * URIs. A value the directive already holds is not added again. A {@code report-uri} holds a
-	 * single URI, so values for {@link CSPDirective#REPORT_URI}
-	 * replace the one that is already configured.
+	 * URIs. A value the directive already holds is not added again. A {@code report-uri} and a
+	 * {@code report-to} hold a single value, so values for {@link CSPDirective#REPORT_URI} and
+	 * {@link CSPDirective#REPORT_TO} replace the one that is already configured.
 	 *
 	 * @param directive
 	 *            The directive to add the values to.
@@ -503,7 +550,8 @@ public class CSPHeaderConfiguration
 	}
 
 	/**
-	 * Removes all CSP directives from the configuration, including {@code report-uri}.
+	 * Removes all CSP directives from the configuration, including {@code report-uri} and
+	 * {@code report-to}.
 	 *
 	 * @return {@code this} for chaining.
 	 */
@@ -513,9 +561,10 @@ public class CSPHeaderConfiguration
 		return recalculateState();
 	}
 
-	private CSPHeaderConfiguration clearAllButReportUri()
+	private CSPHeaderConfiguration clearAllButReporting()
 	{
-		directives.keySet().removeIf(directive -> directive != REPORT_URI);
+		directives.keySet()
+			.removeIf(directive -> directive != REPORT_URI && directive != REPORT_TO);
 		return recalculateState();
 	}
 
@@ -539,6 +588,13 @@ public class CSPHeaderConfiguration
 				reportUriMountPath = reportUri.toString();
 			}
 		}
+
+		reportingEndpoint = directives.getOrDefault(REPORT_TO, List.of())
+			.stream()
+			.filter(ReportingEndpoint.class::isInstance)
+			.map(ReportingEndpoint.class::cast)
+			.findFirst()
+			.orElse(null);
 		return this;
 	}
 
