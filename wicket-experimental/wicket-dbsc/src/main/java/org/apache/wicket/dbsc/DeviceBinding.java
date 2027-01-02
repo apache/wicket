@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.dbsc;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -167,6 +169,14 @@ final class DeviceBinding implements Serializable
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Keeps other requests out while the session is serialized.
+	 */
+	private synchronized void writeObject(ObjectOutputStream out) throws IOException
+	{
+		out.defaultWriteObject();
 	}
 
 	private static boolean matches(Expiring expected, String value, Instant now)
