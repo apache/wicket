@@ -189,6 +189,14 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		{
 			log.warn("cannot store page data for session {} page {}", sessionIdentifier,
 				serializedPage.getPageId(), ex);
+
+			// the file may hold a part of the page
+			if (file.exists() && !Files.remove(file))
+			{
+				log.warn("cannot remove page data for session {} page {}", sessionIdentifier,
+					serializedPage.getPageId());
+			}
+			return;
 		}
 
 		setPageType(file, serializedPage.getPageType());
@@ -217,8 +225,15 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 			StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
 		try
 		{
+			// a disk that is almost full takes a part of the data without an exception
 			ByteBuffer buffer = ByteBuffer.wrap(data);
-			channel.write(buffer);
+			while (buffer.hasRemaining())
+			{
+				if (channel.write(buffer) <= 0)
+				{
+					throw new IOException("The page could not be written completely");
+				}
+			}
 		}
 		finally
 		{

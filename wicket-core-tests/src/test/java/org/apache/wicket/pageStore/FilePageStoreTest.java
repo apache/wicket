@@ -17,12 +17,14 @@
 package org.apache.wicket.pageStore;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +34,7 @@ import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.lang.Bytes;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Test for {@link FilePageStore}.
@@ -136,6 +139,30 @@ public class FilePageStoreTest extends AbstractConcurrentPageStoreTest
 				thread.join();
 			}
 		}
+
+		store.destroy();
+	}
+
+	/**
+	 * A full disk can take a part of a page before the write fails.
+	 */
+	@Test
+	void pageThatCouldNotBeWrittenIsNotReturned(@TempDir File folder)
+	{
+		TestFilePageStore store = new TestFilePageStore(folder, MAX_SIZE_PER_SESSION)
+		{
+			@Override
+			protected void writeFile(File file, byte[] data) throws IOException
+			{
+				super.writeFile(file, Arrays.copyOf(data, data.length / 2));
+				throw new IOException("No space left on device");
+			}
+		};
+
+		store.save(1);
+
+		assertNull(store.getPersistedPage(SESSION, 1));
+		assertEquals(List.of(), store.getPersistedPages(SESSION));
 
 		store.destroy();
 	}
