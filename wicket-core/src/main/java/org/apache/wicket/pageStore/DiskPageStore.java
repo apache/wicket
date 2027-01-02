@@ -21,14 +21,15 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.io.Serializable;
 import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -112,7 +113,7 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 
 		try
 		{
-			if (folders.getBase().exists() || folders.getBase().mkdirs())
+			if (PageStoreFiles.ensurePrivateDirectory(folders.getBase().toPath()))
 			{
 				loadIndex();
 			}
@@ -244,9 +245,17 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 		File storeFolder = folders.getBase();
 
 		File index = new File(storeFolder, INDEX_FILE_NAME);
+		Path indexPath = index.toPath();
+		if (!PageStoreFiles.hasNoSymbolicLinks(storeFolder.toPath(), indexPath))
+		{
+			log.warn("Ignoring symbolic link DiskPageStore index {}.", index);
+			return;
+		}
 		try
 		{
-			if (index.exists() && index.length() > 0)
+			BasicFileAttributes attributes = java.nio.file.Files.readAttributes(indexPath,
+				BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			if (attributes.isRegularFile() && attributes.size() > 0)
 			{
 				Map<String, DiskData> loaded = readIndex(index);
 				if (loaded != null)
@@ -256,13 +265,20 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 				}
 			}
 		}
+		catch (NoSuchFileException ignored)
+		{
+			// no index file yet
+		}
 		catch (Exception e)
 		{
 			log.error("Couldn't load DiskPageStore index from file " + index + ".", e);
 		}
 		finally
 		{
-			Files.remove(index);
+			if (java.nio.file.Files.isRegularFile(indexPath, LinkOption.NOFOLLOW_LINKS))
+			{
+				Files.remove(index);
+			}
 		}
 	}
 
@@ -276,8 +292,8 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 	 */
 	private Map<String, DiskData> readIndex(File index) throws IOException
 	{
-		try (DataInputStream in = new DataInputStream(
-			new BufferedInputStream(new FileInputStream(index))))
+		try (DataInputStream in = new DataInputStream(new BufferedInputStream(
+			Channels.newInputStream(PageStoreFiles.openReadChannel(index.toPath())))))
 		{
 			if (in.readInt() != INDEX_MAGIC || in.readInt() != INDEX_VERSION)
 			{
@@ -333,18 +349,39 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 		}
 
 		File data = new File(folders.get(sessionIdentifier, false), "data");
-		return data.isFile() && data.length() >= manager.getTotalSize();
+		Path dataPath = data.toPath();
+		if (!PageStoreFiles.hasNoSymbolicLinks(folders.getBase().toPath(), dataPath))
+		{
+			return false;
+		}
+		try
+		{
+			BasicFileAttributes attributes = java.nio.file.Files.readAttributes(dataPath,
+				BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			return attributes.isRegularFile() && attributes.size() >= manager.getTotalSize();
+		}
+		catch (IOException e)
+		{
+			return false;
+		}
 	}
 
 	private void saveIndex()
 	{
 		File storeFolder = folders.getBase();
-		if (storeFolder.exists())
+		Path storePath = storeFolder.toPath();
+		if (java.nio.file.Files.isDirectory(storePath, LinkOption.NOFOLLOW_LINKS))
 		{
 			File index = new File(storeFolder, INDEX_FILE_NAME);
+			Path indexPath = index.toPath();
+			if (java.nio.file.Files.isSymbolicLink(indexPath))
+			{
+				log.error("Refusing to write DiskPageStore index to symbolic link {}.", index);
+				return;
+			}
 			Files.remove(index);
-			try (DataOutputStream out = new DataOutputStream(
-				new BufferedOutputStream(new FileOutputStream(index))))
+			try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(
+				Channels.newOutputStream(PageStoreFiles.openNewWriteChannel(indexPath)))))
 			{
 				out.writeInt(INDEX_MAGIC);
 				out.writeInt(INDEX_VERSION);
@@ -502,7 +539,8 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 					try
 					{
 						// write the content
-						channel.write(ByteBuffer.wrap(data), window.getFilePartOffset());
+						PageStoreFiles.writeFully(channel, ByteBuffer.wrap(data),
+							window.getFilePartOffset());
 					}
 					catch (IOException e)
 					{
@@ -552,10 +590,23 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 				ByteBuffer buffer = ByteBuffer.allocate(window.getFilePartSize());
 				try
 				{
-					channel.read(buffer, window.getFilePartOffset());
-					if (buffer.hasArray())
+					long offset = window.getFilePartOffset();
+					while (buffer.hasRemaining())
+					{
+						int read = channel.read(buffer, offset);
+						if (read <= 0)
+						{
+							break;
+						}
+						offset += read;
+					}
+					if (!buffer.hasRemaining() && buffer.hasArray())
 					{
 						result = buffer.array();
+					}
+					else if (buffer.hasRemaining())
+					{
+						log.warn("Truncated page data read for page id '{}'.", window.getPageId());
 					}
 				}
 				catch (IOException e)
@@ -572,23 +623,57 @@ public class DiskPageStore extends AbstractPersistentPageStore implements IPersi
 
 		private FileChannel getFileChannel(boolean create)
 		{
-			FileChannel channel = null;
-			File file = new File(getFileName());
-			if (create || file.exists())
+			File file;
+			try
 			{
-				String mode = create ? "rw" : "r";
+				file = create ? new File(getFileName())
+					: new File(pageStore.folders.get(sessionIdentifier, false), "data");
+			}
+			catch (RuntimeException e)
+			{
+				log.error("Cannot resolve data file for session.", e);
+				return null;
+			}
+
+			Path path = file.toPath();
+			if (create)
+			{
+				if (!PageStoreFiles.hasNoSymbolicLinks(pageStore.folders.getBase().toPath(), path))
+				{
+					log.error("Refusing to access symbolic link in page store.");
+					return null;
+				}
 				try
 				{
-					RandomAccessFile randomAccessFile = new RandomAccessFile(file, mode);
-					channel = randomAccessFile.getChannel();
+					return PageStoreFiles.openReadWriteChannel(path);
 				}
-				catch (FileNotFoundException fnfx)
+				catch (IOException e)
 				{
 					// can happen if the file is locked. WICKET-4176
-					log.error(fnfx.getMessage(), fnfx);
+					log.error(e.getMessage(), e);
+					return null;
 				}
 			}
-			return channel;
+
+			if (!java.nio.file.Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+			{
+				return null;
+			}
+			if (!PageStoreFiles.hasNoSymbolicLinks(pageStore.folders.getBase().toPath(), path))
+			{
+				log.error("Refusing to access symbolic link in page store.");
+				return null;
+			}
+			try
+			{
+				return PageStoreFiles.openReadChannel(path);
+			}
+			catch (IOException e)
+			{
+				// can happen if the file is locked. WICKET-4176
+				log.error(e.getMessage(), e);
+			}
+			return null;
 		}
 
 		/**

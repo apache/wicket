@@ -23,7 +23,9 @@ import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileChannel.MapMode;
 import java.nio.charset.Charset;
-import java.nio.file.StandardOpenOption;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.UserDefinedFileAttributeView;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -35,7 +37,6 @@ import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.page.IManageablePage;
 import org.apache.wicket.pageStore.disk.NestedFolders;
 import org.apache.wicket.util.file.Files;
-import org.apache.wicket.util.io.IOUtils;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Bytes;
 import org.slf4j.Logger;
@@ -102,7 +103,9 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	protected IManageablePage getPersistedPage(String sessionIdentifier, int id)
 	{
 		File file = getPageFile(sessionIdentifier, id, false);
-		if (file.exists() == false)
+		Path path = file.toPath();
+		if (!java.nio.file.Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+			!PageStoreFiles.hasNoSymbolicLinks(folders.getBase().toPath(), path))
 		{
 			return null;
 		}
@@ -124,7 +127,7 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	/**
 	 * Read a file.
 	 * <p>
-	 * Note: This implementation uses a {@link FileChannel}.
+	 * Note: This implementation uses a {@link FileChannel} and refuses symbolic links.
 	 * 
 	 * @param file
 	 *            file to read
@@ -134,17 +137,17 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	{
 		byte[] data;
 
-		FileChannel channel = FileChannel.open(file.toPath());
-		try
+		try (FileChannel channel = PageStoreFiles.openReadChannel(file.toPath()))
 		{
-			int size = (int)channel.size();
-			MappedByteBuffer buf = channel.map(MapMode.READ_ONLY, 0, size);
-			data = new byte[size];
+			long size = channel.size();
+			if (size > Integer.MAX_VALUE)
+			{
+				throw new IOException("Page file is too large: " + size);
+			}
+			int length = (int)size;
+			MappedByteBuffer buf = channel.map(MapMode.READ_ONLY, 0, length);
+			data = new byte[length];
 			buf.get(data);
-		}
-		finally
-		{
-			IOUtils.closeQuietly(channel);
 		}
 
 		return data;
@@ -154,7 +157,9 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	protected void removePersistedPage(String sessionIdentifier, IManageablePage page)
 	{
 		File file = getPageFile(sessionIdentifier, page.getPageId(), false);
-		if (file.exists())
+		Path path = file.toPath();
+		if (java.nio.file.Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
+			PageStoreFiles.hasNoSymbolicLinks(folders.getBase().toPath(), path))
 		{
 			if (!file.delete())
 			{
@@ -180,18 +185,23 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 
 		byte[] data = serializedPage.getData();
 
-		File file = getPageFile(sessionIdentifier, serializedPage.getPageId(), true);
 		try
 		{
+			File file = getPageFile(sessionIdentifier, serializedPage.getPageId(), true);
+			Path path = file.toPath();
+			if (java.nio.file.Files.isSymbolicLink(path))
+			{
+				throw new IOException("Refusing to write to symbolic link in page store.");
+			}
 			writeFile(file, data);
+			setPageType(file, serializedPage.getPageType());
 		}
-		catch (IOException ex)
+		catch (IOException | WicketRuntimeException ex)
 		{
 			log.warn("cannot store page data for session {} page {}", sessionIdentifier,
 				serializedPage.getPageId(), ex);
+			return;
 		}
-
-		setPageType(file, serializedPage.getPageType());
 
 		checkMaxSize(sessionIdentifier);
 	}
@@ -200,10 +210,12 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	 * Write a file with given data.
 	 * <p>
 	 * Note: This implementation uses a {@link FileChannel} with
-	 * {@link StandardOpenOption#TRUNCATE_EXISTING}. This might fail on Windows systems with
-	 * "The requested operation cannot be performed on a file with a user-mapped section open", so subclasses
-	 * can omit this option to circumvent this error, although this prevents files from shrinking when pages become smaller.
-	 * Alternatively a completely different implementation can be chosen.
+	 * {@link java.nio.file.StandardOpenOption#TRUNCATE_EXISTING}, creates new files private to
+	 * their owner on POSIX file systems, and refuses symbolic links. This might fail on Windows
+	 * systems with "The requested operation cannot be performed on a file with a user-mapped
+	 * section open", so subclasses can omit this option to circumvent this error, although this
+	 * prevents files from shrinking when pages become smaller. Alternatively a completely different
+	 * implementation can be chosen.
 	 * 
 	 * @param file
 	 *            file to write
@@ -213,16 +225,9 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 	 */
 	protected void writeFile(File file, byte[] data) throws IOException
 	{
-		FileChannel channel = FileChannel.open(file.toPath(), StandardOpenOption.CREATE,
-			StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-		try
+		try (FileChannel channel = PageStoreFiles.openTruncateWriteChannel(file.toPath()))
 		{
-			ByteBuffer buffer = ByteBuffer.wrap(data);
-			channel.write(buffer);
-		}
-		finally
-		{
-			IOUtils.closeQuietly(channel);
+			PageStoreFiles.writeFully(channel, ByteBuffer.wrap(data));
 		}
 	}
 
@@ -235,7 +240,14 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 			return;
 		}
 
-		List<PageFile> files = listPageFiles(folders.get(sessionIdentifier, true));
+		File folder = folders.get(sessionIdentifier, false);
+		if (!java.nio.file.Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+			!PageStoreFiles.hasNoSymbolicLinks(folders.getBase().toPath(), folder.toPath()))
+		{
+			return;
+		}
+
+		List<PageFile> files = listPageFiles(folder);
 
 		long total = 0;
 		for (PageFile candidate : files)
@@ -277,7 +289,20 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		List<PageFile> pageFiles = new ArrayList<>(files.length);
 		for (File file : files)
 		{
-			pageFiles.add(new PageFile(file, file.lastModified(), file.length()));
+			try
+			{
+				BasicFileAttributes attributes = java.nio.file.Files.readAttributes(file.toPath(),
+					BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+				if (attributes.isRegularFile())
+				{
+					pageFiles.add(
+						new PageFile(file, attributes.lastModifiedTime().toMillis(), attributes.size()));
+				}
+			}
+			catch (IOException ignored)
+			{
+				// file may have been removed concurrently
+			}
 		}
 		return pageFiles;
 	}
@@ -323,7 +348,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 		List<IPersistedPage> pages = new ArrayList<>();
 
 		File folder = folders.get(sessionIdentifier, false);
-		if (folder.exists())
+		if (java.nio.file.Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS) &&
+			PageStoreFiles.hasNoSymbolicLinks(folders.getBase().toPath(), folder.toPath()))
 		{
 			List<PageFile> files = listPageFiles(folder);
 			files.sort(PageFile.NEWEST_FIRST);
@@ -384,8 +410,8 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 
 	private UserDefinedFileAttributeView getAttributeView(File file)
 	{
-		return java.nio.file.Files
-			.getFileAttributeView(file.toPath(), UserDefinedFileAttributeView.class);
+		return java.nio.file.Files.getFileAttributeView(file.toPath(),
+			UserDefinedFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
 	}
 
 	/**
@@ -422,11 +448,29 @@ public class FilePageStore extends AbstractPersistentPageStore implements IPersi
 				String name = file.getName();
 				if (name.endsWith(FILE_SUFFIX))
 				{
-					total += file.length();
+					long length = regularFileSize(file);
+					if (length >= 0)
+					{
+						total += length;
+					}
 				}
 			}
 		}
 
 		return Bytes.bytes(total);
+	}
+
+	private static long regularFileSize(File file)
+	{
+		try
+		{
+			BasicFileAttributes attributes = java.nio.file.Files.readAttributes(file.toPath(),
+				BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			return attributes.isRegularFile() ? attributes.size() : -1;
+		}
+		catch (IOException ignored)
+		{
+			return -1;
+		}
 	}
 }

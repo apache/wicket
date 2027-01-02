@@ -16,10 +16,21 @@
  */
 package org.apache.wicket.pageStore;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.util.EnumSet;
 
+import org.apache.wicket.Application;
+import org.apache.wicket.ThreadContext;
+import org.apache.wicket.settings.StoreSettings;
 import org.apache.wicket.util.WicketTestTag;
 import org.apache.wicket.util.lang.Bytes;
 import org.junit.jupiter.api.Tag;
@@ -28,7 +39,6 @@ import org.junit.jupiter.api.Test;
 /**
  * Test for {@link DiskPageStore}.
  */
-@Tag(WicketTestTag.SLOW)
 public class DiskPageStoreTest extends AbstractConcurrentPageStoreTest
 {
 
@@ -38,6 +48,7 @@ public class DiskPageStoreTest extends AbstractConcurrentPageStoreTest
 	 * @throws IOException 
 	 */
 	@Test
+	@Tag(WicketTestTag.SLOW)
 	void store() throws IOException
 	{
 		File fileStoreFolder = Files.createTempDirectory(null).toFile();
@@ -47,5 +58,43 @@ public class DiskPageStoreTest extends AbstractConcurrentPageStoreTest
 		doTestStore(pageStore);
 
 		pageStore.destroy();
+	}
+
+	@Test
+	void defaultStoreSettingsFileStoreFolderIsPrivateTempDirectory() throws IOException
+	{
+		Application previous = ThreadContext.getApplication();
+		ThreadContext.setApplication(null);
+		Path path = null;
+		try
+		{
+			StoreSettings settings = new StoreSettings(null);
+			File folder = settings.getFileStoreFolder();
+			path = folder.toPath();
+
+			assertTrue(Files.isDirectory(path));
+			assertSame(folder, settings.getFileStoreFolder());
+
+			Path tmpDir = Path.of(System.getProperty("java.io.tmpdir")).toRealPath();
+			Path resolved = path.toRealPath();
+			assertNotEquals(tmpDir, resolved);
+			assertEquals(tmpDir, resolved.getParent());
+
+			if (path.getFileSystem().supportedFileAttributeViews().contains("posix"))
+			{
+				assertEquals(
+					EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
+						PosixFilePermission.OWNER_EXECUTE),
+					Files.getPosixFilePermissions(path));
+			}
+		}
+		finally
+		{
+			if (path != null)
+			{
+				Files.deleteIfExists(path);
+			}
+			ThreadContext.setApplication(previous);
+		}
 	}
 }

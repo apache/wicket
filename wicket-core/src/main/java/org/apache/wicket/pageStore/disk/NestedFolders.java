@@ -17,11 +17,22 @@
 package org.apache.wicket.pageStore.disk;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.util.Collections;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
 
+import org.apache.wicket.WicketRuntimeException;
 import org.apache.wicket.util.file.Files;
 import org.apache.wicket.util.lang.Args;
 
@@ -32,7 +43,17 @@ import org.apache.wicket.util.lang.Args;
  */
 public class NestedFolders
 {
+	private static final FileAttribute<?>[] NO_ATTRIBUTES = new FileAttribute<?>[0];
+
+	private static final FileAttribute<?>[] OWNER_DIR_ATTRIBUTES = new FileAttribute<?>[] {
+		PosixFilePermissions.asFileAttribute(EnumSet.of(PosixFilePermission.OWNER_READ,
+			PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE)) };
+
 	private final File base;
+
+	private final Path basePath;
+
+	private final boolean posix;
 	
 	/**
 	 * Create folders in the given base folder.
@@ -42,6 +63,8 @@ public class NestedFolders
 	public NestedFolders(File base)
 	{
 		this.base = Args.notNull(base, "base");
+		this.basePath = base.toPath().toAbsolutePath().normalize();
+		this.posix = basePath.getFileSystem().supportedFileAttributeViews().contains("posix");
 	}
 	
 	public File getBase()
@@ -74,7 +97,8 @@ public class NestedFolders
 		String low = String.valueOf(hash % 9973);
 		String high = String.valueOf((hash / 9973) % 9973);
 
-		Path bucketPath = base.toPath().toAbsolutePath().normalize().resolve(low).resolve(high);
+		Path lowPath = basePath.resolve(low);
+		Path bucketPath = lowPath.resolve(high);
 		Path folderPath = bucketPath.resolve(name).normalize();
 		if (!bucketPath.equals(folderPath.getParent()))
 		{
@@ -89,35 +113,31 @@ public class NestedFolders
 		path.append(name);
 
 		File folder = new File(base, path.toString());
-		if (create && folder.exists() == false)
+		if (create)
 		{
-			Files.mkdirs(folder);
+			createPrivateFolders(lowPath, bucketPath, folderPath);
 		}
 		return folder;
 	}
 
 	/**
-	 * Remove a nested folder.
+	 * Remove a nested folder without following symbolic links.
 	 * 
 	 * @param name name of folder
 	 */
 	public void remove(String name)
 	{
 		File folder = get(name, false);
-		if (folder.exists())
+		Path folderPath = folder.toPath().toAbsolutePath().normalize();
+		Path highPath = folderPath.getParent();
+		Path lowPath = highPath != null ? highPath.getParent() : null;
+		if (isRealDirectory(basePath) && isRealDirectory(lowPath) && isRealDirectory(highPath) &&
+			isRealDirectory(folderPath))
 		{
-			Files.removeFolder(folder);
-			
-			File high = folder.getParentFile();
-			final String[] highChildren = high.list();
-			if (highChildren != null && highChildren.length == 0 && Files.removeFolder(high))
+			deleteTreeNoFollow(folderPath);
+			if (deleteEmptyDirectory(highPath))
 			{
-				File low = high.getParentFile();
-				final String[] lowChildren = low.list();
-				if (lowChildren != null && lowChildren.length == 0)
-				{
-					Files.removeFolder(low);
-				}
+				deleteEmptyDirectory(lowPath);
 			}
 		}
 	}
@@ -131,17 +151,159 @@ public class NestedFolders
 	{
 		Set<File> files = new HashSet<>();
 		
-		if (base.exists())
+		if (isRealDirectory(basePath))
 		{
 			for (File low : Files.list(base))
 			{
-				for (File high: Files.list(low))
+				if (!isRealDirectory(low.toPath()))
 				{
-					Collections.addAll(files, Files.list(high));
+					continue;
+				}
+				for (File high : Files.list(low))
+				{
+					if (!isRealDirectory(high.toPath()))
+					{
+						continue;
+					}
+					for (File folder : Files.list(high))
+					{
+						if (isRealDirectory(folder.toPath()))
+						{
+							files.add(folder);
+						}
+					}
 				}
 			}
 		}
 		
 		return files;
+	}
+
+	private void createPrivateFolders(Path lowPath, Path highPath, Path folderPath)
+	{
+		FileAttribute<?>[] attrs = posix ? OWNER_DIR_ATTRIBUTES : NO_ATTRIBUTES;
+		IOException lastException = null;
+		for (int attempt = 0; attempt < 3; attempt++)
+		{
+			try
+			{
+				if (!isRealDirectory(basePath))
+				{
+					Path parent = basePath.getParent();
+					if (parent != null && !java.nio.file.Files.exists(parent))
+					{
+						java.nio.file.Files.createDirectories(parent, attrs);
+					}
+					ensureDirectory(basePath, attrs);
+				}
+				ensureDirectory(lowPath, attrs);
+				ensureDirectory(highPath, attrs);
+				ensureDirectory(folderPath, attrs);
+				return;
+			}
+			catch (NoSuchFileException e)
+			{
+				// a concurrent remove() may have deleted an empty bucket between steps
+				lastException = e;
+			}
+			catch (IOException e)
+			{
+				throw new WicketRuntimeException("Cannot create folder " + folderPath, e);
+			}
+		}
+		throw new WicketRuntimeException("Cannot create folder " + folderPath, lastException);
+	}
+
+	private static void ensureDirectory(Path dir, FileAttribute<?>[] attrs) throws IOException
+	{
+		if (isRealDirectory(dir))
+		{
+			return;
+		}
+		try
+		{
+			java.nio.file.Files.createDirectory(dir, attrs);
+		}
+		catch (FileAlreadyExistsException ignored)
+		{
+			// verify below without following symbolic links
+		}
+		BasicFileAttributes existing = java.nio.file.Files.readAttributes(dir,
+			BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+		if (!existing.isDirectory())
+		{
+			throw new IOException("Expected a directory without symbolic links: " + dir);
+		}
+	}
+
+	private static void deleteTreeNoFollow(Path root)
+	{
+		try
+		{
+			java.nio.file.Files.walkFileTree(root, new SimpleFileVisitor<Path>()
+			{
+				@Override
+				public FileVisitResult visitFile(Path file, BasicFileAttributes attrs)
+				{
+					if (!attrs.isSymbolicLink())
+					{
+						try
+						{
+							java.nio.file.Files.deleteIfExists(file);
+						}
+						catch (IOException ignored)
+						{
+							// continue removing remaining files
+						}
+					}
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult visitFileFailed(Path file, IOException exc)
+				{
+					return FileVisitResult.CONTINUE;
+				}
+
+				@Override
+				public FileVisitResult postVisitDirectory(Path dir, IOException exc)
+				{
+					try
+					{
+						java.nio.file.Files.deleteIfExists(dir);
+					}
+					catch (IOException ignored)
+					{
+						// e.g. a skipped symbolic link or concurrent write remains
+					}
+					return FileVisitResult.CONTINUE;
+				}
+			});
+		}
+		catch (IOException ignored)
+		{
+			// best-effort cleanup, matching previous Files#removeFolder behavior
+		}
+	}
+
+	private static boolean deleteEmptyDirectory(Path dir)
+	{
+		if (!isRealDirectory(dir))
+		{
+			return false;
+		}
+		try
+		{
+			return java.nio.file.Files.deleteIfExists(dir);
+		}
+		catch (IOException ignored)
+		{
+			return false;
+		}
+	}
+
+	private static boolean isRealDirectory(Path path)
+	{
+		return path != null && java.nio.file.Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS);
 	}
 }
