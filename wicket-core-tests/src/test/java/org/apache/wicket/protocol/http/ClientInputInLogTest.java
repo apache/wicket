@@ -23,6 +23,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.io.StringReader;
+import java.util.Locale;
 
 import org.apache.wicket.csp.ReportCSPViolationMapper;
 import org.apache.wicket.markup.html.form.upload.resource.AbstractFileUploadResource;
@@ -30,6 +31,8 @@ import org.apache.wicket.markup.html.form.upload.resource.FileUploadResourceRefe
 import org.apache.wicket.markup.html.form.upload.resource.FolderUploadsFileManager;
 import org.apache.wicket.protocol.http.mock.MockHttpServletRequest;
 import org.apache.wicket.request.http.WebRequest;
+import org.apache.wicket.request.resource.PackageResource;
+import org.apache.wicket.request.resource.ResourceReferenceRegistry;
 import org.apache.wicket.resource.ResourceUtil;
 import org.apache.wicket.util.encoding.UrlDecoder;
 import org.apache.wicket.util.file.File;
@@ -131,6 +134,36 @@ class ClientInputInLogTest extends WicketTestCase
 
 		assertEveryLineIsAnEntry(log, RequestLogger.class, "startTime=");
 		assertThat(log).contains("a=[b??c], d=[\u00e9?]");
+	}
+
+	@Test
+	void missingResourceKey()
+	{
+		tester.getApplication().getResourceSettings().setUrlSanitizer(null);
+		String url = "wicket/resource/" + DummyHomePage.class.getName() +
+			"/missing%0D%0AERROR%20forged?a%1B[31m-b%E2%80%A8";
+
+		String log = logOf(() -> tester.executeUrl(url));
+
+		assertEveryLineIsAnEntry(log, ResourceReferenceRegistry.class,
+			"because it cannot be located.");
+		assertThat(log).contains("missing??ERROR forged").doesNotContain("\u001b", "\u2028");
+	}
+
+	@Test
+	void packageResourceError()
+	{
+		PackageResource resource = new PackageResource(DummyHomePage.class, "missing.txt",
+			Locale.ENGLISH, "a\r\nb", "c\u001b\u2028d")
+		{
+			private static final long serialVersionUID = 1L;
+		};
+
+		String log = logOf(() -> tester.startResource(resource));
+
+		assertEveryLineIsAnEntry(log, PackageResource.class, "status=404");
+		assertThat(log).contains("style = a??b, variation = c??d")
+			.doesNotContain("\u001b", "\u2028");
 	}
 
 	private static class UploadReference extends FileUploadResourceReference

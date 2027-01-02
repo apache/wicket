@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import org.apache.wicket.request.resource.ResourceReference.Key;
 import org.apache.wicket.util.lang.Args;
 import org.apache.wicket.util.lang.Generics;
+import org.apache.wicket.util.string.Strings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -356,7 +357,12 @@ public class ResourceReferenceRegistry
 		}
 		else
 		{
-			log.warn("A ResourceReference wont be created for a resource with key [{}] because it cannot be located.", key);
+			if (log.isWarnEnabled())
+			{
+				log.warn(
+					"A ResourceReference wont be created for a resource with key [{}] because it cannot be located.",
+					Strings.replaceControlCharacters(key.toString(), '?'));
+			}
 		}
 		return reference;
 	}

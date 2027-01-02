@@ -520,7 +520,7 @@ public class PackageResource extends AbstractResource implements IStaticCacheabl
 			"resource [path = %s, style = %s, variation = %s, locale = %s]: %s (status=%d)",
 			absolutePath, style, variation, locale, errorMessage, errorCode);
 
-		log.warn(msg);
+		log.warn(Strings.replaceControlCharacters(msg, '?'));
 
 		resourceResponse.setError(errorCode, errorMessage);
 		return resourceResponse;

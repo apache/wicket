@@ -157,7 +157,7 @@ public abstract class AbstractFileUploadResource extends AbstractResource
 		}
 		catch (Exception e)
 		{
-			LOG.error("Upload to '{}' failed", uploadId, e);
+			LOG.error("Upload to '{}' failed", Strings.replaceControlCharacters(uploadId, '?'), e);
 			return createErrorResponse(resourceResponse, Form.UPLOAD_FAILED_RESOURCE_KEY);
 		}
 	}
