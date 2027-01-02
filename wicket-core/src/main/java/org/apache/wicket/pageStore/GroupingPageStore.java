@@ -16,6 +16,8 @@
  */
 package org.apache.wicket.pageStore;
 
+import java.io.IOException;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -218,6 +220,14 @@ public abstract class GroupingPageStore extends DelegatingPageStore
 			{
 				delegate.removeAllPages(new GroupContext(context, this, group));
 			}
+		}
+
+		/**
+		 * Keeps other requests out while the session is serialized.
+		 */
+		private synchronized void writeObject(ObjectOutputStream output) throws IOException
+		{
+			output.defaultWriteObject();
 		}
 	}
 
